@@ -11,7 +11,6 @@ import {
   Building2,
   Calendar,
   HelpCircle,
-  Sparkles,
 } from 'lucide-react'
 import { SettingsPanel } from '../components/SettingsPanel'
 import { useAuth } from '@/contexts/AuthContext'
@@ -25,88 +24,17 @@ import {
 } from '@/store/institutionPaymentStore'
 import { PaymentMethodLogo } from '@/components/ui/PaymentMethodLogo'
 import { PricingPackageCard } from '@/components/shared/PricingPackageCard'
+import {
+  DURATION_OPTIONS,
+  GATEWAY_METAS,
+  isGatewayEnabled,
+} from '@/lib/paymentGateways'
+
+export { GATEWAY_METAS }
 
 interface Props {
   isBn: boolean
   onBack: () => void
-}
-
-const DURATION_OPTIONS = [
-  { months: 1, labelEn: '1 Month', labelBn: '১ মাস', discount: 0 },
-  { months: 3, labelEn: '3 Months', labelBn: '৩ মাস', discount: 5 },
-  { months: 6, labelEn: '6 Months', labelBn: '৬ মাস', discount: 10 },
-  { months: 12, labelEn: '1 Year', labelBn: '১ বছর', discount: 15 },
-]
-
-export const GATEWAY_METAS: Record<
-  PaymentMethodType,
-  {
-    name: string
-    nameBn: string
-    tag: string
-    color: string
-    bgLight: string
-    textColor: string
-    badgeCls: string
-    borderActive: string
-    iconLabel: string
-  }
-> = {
-  bkash: {
-    name: 'bKash',
-    nameBn: 'বিকাশ',
-    tag: 'MFS',
-    color: '#D12053',
-    bgLight: '#D1205315',
-    textColor: '#D12053',
-    badgeCls: 'bg-[#D12053]/10 text-[#D12053] border border-[#D12053]/30',
-    borderActive: 'border-[#D12053]',
-    iconLabel: 'bK',
-  },
-  nagad: {
-    name: 'Nagad',
-    nameBn: 'নগদ',
-    tag: 'MFS',
-    color: '#F7941D',
-    bgLight: '#F7941D15',
-    textColor: '#F7941D',
-    badgeCls: 'bg-[#F7941D]/10 text-[#F7941D] border border-[#F7941D]/30',
-    borderActive: 'border-[#F7941D]',
-    iconLabel: 'নগদ',
-  },
-  rocket: {
-    name: 'Rocket',
-    nameBn: 'রকেট',
-    tag: 'DBBL MFS',
-    color: '#8C3494',
-    bgLight: '#8C349415',
-    textColor: '#8C3494',
-    badgeCls: 'bg-[#8C3494]/10 text-[#8C3494] border border-[#8C3494]/30',
-    borderActive: 'border-[#8C3494]',
-    iconLabel: '🚀',
-  },
-  upay: {
-    name: 'Upay',
-    nameBn: 'উপায়',
-    tag: 'UCB MFS',
-    color: '#005696',
-    bgLight: '#00569615',
-    textColor: '#005696',
-    badgeCls: 'bg-[#005696]/10 text-[#005696] border border-[#005696]/30',
-    borderActive: 'border-[#005696]',
-    iconLabel: 'upay',
-  },
-  bank: {
-    name: 'Bank Transfer',
-    nameBn: 'ব্যাংক ট্রান্সফার',
-    tag: 'NPSB / BEFTN',
-    color: '#059669',
-    bgLight: '#05966915',
-    textColor: '#059669',
-    badgeCls: 'bg-[#059669]/10 text-[#059669] border border-[#059669]/30',
-    borderActive: 'border-[#059669]',
-    iconLabel: '🏦',
-  },
 }
 
 export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
@@ -343,19 +271,19 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-[1.0625rem] font-bold text-[var(--text-primary)] m-0 tracking-tight">
+                <h3 className="text-[1.0625rem] font-semibold text-[var(--text-primary)] m-0 tracking-tight">
                   {currentSchool?.name || 'Institution Account'}
                 </h3>
-                <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold uppercase tracking-wider bg-[var(--brand)]/15 text-[var(--brand)] border border-[var(--brand)]/20">
+                <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-[var(--brand)]/12 text-[var(--brand)] border border-[var(--brand)]/20">
                   {currentSchool?.package?.name || activePackage.name}
                 </span>
                 {isExpired ? (
-                  <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-red-500/10 text-red-500 border border-red-500/20">
+                  <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-red-500/10 text-red-500 border border-red-500/20">
                     {isBn ? 'মেয়াদোত্তীর্ণ' : 'Expired'}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-green-500/10 text-green-500 border border-green-500/20">
-                    <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20">
+                    <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
                     {isBn ? 'সক্রিয়' : 'Active'}
                   </span>
                 )}
@@ -365,12 +293,12 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
                 <span className="text-[var(--border)]">•</span>
                 <span>
                   {isBn ? 'মেয়াদ শেষ:' : 'Expires:'}{' '}
-                  <strong className="text-[var(--text-primary)]">
+                  <strong className="text-[var(--text-primary)] tabular-nums">
                     {expiresAtDate ? expiresAtDate.toLocaleDateString() : (isBn ? 'নির্দিষ্ট নয়' : 'Not set')}
                   </strong>
                 </span>
                 {daysLeft !== null && !isExpired && (
-                  <span className="px-2 py-0.2 rounded-md bg-[var(--brand)]/10 text-[var(--brand)] text-[0.6875rem] font-bold">
+                  <span className="px-2 py-0.2 rounded-md bg-[var(--brand)]/10 text-[var(--brand)] text-[0.6875rem] font-semibold tabular-nums">
                     {daysLeft} {isBn ? 'দিন বাকি' : 'days left'}
                   </span>
                 )}
@@ -380,10 +308,10 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
 
           <div className="flex items-center gap-2">
             <div className="text-right">
-              <div className="text-[0.6875rem] text-[var(--text-muted)] uppercase tracking-wider font-semibold">
+              <div className="text-[0.6875rem] text-[var(--text-muted)] font-medium">
                 {isBn ? 'বর্তমান প্যাকেজ রেট' : 'Current Rate'}
               </div>
-              <div className="text-[1.375rem] font-extrabold text-[var(--text-primary)] tracking-tight">
+              <div className="text-[1.375rem] font-semibold text-[var(--text-primary)] tracking-tight tabular-nums">
                 ৳{baseMonthlyPrice.toLocaleString()}
                 <span className="text-[0.75rem] font-normal text-[var(--text-muted)] ml-1">/ {isBn ? 'মাস' : 'mo'}</span>
               </div>
@@ -395,8 +323,8 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
-              <h4 className="text-[0.9375rem] font-bold text-[var(--text-primary)] m-0 flex items-center gap-2">
-                <Sparkles size={16} className="text-[var(--brand)]" />
+              <h4 className="text-[0.9375rem] font-semibold text-[var(--text-primary)] m-0 flex items-center gap-2">
+                <CreditCard size={16} className="text-[var(--brand)]" />
                 <span>{isBn ? '১. প্যাকেজ ও মেয়াদ নির্বাচন করুন' : '1. Choose Package & Duration'}</span>
               </h4>
               <span className="text-[0.6875rem] text-[var(--text-muted)] mt-0.5 block">
@@ -504,7 +432,7 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
                     </span>
                     {opt.discount > 0 ? (
                       <span
-                        className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-md mt-1 ${
+                        className={`text-[0.625rem] font-semibold px-1.5 py-0.2 rounded-md mt-1 tabular-nums ${
                           isDurSelected
                             ? 'bg-white/20 text-white'
                             : 'bg-green-500/15 text-green-600 dark:text-green-400'
@@ -514,7 +442,7 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
                       </span>
                     ) : (
                       <span
-                        className={`text-[10px] font-medium mt-1 ${
+                        className={`text-[0.625rem] font-medium mt-1 ${
                           isDurSelected ? 'text-white/80' : 'text-[var(--text-muted)]'
                         }`}
                       >
@@ -531,7 +459,7 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
         {/* 3. Choose Bangladeshi Payment Gateway */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h4 className="text-[0.9375rem] font-bold text-[var(--text-primary)] m-0 flex items-center gap-2">
+            <h4 className="text-[0.9375rem] font-semibold text-[var(--text-primary)] m-0 flex items-center gap-2">
               <CreditCard size={16} className="text-[var(--brand)]" />
               {isBn ? '২. পেমেন্ট মেথড বা গেটওয়ে বেছে নিন' : '2. Select Bangladeshi Payment Gateway'}
             </h4>
@@ -545,34 +473,35 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
             {availableGateways.map((gKey) => {
               const meta = GATEWAY_METAS[gKey]
               const isSelected = selectedGateway === gKey
-              const cfg = gKey === 'bank' ? gatewaysConfig.bank : (gatewaysConfig as any)[gKey]
-              const isActive = cfg ? cfg.active !== false : true
+              const isActive = isGatewayEnabled(gatewaysConfig, gKey)
 
               return (
                 <button
                   type="button"
                   key={gKey}
                   onClick={() => setSelectedGateway(gKey)}
-                  className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer relative flex flex-col items-center text-center group ${
+                  className={`p-3.5 rounded-xl border transition-all cursor-pointer relative flex flex-col items-center text-center group overflow-hidden ${
                     isSelected
-                      ? `${meta.borderActive} shadow-md -translate-y-0.5`
-                      : 'border-[var(--border)] bg-[var(--bg-primary)] hover:border-[var(--border)]/90 hover:bg-[var(--bg-secondary)]/50'
+                      ? 'border-[var(--brand)] bg-[var(--bg-primary)] shadow-sm ring-1 ring-black/5'
+                      : 'border-[var(--border)] bg-[var(--bg-primary)] hover:bg-[var(--bg-secondary)]/50'
                   }`}
-                  style={{
-                    background: isSelected ? meta.bgLight : undefined,
-                  }}
+                  style={isSelected ? { borderColor: meta.color } : undefined}
                 >
-                  <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-2 shadow-xs transition-transform group-hover:scale-105">
-                    <PaymentMethodLogo method={gKey} size={42} />
+                  <div
+                    className="w-full h-[2px] absolute top-0 left-0 right-0 transition-opacity"
+                    style={{ backgroundColor: meta.color, opacity: isSelected ? 1 : 0.4 }}
+                  />
+                  <div className="w-11 h-11 rounded-lg bg-white border border-black/8 flex items-center justify-center mb-2 p-1.5 shadow-2xs transition-transform group-hover:scale-105">
+                    <PaymentMethodLogo method={gKey} size={32} variant="raw" />
                   </div>
-                  <div className="font-bold text-[0.875rem] text-[var(--text-primary)] leading-tight">
+                  <div className="font-semibold text-[0.875rem] text-[var(--text-primary)] leading-tight">
                     {isBn ? meta.nameBn : meta.name}
                   </div>
-                  <div className="text-[0.5625rem] text-[var(--text-muted)] mt-0.5 uppercase tracking-wider font-semibold">
+                  <div className="text-[0.625rem] text-[var(--text-muted)] mt-0.5 font-medium">
                     {meta.tag}
                   </div>
                   {!isActive && (
-                    <span className="mt-1.5 px-2 py-0.2 rounded-full text-[0.5625rem] bg-gray-500/10 text-gray-500 font-medium">
+                    <span className="mt-1.5 px-2 py-0.2 rounded-full text-[0.625rem] bg-gray-500/10 text-gray-500 font-medium">
                       {isBn ? 'অফলাইন' : 'Offline'}
                     </span>
                   )}
@@ -583,33 +512,34 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
 
           {/* Super Admin Official Gateway Account Details Box */}
           <div
-            className="p-5 sm:p-6 rounded-2xl border-2 transition-all shadow-xs"
+            className="p-5 sm:p-6 rounded-2xl border bg-[var(--bg-primary)] shadow-xs relative overflow-hidden"
             style={{
-              borderColor: `${currentGatewayMeta.color}40`,
-              background: `linear-gradient(135deg, ${currentGatewayMeta.bgLight} 0%, var(--bg-primary) 60%, ${currentGatewayMeta.bgLight} 100%)`,
+              borderColor: `${currentGatewayMeta.color}35`,
+              borderTopWidth: '2px',
+              borderTopColor: currentGatewayMeta.color,
             }}
           >
             <div className="flex items-start justify-between gap-4 mb-5 flex-wrap">
               <div className="flex items-center gap-3.5">
-                <div className="w-13 h-13 rounded-2xl flex items-center justify-center shadow-sm shrink-0">
-                  <PaymentMethodLogo method={selectedGateway} size={48} />
+                <div className="w-12 h-12 rounded-xl bg-white border border-black/8 flex items-center justify-center shadow-xs p-1.5 shrink-0">
+                  <PaymentMethodLogo method={selectedGateway} size={36} variant="raw" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-[1rem] font-bold text-[var(--text-primary)] m-0">
+                    <h4 className="text-[1rem] font-semibold text-[var(--text-primary)] m-0">
                       {isBn
                         ? `সুপার অ্যাডমিন অফিশিয়াল ${currentGatewayMeta.nameBn} অ্যাকাউন্ট`
                         : `Super Admin Official ${currentGatewayMeta.name} Account`}
                     </h4>
                     {selectedGateway !== 'bank' && (
                       <span
-                        className="px-2.5 py-0.5 rounded-full text-[0.625rem] font-bold uppercase tracking-wider"
+                        className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium capitalize"
                         style={{
                           background: currentGatewayMeta.bgLight,
                           color: currentGatewayMeta.color,
                         }}
                       >
-                        {(currentGatewayCfg as any)?.type || 'Merchant'}
+                        {(currentGatewayCfg as { type?: string })?.type || 'Merchant'}
                       </span>
                     )}
                   </div>
@@ -625,15 +555,15 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
               {selectedGateway !== 'bank' ? (
                 <div className="flex items-center gap-2">
                   <div
-                    className="px-4 py-2 rounded-xl border bg-[var(--bg-primary)] flex items-center gap-3 shadow-xs"
-                    style={{ borderColor: `${currentGatewayMeta.color}50` }}
+                    className="px-4 py-2 rounded-xl border bg-[var(--bg-secondary)]/55 flex items-center gap-3 shadow-xs"
+                    style={{ borderColor: `${currentGatewayMeta.color}40` }}
                   >
                     <div>
-                      <div className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider font-semibold">
+                      <div className="text-[0.625rem] text-[var(--text-muted)] font-medium">
                         {isBn ? 'প্রাপক অ্যাকাউন্ট' : 'Recipient Account'}
                       </div>
-                      <span className="text-[1rem] font-mono font-extrabold tracking-wide" style={{ color: currentGatewayMeta.color }}>
-                        {(currentGatewayCfg as any)?.number || '01700-123456'}
+                      <span className="text-[1rem] font-mono font-semibold tracking-wide tabular-nums" style={{ color: currentGatewayMeta.color }}>
+                        {(currentGatewayCfg as { number?: string })?.number || '01700-123456'}
                       </span>
                     </div>
                     <button
@@ -790,25 +720,25 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
           {/* Summary Box */}
           <div className="p-4 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)] flex items-center justify-between flex-wrap gap-2">
             <div>
-              <span className="text-[0.6875rem] text-[var(--text-muted)] uppercase tracking-wider block font-semibold">
+              <span className="text-[0.6875rem] text-[var(--text-muted)] block font-medium">
                 {isBn ? 'নির্বাচিত প্যাকেজ ও মেয়াদ' : 'Selected Plan & Duration'}
               </span>
-              <span className="text-[0.9375rem] font-bold text-[var(--text-primary)]">
+              <span className="text-[0.9375rem] font-semibold text-[var(--text-primary)]">
                 {activePackage.name} • {selectedMonths} {isBn ? 'মাস' : 'month(s)'}
               </span>
             </div>
 
             <div className="text-right">
-              <span className="text-[0.6875rem] text-[var(--text-muted)] uppercase tracking-wider block font-semibold">
+              <span className="text-[0.6875rem] text-[var(--text-muted)] block font-medium">
                 {isBn ? 'পরিশোধযোগ্য সর্বমোট' : 'Total Payable'}
               </span>
               <div className="flex items-center gap-1.5 justify-end">
                 {discountAmount > 0 && (
-                  <span className="text-[0.75rem] text-[var(--text-muted)] line-through">
+                  <span className="text-[0.75rem] text-[var(--text-muted)] line-through tabular-nums">
                     ৳{subtotal.toLocaleString()}
                   </span>
                 )}
-                <span className="text-[1.25rem] font-extrabold" style={{ color: currentGatewayMeta.color }}>
+                <span className="text-[1.25rem] font-semibold tabular-nums" style={{ color: currentGatewayMeta.color }}>
                   ৳{payableAmount.toLocaleString()} BDT
                 </span>
               </div>
@@ -818,7 +748,7 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Sender Number / Account */}
             <div>
-              <label className="block text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
+              <label className="block text-[0.75rem] font-medium text-[var(--text-muted)] mb-1.5">
                 {selectedGateway === 'bank'
                   ? (isBn ? 'প্রেরক ব্যাংক অ্যাকাউন্ট বা জমা প্রদানকারীর নাম' : 'Sender Bank Account or Depositor Name')
                   : (isBn ? `প্রেরক ${currentGatewayMeta.nameBn} নম্বর` : `Sender ${currentGatewayMeta.name} Number`)}
@@ -829,13 +759,13 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
                 value={senderNumber}
                 onChange={(e) => setSenderNumber(e.target.value)}
                 placeholder={selectedGateway === 'bank' ? 'Account No / Depositor Name' : '017xxxxxxxx'}
-                className="w-full py-2.5 px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-mono outline-none focus:border-[var(--brand)] transition-colors"
+                className="w-full py-2.5 px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-mono tabular-nums outline-none focus:border-[var(--brand)] transition-colors"
               />
             </div>
 
             {/* Transaction ID (TrxID) */}
             <div>
-              <label className="block text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
+              <label className="block text-[0.75rem] font-medium text-[var(--text-muted)] mb-1.5">
                 {isBn ? 'ট্রানজেকশন আইডি (TrxID) / স্লিপ রেফারেন্স' : 'Transaction ID (TrxID) / Slip Ref'}
                 <span className="text-red-500 ml-0.5">*</span>
               </label>
@@ -844,14 +774,14 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
                 value={trxId}
                 onChange={(e) => setTrxId(e.target.value.toUpperCase())}
                 placeholder="e.g. 9J28AB34XYZ"
-                className="w-full py-2.5 px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-mono uppercase font-bold outline-none focus:border-[var(--brand)] transition-colors"
+                className="w-full py-2.5 px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-mono uppercase font-semibold outline-none focus:border-[var(--brand)] transition-colors"
               />
             </div>
           </div>
 
           {/* Optional Notes */}
           <div>
-            <label className="block text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
+            <label className="block text-[0.75rem] font-medium text-[var(--text-muted)] mb-1.5">
               {isBn ? 'মন্তব্য বা অতিরিক্ত তথ্য (ঐচ্ছিক)' : 'Note or Additional Reference (Optional)'}
             </label>
             <input
@@ -902,7 +832,7 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
             <div className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-primary)] shadow-xs">
               <table className="w-full text-left border-collapse text-[0.8125rem]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-muted)] text-[11px] uppercase tracking-wider font-semibold">
+                  <tr className="border-b border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-muted)] text-[0.75rem] font-medium">
                     <th className="py-3 px-3.5">{isBn ? 'তারিখ' : 'Date'}</th>
                     <th className="py-3 px-3.5">{isBn ? 'মেথড' : 'Method'}</th>
                     <th className="py-3 px-3.5">{isBn ? 'প্যাকেজ ও মেয়াদ' : 'Package & Period'}</th>
@@ -919,20 +849,20 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
 
                     const statusBadge =
                       p.status === 'approved' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-green-500/10 text-green-500 border border-green-500/20">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20">
                           <CheckCircle2 size={12} />
                           {isBn ? 'অনুমোদিত' : 'Approved'}
                         </span>
                       ) : p.status === 'rejected' ? (
                         <span
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-red-500/10 text-red-500 border border-red-500/20 cursor-help"
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-red-500/10 text-red-500 border border-red-500/20 cursor-help"
                           title={p.rejectionReason}
                         >
                           <XCircle size={12} />
                           {isBn ? 'বাতিল' : 'Rejected'}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20 animate-pulse">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                           <Clock size={12} />
                           {isBn ? 'যাচাই প্রক্রিয়াধীন' : 'Pending'}
                         </span>

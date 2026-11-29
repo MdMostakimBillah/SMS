@@ -418,4 +418,51 @@ describe('Institution Multi-Gateway Payment System', () => {
 
     expect(screen.getByText(/payment verification submitted successfully!/i)).toBeTruthy()
   })
+
+  it('displays receiving gateway rails deck and opens specific rail tab directly on Configure', async () => {
+    render(
+      <MemoryRouter>
+        <PaymentsPage isBn={false} />
+      </MemoryRouter>
+    )
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+
+    expect(screen.getByText('Receiving Gateways & Account Rails')).toBeTruthy()
+    expect(screen.getByText('01700-123456')).toBeTruthy()
+    expect(screen.getByText('01800-123456')).toBeTruthy()
+
+    const configureNagadBtn = screen.getByRole('button', { name: 'Configure Nagad' })
+    fireEvent.click(configureNagadBtn)
+
+    expect(screen.getByText('Setup Bangladeshi Payment Gateways')).toBeTruthy()
+    expect(screen.getByText('Nagad Receiving Number')).toBeTruthy()
+  })
+
+  it('toggles pending verification filter when clicking Pending Verification treasury card', async () => {
+    render(
+      <MemoryRouter>
+        <PaymentsPage isBn={false} />
+      </MemoryRouter>
+    )
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+
+    expect(screen.getByText('BLA89DK29P')).toBeTruthy()
+    expect(screen.getByText('TRX998877')).toBeTruthy()
+
+    const pendingCard = screen.getByRole('button', { name: /Pending Verification/i })
+    fireEvent.click(pendingCard)
+
+    expect(screen.getByText('BLA89DK29P')).toBeTruthy()
+    expect(screen.queryByText('TRX998877')).toBeNull()
+
+    // Toggle back to all records
+    fireEvent.click(pendingCard)
+    expect(screen.getByText('TRX998877')).toBeTruthy()
+  })
 })
