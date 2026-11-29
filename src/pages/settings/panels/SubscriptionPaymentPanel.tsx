@@ -491,8 +491,8 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
                     className="w-full h-[2px] absolute top-0 left-0 right-0 transition-opacity"
                     style={{ backgroundColor: meta.color, opacity: isSelected ? 1 : 0.4 }}
                   />
-                  <div className="w-11 h-11 rounded-lg bg-white border border-black/8 flex items-center justify-center mb-2 p-1.5 shadow-2xs transition-transform group-hover:scale-105">
-                    <PaymentMethodLogo method={gKey} size={32} variant="raw" />
+                  <div className="w-16 h-10 rounded-lg bg-white border border-black/10 flex items-center justify-center mb-2.5 px-2 py-1.5 shadow-2xs overflow-hidden transition-transform group-hover:scale-105">
+                    <PaymentMethodLogo method={gKey} size={24} variant="raw" />
                   </div>
                   <div className="font-semibold text-[0.875rem] text-[var(--text-primary)] leading-tight">
                     {isBn ? meta.nameBn : meta.name}
@@ -521,8 +521,8 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
           >
             <div className="flex items-start justify-between gap-4 mb-5 flex-wrap">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-xl bg-white border border-black/8 flex items-center justify-center shadow-xs p-1.5 shrink-0">
-                  <PaymentMethodLogo method={selectedGateway} size={36} variant="raw" />
+                <div className="w-16 h-10 rounded-xl bg-white border border-black/10 flex items-center justify-center shadow-xs px-2 py-1.5 overflow-hidden shrink-0">
+                  <PaymentMethodLogo method={selectedGateway} size={26} variant="raw" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">

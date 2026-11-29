@@ -67,15 +67,15 @@ export const PaymentsLedgerTable = React.memo(function PaymentsLedgerTable({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-[0.8125rem]">
             <thead>
-              <tr className="border-b border-[var(--border)] bg-[var(--bg-secondary)]/70 text-[var(--text-muted)] text-[0.75rem] font-medium">
-                <th className="py-3 px-4">{isBn ? 'তারিখ' : 'Submitted'}</th>
-                <th className="py-3 px-4">{isBn ? 'প্রতিষ্ঠান' : 'Institution'}</th>
-                <th className="py-3 px-4">{isBn ? 'গেটওয়ে' : 'Method'}</th>
-                <th className="py-3 px-4">{isBn ? 'প্যাকেজ ও মেয়াদ' : 'Plan & Term'}</th>
-                <th className="py-3 px-4 text-right">{isBn ? 'পরিমাণ' : 'Amount'}</th>
-                <th className="py-3 px-4">{isBn ? 'প্রেরক ও TrxID' : 'Sender & TrxID'}</th>
-                <th className="py-3 px-4">{isBn ? 'স্ট্যাটাস' : 'Status'}</th>
-                <th className="py-3 px-4 text-right">{isBn ? 'অ্যাকশন' : 'Actions'}</th>
+              <tr className="border-b border-[var(--border)] bg-[var(--bg-secondary)]/70 text-[var(--text-secondary)] text-[0.75rem] font-medium">
+                <th className="py-2.5 pl-3.5 pr-2">{isBn ? 'তারিখ' : 'Submitted'}</th>
+                <th className="py-2.5 px-2">{isBn ? 'প্রতিষ্ঠান' : 'Institution'}</th>
+                <th className="py-2.5 px-2">{isBn ? 'গেটওয়ে' : 'Method'}</th>
+                <th className="py-2.5 px-2">{isBn ? 'প্যাকেজ ও মেয়াদ' : 'Plan & Term'}</th>
+                <th className="py-2.5 px-2 text-right">{isBn ? 'পরিমাণ' : 'Amount'}</th>
+                <th className="py-2.5 px-2">{isBn ? 'প্রেরক ও TrxID' : 'Sender & TrxID'}</th>
+                <th className="py-2.5 px-2">{isBn ? 'স্ট্যাটাস' : 'Status'}</th>
+                <th className="py-2.5 pl-2 pr-3.5 text-right">{isBn ? 'অ্যাকশন' : 'Actions'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
@@ -91,8 +91,8 @@ export const PaymentsLedgerTable = React.memo(function PaymentsLedgerTable({
                     key={payment.id}
                     className="hover:bg-[var(--bg-secondary)]/45 transition-colors group"
                   >
-                    <td className="py-3 px-4 whitespace-nowrap text-[var(--text-muted)] tabular-nums">
-                      <div className="text-[var(--text-secondary)] font-medium">
+                    <td className="py-2.5 pl-3.5 pr-2 whitespace-nowrap text-[var(--text-muted)] tabular-nums">
+                      <div className="text-[var(--text-secondary)] font-medium text-[0.75rem]">
                         {new Date(payment.submittedAt).toLocaleDateString()}
                       </div>
                       <div className="text-[0.6875rem] text-[var(--text-muted)]">
@@ -103,20 +103,20 @@ export const PaymentsLedgerTable = React.memo(function PaymentsLedgerTable({
                       </div>
                     </td>
 
-                    <td className="py-3 px-4 min-w-[11rem]">
-                      <div className="font-medium text-[var(--text-primary)] leading-snug">
+                    <td className="py-2.5 px-2 min-w-[8rem] max-w-[11.5rem]">
+                      <div className="font-medium text-[var(--text-primary)] leading-snug truncate" title={payment.schoolName}>
                         {payment.schoolName}
                       </div>
-                      <div className="text-[0.6875rem] text-[var(--text-muted)] font-mono mt-0.5 tabular-nums">
+                      <div className="text-[0.6875rem] text-[var(--text-secondary)] font-mono mt-0.5 tabular-nums truncate">
                         @{payment.schoolSlug}
-                        {payment.eiin ? ` • EIIN ${payment.eiin}` : ''}
+                        {payment.eiin ? ` • ${payment.eiin}` : ''}
                       </div>
                     </td>
 
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2 px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)]/50">
-                        <span className="w-5 h-5 rounded bg-white flex items-center justify-center p-0.5 shrink-0">
-                          <PaymentMethodLogo method={methodKey} size={16} variant="raw" />
+                    <td className="py-2.5 px-2 whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)]/55">
+                        <span className="w-7 h-5 rounded bg-white border border-black/10 flex items-center justify-center px-1 py-0.5 overflow-hidden shrink-0">
+                          <PaymentMethodLogo method={methodKey} size={13} variant="raw" />
                         </span>
                         <span className="text-[0.75rem] font-medium text-[var(--text-primary)]">
                           {isBn ? meta.nameBn : meta.name}
@@ -124,23 +124,23 @@ export const PaymentsLedgerTable = React.memo(function PaymentsLedgerTable({
                       </div>
                     </td>
 
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td className="py-2.5 px-2 whitespace-nowrap">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[0.75rem] font-medium bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--border)]">
                         {payment.packageName}
                       </span>
-                      <span className="ml-1.5 text-[0.75rem] text-[var(--text-muted)] tabular-nums">
-                        • {payment.months} {isBn ? 'মাস' : 'mo'}
-                      </span>
+                      <div className="text-[0.6875rem] text-[var(--text-secondary)] tabular-nums mt-0.5 pl-0.5">
+                        {payment.months} {isBn ? 'মাস' : payment.months === 1 ? 'month' : 'months'}
+                      </div>
                     </td>
 
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right whitespace-nowrap">
                       <span className="font-semibold text-[var(--text-primary)] tabular-nums">
                         {formatCurrencyBdt(payment.amount)}
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
+                    <td className="py-2.5 px-2 whitespace-nowrap">
+                      <div className="flex items-center gap-1">
                         <span className="font-mono text-[0.75rem] font-semibold text-[var(--brand)] tabular-nums">
                           {payment.trxId}
                         </span>
@@ -158,7 +158,7 @@ export const PaymentsLedgerTable = React.memo(function PaymentsLedgerTable({
                           )}
                         </button>
                       </div>
-                      <div className="flex items-center gap-1 text-[0.6875rem] text-[var(--text-muted)] font-mono tabular-nums mt-0.5">
+                      <div className="flex items-center gap-1 text-[0.6875rem] text-[var(--text-secondary)] font-mono tabular-nums mt-0.5">
                         <span>{senderNum}</span>
                         {senderNum !== '—' && (
                           <button
@@ -178,12 +178,12 @@ export const PaymentsLedgerTable = React.memo(function PaymentsLedgerTable({
                       </div>
                     </td>
 
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td className="py-2.5 px-2 whitespace-nowrap">
                       <StatusBadge payment={payment} isBn={isBn} />
                     </td>
 
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-1.5">
+                    <td className="py-2.5 pl-2 pr-3.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1">
                         {payment.status === 'pending' && (
                           <>
                             <button
@@ -191,7 +191,7 @@ export const PaymentsLedgerTable = React.memo(function PaymentsLedgerTable({
                               onClick={() => onStartApprove(payment)}
                               title="Approve & extend subscription"
                               aria-label="Approve & extend subscription"
-                              className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white border-none text-[0.75rem] font-medium cursor-pointer inline-flex items-center gap-1 transition-colors"
+                              className="h-7 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white border-none text-[0.75rem] font-medium cursor-pointer inline-flex items-center gap-1 transition-colors"
                             >
                               <CheckCircle2 size={13} />
                               <span>{isBn ? 'অনুমোদন' : 'Approve'}</span>
@@ -263,7 +263,10 @@ function StatusBadge({ payment, isBn }: { payment: InstitutionPayment; isBn: boo
           {isBn ? 'বাতিল' : 'Rejected'}
         </span>
         {payment.rejectionReason && (
-          <div className="text-[0.6875rem] text-red-500 mt-0.5 max-w-[11rem] truncate">
+          <div
+            className="text-[0.6875rem] text-red-500 mt-0.5 max-w-[8.5rem] truncate"
+            title={payment.rejectionReason}
+          >
             {payment.rejectionReason}
           </div>
         )}

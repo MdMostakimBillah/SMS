@@ -96,18 +96,18 @@ export const PortalModalShell = React.memo(function PortalModalShell({
         ref={containerRef}
         onKeyDown={handleTrap}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidthClass} rounded-2xl border border-[var(--border)] shadow-2xl my-auto relative z-10 overflow-hidden animate-in zoom-in-95 duration-150 ${panelClassName}`}
+        className={`w-full ${maxWidthClass} max-h-[calc(100dvh-2rem)] flex flex-col rounded-2xl border border-[var(--border)] shadow-2xl my-auto relative z-10 overflow-hidden animate-in zoom-in-95 duration-150 ${panelClassName}`}
         style={{ background: 'var(--bg-primary, #1e1e2d)' }}
       >
         {accentColor && (
-          <div className="h-[2px] w-full" style={{ backgroundColor: accentColor }} />
+          <div className="h-[3px] w-full shrink-0" style={{ backgroundColor: accentColor }} />
         )}
-        <div className="p-5 sm:p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--border)]">
+        <div className="px-5 sm:px-6 pt-4 pb-3 border-b border-[var(--border)] shrink-0">
+          <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               {icon && (
                 <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border border-[var(--border)] ${iconBgClass}`}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-[var(--border)] ${iconBgClass}`}
                   style={iconStyle}
                 >
                   {icon}
@@ -121,7 +121,7 @@ export const PortalModalShell = React.memo(function PortalModalShell({
                   {title}
                 </h3>
                 {subtitle && (
-                  <p className="text-[0.75rem] text-[var(--text-muted)] m-0 mt-0.5 truncate">
+                  <p className="text-[0.75rem] text-[var(--text-secondary)] m-0 mt-0.5 truncate">
                     {subtitle}
                   </p>
                 )}
@@ -135,13 +135,15 @@ export const PortalModalShell = React.memo(function PortalModalShell({
                 onClick={onClose}
                 aria-label={closeLabel}
                 title={closeLabel}
-                className="w-8 h-8 rounded-lg hover:bg-[var(--bg-secondary)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] border-none bg-transparent cursor-pointer transition-colors"
+                className="w-8 h-8 rounded-lg hover:bg-[var(--bg-secondary)] border border-transparent hover:border-[var(--border)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent cursor-pointer transition-colors"
               >
                 <X size={16} />
               </button>
             </div>
           </div>
+        </div>
 
+        <div className="px-5 sm:px-6 py-4 overflow-y-auto flex-1">
           {children}
         </div>
       </div>

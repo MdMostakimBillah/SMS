@@ -85,16 +85,16 @@ export const PaymentsToolbar = React.memo(function PaymentsToolbar({
                 onClick={() => onTabChange(tab.id)}
                 className={`relative z-10 px-3 py-1.5 rounded-lg text-[0.8125rem] font-medium border-none bg-transparent cursor-pointer transition-colors whitespace-nowrap flex items-center gap-1.5 ${
                   isSelected
-                    ? 'text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    ? 'text-[var(--text-primary)] font-semibold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
                   className={`px-1.5 py-0.25 rounded-md text-[0.6875rem] font-medium tabular-nums ${
                     isSelected
-                      ? 'bg-[var(--brand)]/12 text-[var(--brand)]'
-                      : 'bg-[var(--bg-primary)]/70 text-[var(--text-muted)]'
+                      ? 'bg-[var(--brand)]/15 text-[var(--brand)]'
+                      : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border)]/60'
                   }`}
                 >
                   {tab.count}
@@ -137,14 +137,14 @@ export const PaymentsToolbar = React.memo(function PaymentsToolbar({
         <button
           type="button"
           onClick={() => onGatewayFilterChange('all')}
-          className={`h-8 px-3 rounded-lg text-[0.75rem] font-medium border cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+          className={`h-8 px-3 rounded-lg text-[0.75rem] font-medium border cursor-pointer transition-all inline-flex items-center gap-1.5 ${
             gatewayFilter === 'all'
-              ? 'bg-[var(--text-primary)] text-[var(--bg-primary)] border-[var(--text-primary)]'
-              : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border)] hover:border-[var(--text-muted)]'
+              ? 'bg-[var(--brand)]/12 text-[var(--brand)] border-[var(--brand)]/50 font-semibold shadow-2xs'
+              : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           <span>{isBn ? 'সব গেটওয়ে' : 'All Gateways'}</span>
-          <span className="tabular-nums opacity-75">({totalCount})</span>
+          <span className="tabular-nums opacity-80">({totalCount})</span>
         </button>
 
         {GATEWAY_KEYS.map((gk) => {
@@ -157,14 +157,20 @@ export const PaymentsToolbar = React.memo(function PaymentsToolbar({
               key={gk}
               type="button"
               onClick={() => onGatewayFilterChange(gk)}
-              className={`h-8 px-2.5 rounded-lg text-[0.75rem] font-medium border cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+              className={`h-8 pl-1.5 pr-2.5 rounded-lg text-[0.75rem] font-medium border cursor-pointer transition-all inline-flex items-center gap-2 ${
                 isSelected
-                  ? 'bg-[var(--bg-primary)] border-[var(--brand)] text-[var(--text-primary)] shadow-xs'
-                  : 'bg-[var(--bg-primary)] border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]'
+                  ? 'bg-[var(--bg-secondary)] text-[var(--text-primary)] font-semibold shadow-2xs'
+                  : 'bg-[var(--bg-primary)] border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'
               }`}
-              style={isSelected ? { borderColor: meta.color } : undefined}
+              style={
+                isSelected
+                  ? { borderColor: meta.color, boxShadow: `0 0 0 1px ${meta.color}30` }
+                  : undefined
+              }
             >
-              <PaymentMethodLogo method={gk} size={15} variant="raw" />
+              <span className="w-7 h-5 rounded bg-white border border-black/10 inline-flex items-center justify-center px-1 py-0.5 overflow-hidden shrink-0">
+                <PaymentMethodLogo method={gk} size={13} variant="raw" />
+              </span>
               <span>{isBn ? meta.nameBn : meta.name}</span>
               <span className="text-[0.6875rem] text-[var(--text-muted)] tabular-nums">
                 ({count})

@@ -81,8 +81,8 @@ export const PaymentMethodLogo: React.FC<PaymentMethodLogoProps> = ({
       <img
         src={info.src}
         alt={info.name}
-        className={`object-contain ${className}`}
-        style={{ height: `${dim.height}px`, maxWidth: `${dim.width * 2}px` }}
+        className={`max-w-full max-h-full w-auto h-auto object-contain block select-none ${className}`}
+        style={{ maxHeight: `${dim.height}px` }}
         loading="lazy"
       />
     )

@@ -47,11 +47,11 @@ export const PaymentDetailModal = React.memo(function PaymentDetailModal({
           {/* Voucher Headline Card */}
           <div className="p-4 rounded-xl bg-[var(--bg-secondary)]/60 border border-[var(--border)] flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-10 h-10 rounded-xl bg-white border border-black/8 flex items-center justify-center p-1.5 shrink-0">
-                <PaymentMethodLogo method={methodKey} size={26} variant="raw" />
+              <span className="w-14 h-9 rounded-xl bg-white border border-black/10 flex items-center justify-center px-2 py-1 overflow-hidden shrink-0">
+                <PaymentMethodLogo method={methodKey} size={22} variant="raw" />
               </span>
               <div className="min-w-0">
-                <div className="text-[0.875rem] font-semibold text-[var(--text-primary)] truncate">
+                <div className="text-[0.9375rem] font-semibold text-[var(--text-primary)] truncate">
                   {isBn ? meta.nameBn : meta.name}
                 </div>
                 <div className="text-[0.75rem] text-[var(--text-muted)]">
@@ -72,8 +72,8 @@ export const PaymentDetailModal = React.memo(function PaymentDetailModal({
           </div>
 
           {/* Audit Rows */}
-          <dl className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] text-[0.8125rem] m-0">
-            <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <dl className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)]/30 text-[0.8125rem] m-0">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
               <dt className="text-[var(--text-muted)]">TrxID / Reference</dt>
               <dd className="m-0 flex items-center gap-1.5 font-mono font-semibold text-[var(--brand)]">
                 <span>{payment.trxId}</span>
@@ -81,7 +81,7 @@ export const PaymentDetailModal = React.memo(function PaymentDetailModal({
                   type="button"
                   onClick={() => onCopy(payment.trxId, `detail-${payment.id}`)}
                   aria-label="Copy TrxID"
-                  className="p-1 rounded hover:bg-[var(--bg-secondary)] text-[var(--text-muted)] border-none bg-transparent cursor-pointer"
+                  className="p-1 rounded hover:bg-[var(--bg-secondary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] border-none bg-transparent cursor-pointer"
                 >
                   {copiedId === `detail-${payment.id}` ? (
                     <Check size={13} className="text-emerald-500" />
@@ -92,23 +92,56 @@ export const PaymentDetailModal = React.memo(function PaymentDetailModal({
               </dd>
             </div>
 
-            <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
               <dt className="text-[var(--text-muted)]">
                 {isBn ? 'প্রেরক নম্বর / হিসাব' : 'Sender Account'}
               </dt>
-              <dd className="m-0 font-mono text-[var(--text-primary)] tabular-nums">
-                {senderNumber}
+              <dd className="m-0 flex items-center gap-1.5 font-mono text-[var(--text-primary)] tabular-nums">
+                <span>{senderNumber}</span>
+                {senderNumber !== '—' && (
+                  <button
+                    type="button"
+                    onClick={() => onCopy(senderNumber, `detail-sender-${payment.id}`)}
+                    aria-label="Copy Sender Account"
+                    className="p-1 rounded hover:bg-[var(--bg-secondary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] border-none bg-transparent cursor-pointer"
+                  >
+                    {copiedId === `detail-sender-${payment.id}` ? (
+                      <Check size={13} className="text-emerald-500" />
+                    ) : (
+                      <Copy size={13} />
+                    )}
+                  </button>
+                )}
               </dd>
             </div>
 
-            <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
               <dt className="text-[var(--text-muted)]">{isBn ? 'স্ট্যাটাস' : 'Status'}</dt>
-              <dd className="m-0 font-medium capitalize text-[var(--text-primary)]">
-                {payment.status}
+              <dd className="m-0">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[0.75rem] font-medium border capitalize ${
+                    payment.status === 'approved'
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                      : payment.status === 'rejected'
+                        ? 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20'
+                        : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      payment.status === 'approved'
+                        ? 'bg-emerald-500'
+                        : payment.status === 'rejected'
+                          ? 'bg-red-500'
+                          : 'bg-amber-500'
+                    }`}
+                  />
+                  {payment.status}
+                </span>
               </dd>
             </div>
 
-            <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
               <dt className="text-[var(--text-muted)]">
                 {isBn ? 'জমাদানের সময়' : 'Submitted At'}
               </dt>
@@ -118,7 +151,7 @@ export const PaymentDetailModal = React.memo(function PaymentDetailModal({
             </div>
 
             {payment.reviewedAt && (
-              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
                 <dt className="text-[var(--text-muted)]">
                   {isBn ? 'পর্যালোচনার সময়' : 'Reviewed At'}
                 </dt>
@@ -130,14 +163,14 @@ export const PaymentDetailModal = React.memo(function PaymentDetailModal({
             )}
 
             {payment.notes && (
-              <div className="px-3.5 py-2.5 space-y-1">
+              <div className="px-4 py-3 space-y-1">
                 <dt className="text-[var(--text-muted)]">{isBn ? 'নোট' : 'Note'}</dt>
                 <dd className="m-0 text-[var(--text-primary)]">{payment.notes}</dd>
               </div>
             )}
 
             {payment.rejectionReason && (
-              <div className="px-3.5 py-2.5 bg-red-500/5 space-y-1">
+              <div className="px-4 py-3 bg-red-500/5 space-y-1">
                 <dt className="text-red-600 dark:text-red-400 font-medium">
                   {isBn ? 'বাতিলের কারণ' : 'Rejection Reason'}
                 </dt>
@@ -146,7 +179,7 @@ export const PaymentDetailModal = React.memo(function PaymentDetailModal({
             )}
           </dl>
 
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
+          <div className="flex items-center justify-between gap-2 pt-3.5 border-t border-[var(--border)]">
             {payment.status === 'pending' ? (
               <div className="flex items-center gap-2">
                 <button

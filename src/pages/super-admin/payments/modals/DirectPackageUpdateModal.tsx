@@ -1,5 +1,5 @@
 import React from 'react'
-import { Building2, CheckCircle2 } from 'lucide-react'
+import { ArrowRight, Building2, CheckCircle2, ChevronDown } from 'lucide-react'
 import type { Institution, InstitutionPackage } from '@/store/superAdminStore'
 import { PortalModalShell } from '@/components/shared/PortalModalShell'
 import {
@@ -77,44 +77,56 @@ export const DirectPackageUpdateModal = React.memo(function DirectPackageUpdateM
         )}
 
         <div>
-          <label className="block text-[0.75rem] font-medium text-[var(--text-muted)] mb-1">
+          <label className="block text-[0.75rem] font-medium text-[var(--text-secondary)] mb-1.5">
             {isBn ? 'প্রতিষ্ঠান নির্বাচন করুন' : 'Select Institution'}
           </label>
-          <select
-            value={targetSchoolId}
-            onChange={(e) => onTargetSchoolChange(e.target.value)}
-            required
-            className="w-full py-2 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-medium outline-none focus:border-indigo-500"
-          >
-            {institutions.map((inst) => (
-              <option key={inst.id} value={inst.id}>
-                {inst.name} ({inst.package?.name || 'Standard'})
-              </option>
-            ))}
-          </select>
+          <div className="relative">
+            <select
+              value={targetSchoolId}
+              onChange={(e) => onTargetSchoolChange(e.target.value)}
+              required
+              className="w-full h-10 pl-3 pr-9 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-medium appearance-none cursor-pointer outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+            >
+              {institutions.map((inst) => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.name} ({inst.package?.name || 'Standard'})
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={15}
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+          </div>
         </div>
 
         <div>
-          <label className="block text-[0.75rem] font-medium text-[var(--text-muted)] mb-1">
+          <label className="block text-[0.75rem] font-medium text-[var(--text-secondary)] mb-1.5">
             {isBn ? 'টার্গেট প্যাকেজ' : 'Target Package Tier'}
           </label>
-          <select
-            value={selectedPkgName}
-            onChange={(e) => onSelectedPkgChange(e.target.value)}
-            required
-            className="w-full py-2 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-medium outline-none focus:border-indigo-500"
-          >
-            {packages.map((pkg) => (
-              <option key={pkg.id || pkg.name} value={pkg.name}>
-                {isBn ? pkg.nameBn : pkg.name} — {formatCurrencyBdt(pkg.price)}/mo
-              </option>
-            ))}
-          </select>
+          <div className="relative">
+            <select
+              value={selectedPkgName}
+              onChange={(e) => onSelectedPkgChange(e.target.value)}
+              required
+              className="w-full h-10 pl-3 pr-9 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-medium appearance-none cursor-pointer outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+            >
+              {packages.map((pkg) => (
+                <option key={pkg.id || pkg.name} value={pkg.name}>
+                  {isBn ? pkg.nameBn : pkg.name} — {formatCurrencyBdt(pkg.price)}/mo
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={15}
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+          </div>
         </div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <label className="text-[0.75rem] font-medium text-[var(--text-muted)]">
+            <label className="text-[0.75rem] font-medium text-[var(--text-secondary)]">
               {isBn ? 'মেয়াদ বৃদ্ধি (মাস)' : 'Extension Period (Months)'}
             </label>
             <div className="flex items-center gap-1">
@@ -142,36 +154,37 @@ export const DirectPackageUpdateModal = React.memo(function DirectPackageUpdateM
             value={monthsToAdd}
             onChange={(e) => onMonthsChange(Math.max(1, Number(e.target.value) || 1))}
             required
-            className="w-full py-2 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-semibold tabular-nums outline-none focus:border-indigo-500"
+            className="w-full h-10 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-semibold tabular-nums outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
           />
         </div>
 
         {targetSchool && (
-          <div className="p-3 rounded-xl bg-[var(--bg-secondary)]/70 border border-[var(--border)] flex items-center justify-between gap-3 text-[0.75rem]">
+          <div className="p-3.5 rounded-xl bg-indigo-500/6 border border-indigo-500/20 flex items-center justify-between gap-3 text-[0.75rem]">
             <div>
               <span className="text-[var(--text-muted)] block">
                 {isBn ? 'বর্তমান মেয়াদ' : 'Current expiry'}
               </span>
-              <span className="font-medium text-[var(--text-primary)] tabular-nums">
-                {currentExpiry}
+              <span className="font-medium text-[var(--text-primary)] tabular-nums mt-0.5 block">
+                {targetSchool.package?.name || 'Standard'} • {currentExpiry}
               </span>
             </div>
+            <ArrowRight size={15} className="text-indigo-600/60 dark:text-indigo-400/60 shrink-0" />
             <div className="text-right">
               <span className="text-indigo-600 dark:text-indigo-400 block font-medium">
                 {isBn ? 'আপডেটকৃত মেয়াদ' : 'Updated expiry'}
               </span>
-              <span className="font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
-                {nextExpiry.toLocaleDateString()}
+              <span className="font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums mt-0.5 block">
+                {selectedPkgName || targetSchool.package?.name} • {nextExpiry.toLocaleDateString()}
               </span>
             </div>
           </div>
         )}
 
-        <div className="flex justify-end gap-2.5 pt-2 border-t border-[var(--border)]">
+        <div className="flex justify-end gap-2.5 pt-3.5 border-t border-[var(--border)]">
           <button
             type="button"
             onClick={onClose}
-            className="h-9 px-4 rounded-lg border border-[var(--border)] bg-transparent text-[var(--text-secondary)] text-[0.8125rem] font-medium cursor-pointer hover:bg-[var(--bg-secondary)]"
+            className="h-9 px-4 rounded-lg border border-[var(--border)] bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[0.8125rem] font-medium cursor-pointer hover:bg-[var(--bg-secondary)] transition-colors"
           >
             {isBn ? 'বন্ধ করুন' : 'Cancel'}
           </button>
