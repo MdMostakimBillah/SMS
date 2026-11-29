@@ -1,0 +1,82 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { useAppStore } from '@/store/appStore'
+import { schoolsApi } from './api'
+import * as vault from './vault/vault'
+import {
+  saveBookmarksToLocalPc,
+  saveBookmarksToInstitutionDb,
+  syncBookmarksWithServerAndLocal,
+  flushPendingBookmarkSync,
+} from './bookmarkSync'
+
+describe('Dual Bookmark Persistence (Institution DB + Local PC Storage)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    sessionStorage.setItem('edutech_inst_slug', 'demo-school')
+    sessionStorage.setItem('edutech_user_id', 'user-1')
+    useAppStore.setState({ bookmarks: [], bookmarksUpdatedAt: 0 })
+    vi.restoreAllMocks()
+  })
+
+  it('saves bookmarks to Local PC Storage layers (localStorage mirror, permanent config, and connected Vault)', async () => {
+    const vaultSpy = vi.spyOn(vault, 'writeBookmarksToVaultFolder').mockResolvedValue(true)
+
+    await saveBookmarksToLocalPc(['/i/demo-school/admin/finance?view=dues', '/i/demo-school/admin/students/id-cards'], 1700001000000, 'demo-school')
+
+    const mirror = JSON.parse(localStorage.getItem('edutech-bookmarks_demo-school_user-1') || '{}')
+    expect(mirror.state.bookmarks).toEqual([
+      '/i/demo-school/admin/finance?view=dues',
+      '/i/demo-school/admin/students/id-cards',
+    ])
+    expect(mirror.state.updatedAt).toBe(1700001000000)
+
+    const permRaw = JSON.parse(localStorage.getItem('edutech_perm_vault_config') || '{}')
+    expect(permRaw.bookmarksByContext?.['demo-school_user-1']?.bookmarks).toHaveLength(2)
+
+    expect(vaultSpy).toHaveBeenCalledWith(
+      ['/i/demo-school/admin/finance?view=dues', '/i/demo-school/admin/students/id-cards'],
+      1700001000000,
+      'demo-school',
+      'user-1'
+    )
+  })
+
+  it('queues offline DB failure locally and flushes to Institution DB once online', async () => {
+    const saveSpy = vi
+      .spyOn(schoolsApi, 'saveBookmarks')
+      .mockRejectedValueOnce(new Error('Network offline'))
+      .mockResolvedValueOnce({
+        success: true,
+        bookmarks: ['/i/demo-school/admin/classes'],
+        updatedAt: 1700002000000,
+      })
+
+    useAppStore.setState({ bookmarks: ['/i/demo-school/admin/classes'], bookmarksUpdatedAt: 1700002000000 })
+    const ok1 = await saveBookmarksToInstitutionDb(['/i/demo-school/admin/classes'], 1700002000000, 'demo-school')
+    expect(ok1).toBe(false)
+    expect(localStorage.getItem('edutech_bookmarks_pending_demo-school_user-1')).toBeTruthy()
+
+    const flushed = await flushPendingBookmarkSync()
+    expect(flushed).toBe(true)
+    expect(saveSpy).toHaveBeenCalledTimes(2)
+    expect(localStorage.getItem('edutech_bookmarks_pending_demo-school_user-1')).toBeNull()
+  })
+
+  it('reconciles newer server bookmarks into appStore and Local PC Storage', async () => {
+    vi.spyOn(vault, 'readBookmarksFromVaultFolder').mockResolvedValue(null)
+    const vaultWriteSpy = vi.spyOn(vault, 'writeBookmarksToVaultFolder').mockResolvedValue(true)
+    vi.spyOn(schoolsApi, 'getBookmarks').mockResolvedValue({
+      bookmarks: ['/i/demo-school/admin/exams/omr', '/i/demo-school/admin/settings'],
+      updatedAt: 1800000000000,
+    })
+
+    await syncBookmarksWithServerAndLocal('demo-school')
+
+    expect(useAppStore.getState().bookmarks).toEqual([
+      '/i/demo-school/admin/exams/omr',
+      '/i/demo-school/admin/settings',
+    ])
+    expect(vaultWriteSpy).toHaveBeenCalled()
+  })
+})

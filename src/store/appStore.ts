@@ -15,6 +15,9 @@ import {
   GRACE_PERIOD_MS,
 } from '@/lib/license'
 import { registerWriteGuard } from '@/lib/writeGuard'
+import { markExplicitUserDelete } from '@/lib/vault/bridge'
+import { notifyBookmarksChanged } from '@/lib/bookmarkBridge'
+import { normalizeBookmarkPath } from '@/lib/navCatalog'
 import {
   savePermanentTelegramConfig,
   savePermanentStorageMode,
@@ -84,6 +87,7 @@ interface AppState {
   commandPaletteOpen: boolean
   pageVisits: PageVisit[]
   bookmarks: string[]
+  bookmarksUpdatedAt: number
   sidebarOrder: SidebarItem[]
   teacherCardsOrder: string[]
   studentCardsOrder: string[]
@@ -100,6 +104,12 @@ interface AppState {
   toggleBookmark: (path: string) => void
   removeBookmark: (path: string) => void
   reorderBookmarks: (fromIndex: number, toIndex: number) => void
+  setBookmarks: (
+    bookmarks: string[],
+    updatedAt?: number,
+    options?: { skipServerSync?: boolean; skipLocalSync?: boolean }
+  ) => void
+  clearBookmarks: () => void
   setSidebarOrder: (order: SidebarItem[]) => void
   setTeacherCardsOrder: (order: string[]) => void
   setStudentCardsOrder: (order: string[]) => void
@@ -126,6 +136,7 @@ export const useAppStore = create<AppState>()(
       commandPaletteOpen: false,
       pageVisits: [],
       bookmarks: [],
+      bookmarksUpdatedAt: 0,
       sidebarOrder: [],
       teacherCardsOrder: [],
       studentCardsOrder: [],
@@ -201,29 +212,79 @@ export const useAppStore = create<AppState>()(
           return { pageVisits: [...state.pageVisits, { path, label, icon, count: 1 }] }
         }),
 
-      toggleBookmark: (path) =>
+      toggleBookmark: (path) => {
+        const clean = normalizeBookmarkPath(path)
+        if (!clean) return
+        const now = Date.now()
+        let nextBookmarks: string[] = []
         set((state) => {
-          const exists = state.bookmarks.includes(path)
+          const exists = state.bookmarks.includes(clean)
           if (exists) {
-            return { bookmarks: state.bookmarks.filter((p) => p !== path) }
+            markExplicitUserDelete()
+            nextBookmarks = state.bookmarks.filter((p) => p !== clean)
+          } else {
+            nextBookmarks = [...state.bookmarks, clean]
           }
-          if (state.bookmarks.length >= 5) return state
-          return { bookmarks: [...state.bookmarks, path] }
-        }),
+          return { bookmarks: nextBookmarks, bookmarksUpdatedAt: now }
+        })
+        notifyBookmarksChanged(nextBookmarks, now)
+      },
 
-      removeBookmark: (path) =>
-        set((state) => ({
-          bookmarks: state.bookmarks.filter((p) => p !== path),
-          pageVisits: state.pageVisits.filter((v) => v.path !== path),
-        })),
+      removeBookmark: (path) => {
+        const clean = normalizeBookmarkPath(path)
+        const now = Date.now()
+        markExplicitUserDelete()
+        let nextBookmarks: string[] = []
+        set((state) => {
+          nextBookmarks = state.bookmarks.filter((p) => p !== clean && p !== path)
+          return {
+            bookmarks: nextBookmarks,
+            bookmarksUpdatedAt: now,
+            pageVisits: state.pageVisits.filter((v) => v.path !== clean && v.path !== path),
+          }
+        })
+        notifyBookmarksChanged(nextBookmarks, now)
+      },
 
-      reorderBookmarks: (fromIndex: number, toIndex: number) =>
+      reorderBookmarks: (fromIndex: number, toIndex: number) => {
+        const now = Date.now()
+        let nextBookmarks: string[] = []
         set((state) => {
           const newBookmarks = [...state.bookmarks]
+          if (
+            fromIndex < 0 ||
+            fromIndex >= newBookmarks.length ||
+            toIndex < 0 ||
+            toIndex >= newBookmarks.length
+          ) {
+            nextBookmarks = state.bookmarks
+            return state
+          }
           const [removed] = newBookmarks.splice(fromIndex, 1)
           newBookmarks.splice(toIndex, 0, removed)
-          return { bookmarks: newBookmarks }
-        }),
+          nextBookmarks = newBookmarks
+          return { bookmarks: nextBookmarks, bookmarksUpdatedAt: now }
+        })
+        notifyBookmarksChanged(nextBookmarks, now)
+      },
+
+      setBookmarks: (bookmarks, updatedAt, options) => {
+        const ts = updatedAt ?? Date.now()
+        const normalized = Array.from(
+          new Set(bookmarks.map((p) => normalizeBookmarkPath(p)).filter(Boolean))
+        )
+        set({ bookmarks: normalized, bookmarksUpdatedAt: ts })
+        if (!options?.skipLocalSync) {
+          notifyBookmarksChanged(normalized, ts, { skipServer: options?.skipServerSync })
+        }
+      },
+
+      clearBookmarks: () => {
+        const now = Date.now()
+        markExplicitUserDelete()
+        set({ bookmarks: [], bookmarksUpdatedAt: now })
+        notifyBookmarksChanged([], now)
+      },
 
       setSidebarOrder: (order) => set({ sidebarOrder: order }),
 
@@ -295,6 +356,7 @@ export const useAppStore = create<AppState>()(
         sidebarPosition: state.sidebarPosition,
         pageVisits: state.pageVisits,
         bookmarks: state.bookmarks,
+        bookmarksUpdatedAt: state.bookmarksUpdatedAt,
         sidebarOrder: state.sidebarOrder,
         teacherCardsOrder: state.teacherCardsOrder,
         studentCardsOrder: state.studentCardsOrder,

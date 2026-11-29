@@ -23,6 +23,7 @@ import QuickAccessFAB from '@/components/shared/QuickAccessFAB'
 import { Crown, X, FolderSync, CreditCard, LogOut, Laptop } from 'lucide-react'
 import { BrandLogo } from '@/components/ui/BrandLogo'
 import { clearSlug, setSlug } from '@/lib/storage'
+import { syncBookmarksWithServerAndLocal } from '@/lib/bookmarkSync'
 import { useBn } from '@/hooks/useBn'
 import { getVaultStatus, subscribeVault, vaultReconnect, type VaultStatus } from '@/lib/vault/vault'
 import { isLocalComputerMode } from '@/lib/storageMode'
@@ -125,6 +126,7 @@ export default function AppLayout() {
             useFeeStore.getState().syncFromServer(targetSlug).catch(() => {})
             useNotificationStore.getState().syncFromServer(targetSlug).catch(() => {})
             useTeacherStore.getState().syncFromServer(targetSlug).catch(() => {})
+            void syncBookmarksWithServerAndLocal(targetSlug)
           }
         }).catch(() => {})
       } else {
@@ -134,6 +136,7 @@ export default function AppLayout() {
           lastSyncedKeyRef.current = syncKey
           setSlug(platformSlug)
           useNotificationStore.getState().syncFromServer('super-admin').catch(() => {})
+          void syncBookmarksWithServerAndLocal(platformSlug)
         }
       }
       return
@@ -145,6 +148,11 @@ export default function AppLayout() {
         user.school.domain ||
         user.school.slug ||
         (user.schoolName ? user.schoolName.toLowerCase().replace(/\s+/g, '-') : '')
+
+      if (targetSlug) {
+        setSlug(targetSlug)
+      }
+      void syncBookmarksWithServerAndLocal(targetSlug || user.school.id)
 
       // Reconcile pending or server-completed storage switches once per session school load
       if (user.school.id && typeof storageRequestsApi?.getMine === 'function') {

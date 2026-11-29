@@ -1781,6 +1781,32 @@ async function syncIndividualDomainFiles(slug: string, path: string, rawJson: st
       await writeVaultFile(`${slug}/notices.json`, prettifyJson(rawJson))
     }
   }
+
+  if (path.endsWith('/settings.json') || path === 'settings.json') {
+    try {
+      const parsed = JSON.parse(rawJson)
+      const state = parsed?.state ?? parsed
+      if (Array.isArray(state?.bookmarks)) {
+        const payload = JSON.stringify(
+          {
+            bookmarks: state.bookmarks,
+            updatedAt: typeof state.bookmarksUpdatedAt === 'number' ? state.bookmarksUpdatedAt : Date.now(),
+          },
+          null,
+          2
+        )
+        const userId = currentUserId()
+        if (slug && userId) {
+          await writeVaultFile(`${slug}/users/${userId}/bookmarks.json`, payload)
+        }
+        if (slug) {
+          await writeVaultFile(`${slug}/bookmarks.json`, payload)
+        } else {
+          await writeVaultFile('bookmarks.json', payload)
+        }
+      }
+    } catch { /* ignore */ }
+  }
 }
 
 async function seedVaultFromStorage(): Promise<number> {
@@ -1867,6 +1893,21 @@ async function seedVaultFromStorage(): Promise<number> {
     } catch {
       /* ignore */
     }
+  }
+
+  // Seed navigation bookmarks to disk
+  try {
+    const appState = useAppStore.getState()
+    if (Array.isArray(appState.bookmarks) && appState.bookmarks.length > 0) {
+      await writeBookmarksToVaultFolder(
+        appState.bookmarks,
+        appState.bookmarksUpdatedAt || Date.now(),
+        slug,
+        userId
+      )
+    }
+  } catch {
+    /* ignore */
   }
 
   // Seed permanent config and Telegram settings to disk
@@ -2454,6 +2495,109 @@ export async function vaultDisconnect(): Promise<void> {
   registerVaultHooks({ onWrite: () => undefined, onRemove: () => undefined })
   await clearVaultHandle()
   emit({ connected: false, needsReconnect: false, folderName: null, lastSyncAt: null })
+}
+
+/**
+ * Explicitly write navigation bookmarks JSON to the connected Local PC Vault folder
+ * (writes user-scoped and institution-scoped bookmark JSON files when permission is granted).
+ */
+export async function writeBookmarksToVaultFolder(
+  bookmarks: string[],
+  updatedAt: number,
+  slug?: string | null,
+  userId?: string | null
+): Promise<boolean> {
+  let targetHandle = handle
+  if (!targetHandle) {
+    try {
+      const saved = await loadVaultHandle()
+      if (saved && (await hasPermission(saved, 'readwrite'))) {
+        targetHandle = saved
+      }
+    } catch {
+      return false
+    }
+  }
+  if (!targetHandle || !isWriteAllowed()) return false
+
+  const effSlug = slug || currentSlug()
+  const effUserId = userId || currentUserId()
+  const payload = JSON.stringify({ bookmarks, updatedAt }, null, 2)
+  const paths: string[] = []
+  if (effSlug && effUserId) paths.push(`${effSlug}/users/${effUserId}/bookmarks.json`)
+  if (effSlug) paths.push(`${effSlug}/bookmarks.json`)
+  else paths.push('bookmarks.json')
+
+  let wrote = false
+  for (const p of paths) {
+    try {
+      await writeTextFile(targetHandle, p, payload)
+      ownWriteAt.set(p, Date.now())
+      cacheFileContent(p, compactJson(payload))
+      knownVaultFiles.add(p)
+      wrote = true
+    } catch {
+      /* ignore individual path failure */
+    }
+  }
+  return wrote
+}
+
+/**
+ * Read navigation bookmarks from the connected Local PC Vault folder if present.
+ */
+export async function readBookmarksFromVaultFolder(
+  slug?: string | null,
+  userId?: string | null
+): Promise<{ bookmarks: string[]; updatedAt: number } | null> {
+  let targetHandle = handle
+  if (!targetHandle) {
+    try {
+      const saved = await loadVaultHandle()
+      if (saved && (await hasPermission(saved, 'read'))) {
+        targetHandle = saved
+      }
+    } catch {
+      return null
+    }
+  }
+  if (!targetHandle) return null
+
+  const effSlug = slug || currentSlug()
+  const effUserId = userId || currentUserId()
+  const candidates: string[] = []
+  if (effSlug && effUserId) {
+    candidates.push(`${effSlug}/users/${effUserId}/bookmarks.json`)
+    candidates.push(`${effSlug}/users/${effUserId}/settings.json`)
+  }
+  if (effSlug) {
+    candidates.push(`${effSlug}/bookmarks.json`)
+  }
+  candidates.push('bookmarks.json')
+
+  for (const p of candidates) {
+    try {
+      const text = await readTextFile(targetHandle, p)
+      if (!text) continue
+      const parsed = JSON.parse(text)
+      const inner = parsed?.state ?? parsed
+      if (Array.isArray(inner?.bookmarks)) {
+        const updatedAt =
+          typeof inner.updatedAt === 'number'
+            ? inner.updatedAt
+            : typeof inner.bookmarksUpdatedAt === 'number'
+              ? inner.bookmarksUpdatedAt
+              : 0
+        return {
+          bookmarks: inner.bookmarks.filter((v: unknown): v is string => typeof v === 'string'),
+          updatedAt,
+        }
+      }
+    } catch {
+      /* try next candidate */
+    }
+  }
+  return null
 }
 
 // Re-hydrate when the active institution changes (multi-tenant folders).

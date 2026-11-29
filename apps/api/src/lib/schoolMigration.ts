@@ -352,6 +352,10 @@ export async function exportFullSchoolCloudBundle(
       },
       version: 0,
     },
+    'edutech-bookmarks': {
+      state: safeParseJson(school.bookmarksData, {}),
+      version: 1,
+    },
   }
 
   return {
@@ -402,6 +406,7 @@ export async function importSnapshotToCloud(
   const attendanceState = unwrapState(stores['edutech-attendance'])
   const libraryState = unwrapState(stores['edutech-library'])
   const notificationsState = unwrapState(stores['edutech-notifications'])
+  const bookmarksState = unwrapState(stores['edutech-bookmarks'])
 
   const instMeta = (classesState.institution as Record<string, unknown>) || {}
   const uploadedLogo = await uploadPhotoDataUrlToStorage(
@@ -725,6 +730,7 @@ export async function importSnapshotToCloud(
         notificationsData: JSON.stringify(
           Array.isArray(notificationsState.notifications) ? notificationsState.notifications : []
         ),
+        bookmarksData: JSON.stringify(bookmarksState || {}),
       },
     })
   })
@@ -812,6 +818,7 @@ export async function purgeSchoolCloudData(
         devicesData: '{}',
         libraryData: '{}',
         notificationsData: finalNotifications,
+        bookmarksData: '{}',
       },
     })
   })

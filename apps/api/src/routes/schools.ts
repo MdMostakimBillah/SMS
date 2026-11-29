@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express'
+import { z } from 'zod'
 import type { PrismaClient } from '@prisma/client'
 import { requireAuth, optionalAuth, type AuthenticatedRequest } from '../middleware/auth.js'
 import { requireRole } from '../middleware/rbac.js'
@@ -6,6 +7,55 @@ import type { MediaStorage } from '../storage.js'
 import { uploadBase64Media, deletePreviousMedia } from '../lib/media-helper.js'
 import { audit } from '../audit.js'
 import { authPool } from '../lib/better-auth.js'
+
+const updateBookmarksSchema = z.object({
+  bookmarks: z.array(z.string().trim().min(1).max(300)).max(300),
+  updatedAt: z.number().finite().nonnegative().optional(),
+})
+
+interface StoredUserBookmarks {
+  bookmarks: string[]
+  updatedAt: number
+}
+
+interface SchoolBookmarksData {
+  byUser?: Record<string, StoredUserBookmarks>
+  updatedAt?: number
+}
+
+function sanitizeBookmarkPaths(paths: string[]): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const raw of paths) {
+    const trimmed = raw.trim()
+    if (!trimmed.startsWith('/')) continue
+    if (trimmed.length > 300) continue
+    const normalized = trimmed.length > 1 && trimmed.endsWith('/') && !trimmed.includes('?')
+      ? trimmed.slice(0, -1)
+      : trimmed
+    if (!seen.has(normalized)) {
+      seen.add(normalized)
+      result.push(normalized)
+    }
+  }
+  return result
+}
+
+function parseBookmarksPayload(raw: string | null | undefined): SchoolBookmarksData {
+  if (!raw) return { byUser: {} }
+  try {
+    const parsed = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return {
+        byUser: parsed.byUser && typeof parsed.byUser === 'object' ? parsed.byUser : {},
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : undefined,
+      }
+    }
+  } catch {
+    /* ignore malformed JSON */
+  }
+  return { byUser: {} }
+}
 
 export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: MediaStorage | null) {
   const router = Router()
@@ -42,6 +92,7 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
         breaks: true,
         classesData: true,
         routinesData: true,
+        bookmarksData: true,
         domain: true,
         startTime: true,
         endTime: true,
@@ -96,6 +147,7 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
         breaks: true,
         classesData: true,
         routinesData: true,
+        bookmarksData: true,
         domain: true,
         startTime: true,
         endTime: true,
@@ -247,6 +299,154 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
       res.json(schoolsWithStorage)
     } catch (err) {
       console.error('[schools] list failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /**
+   * Read per-user navigation bookmarks persisted in the institution database.
+   * Allows any authenticated member of the institution or Super Admin.
+   */
+  router.get('/:slug/bookmarks', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const rawSlug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug
+      const slug = (rawSlug || '').trim().toLowerCase()
+      if (!slug) {
+        return res.status(400).json({ error: 'School slug or id is required' })
+      }
+
+      const isSuper = req.userRole === 'super_admin'
+      let school = await prisma.school.findFirst({
+        where: { OR: [{ domain: slug }, { id: slug }] },
+        select: { id: true, domain: true, bookmarksData: true },
+      })
+
+      // Platform super admin fallback when system account row uses alternate slug
+      if (!school && isSuper && (slug === 'edutech' || slug === 'main' || slug === 'super-admin')) {
+        school = await prisma.school.findFirst({
+          where: { domain: { in: ['edutech', 'main'] } },
+          select: { id: true, domain: true, bookmarksData: true },
+        })
+      }
+
+      const userKey = req.userId || 'default'
+
+      if (!school) {
+        if (isSuper) {
+          const cfg = await prisma.systemConfig.findUnique({ where: { key: 'super_admin_bookmarks' } }).catch(() => null)
+          const parsed = parseBookmarksPayload(cfg?.value)
+          const entry = parsed.byUser?.[userKey] || { bookmarks: [], updatedAt: 0 }
+          return res.json({
+            bookmarks: sanitizeBookmarkPaths(Array.isArray(entry.bookmarks) ? entry.bookmarks : []),
+            updatedAt: entry.updatedAt || 0,
+            schoolId: null,
+            schoolSlug: slug,
+          })
+        }
+        return res.status(404).json({ error: 'Institution not found' })
+      }
+
+      if (!isSuper && req.schoolId !== school.id) {
+        return res.status(403).json({ error: 'Not authorized to access this institution bookmarks' })
+      }
+
+      const parsed = parseBookmarksPayload(school.bookmarksData)
+      const entry = parsed.byUser?.[userKey] || { bookmarks: [], updatedAt: 0 }
+
+      res.json({
+        bookmarks: sanitizeBookmarkPaths(Array.isArray(entry.bookmarks) ? entry.bookmarks : []),
+        updatedAt: entry.updatedAt || parsed.updatedAt || 0,
+        schoolId: school.id,
+        schoolSlug: school.domain || school.id,
+      })
+    } catch (err) {
+      console.error('[schools] get bookmarks failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /**
+   * Save per-user navigation bookmarks to the institution database.
+   * Allows any authenticated member of the institution or Super Admin.
+   */
+  router.put('/:slug/bookmarks', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const rawSlug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug
+      const slug = (rawSlug || '').trim().toLowerCase()
+      if (!slug) {
+        return res.status(400).json({ error: 'School slug or id is required' })
+      }
+
+      const parsedBody = updateBookmarksSchema.safeParse(req.body)
+      if (!parsedBody.success) {
+        return res.status(400).json({ error: 'Invalid bookmarks payload', details: parsedBody.error.errors })
+      }
+
+      const cleanBookmarks = sanitizeBookmarkPaths(parsedBody.data.bookmarks)
+      const updatedAt = parsedBody.data.updatedAt ?? Date.now()
+      const userKey = req.userId || 'default'
+      const isSuper = req.userRole === 'super_admin'
+
+      let school = await prisma.school.findFirst({
+        where: { OR: [{ domain: slug }, { id: slug }] },
+        select: { id: true, domain: true, bookmarksData: true },
+      })
+
+      if (!school && isSuper && (slug === 'edutech' || slug === 'main' || slug === 'super-admin')) {
+        school = await prisma.school.findFirst({
+          where: { domain: { in: ['edutech', 'main'] } },
+          select: { id: true, domain: true, bookmarksData: true },
+        })
+      }
+
+      if (!school) {
+        if (isSuper) {
+          const cfg = await prisma.systemConfig.findUnique({ where: { key: 'super_admin_bookmarks' } }).catch(() => null)
+          const existing = parseBookmarksPayload(cfg?.value)
+          const nextPayload: SchoolBookmarksData = {
+            byUser: {
+              ...(existing.byUser || {}),
+              [userKey]: { bookmarks: cleanBookmarks, updatedAt },
+            },
+            updatedAt,
+          }
+          await prisma.systemConfig.upsert({
+            where: { key: 'super_admin_bookmarks' },
+            create: { key: 'super_admin_bookmarks', value: JSON.stringify(nextPayload) },
+            update: { value: JSON.stringify(nextPayload) },
+          })
+          return res.json({ success: true, bookmarks: cleanBookmarks, updatedAt })
+        }
+        return res.status(404).json({ error: 'Institution not found' })
+      }
+
+      if (!isSuper && req.schoolId !== school.id) {
+        return res.status(403).json({ error: 'Not authorized to update this institution bookmarks' })
+      }
+
+      const existing = parseBookmarksPayload(school.bookmarksData)
+      const nextPayload: SchoolBookmarksData = {
+        byUser: {
+          ...(existing.byUser || {}),
+          [userKey]: { bookmarks: cleanBookmarks, updatedAt },
+        },
+        updatedAt,
+      }
+
+      await prisma.school.update({
+        where: { id: school.id },
+        data: { bookmarksData: JSON.stringify(nextPayload) },
+      })
+
+      res.json({
+        success: true,
+        bookmarks: cleanBookmarks,
+        updatedAt,
+        schoolId: school.id,
+        schoolSlug: school.domain || school.id,
+      })
+    } catch (err) {
+      console.error('[schools] save bookmarks failed:', err instanceof Error ? err.message : err)
       res.status(500).json({ error: 'Internal server error' })
     }
   })

@@ -45,6 +45,7 @@ export const ALL_MIGRATION_STORE_KEYS = [
   'edutech-message-templates',
   'edutech-staff-permissions',
   'edutech-user-accounts',
+  'edutech-bookmarks',
 ] as const
 
 export interface LocalSnapshotResult {
@@ -222,6 +223,19 @@ export async function applyCloudExportToLocalPc(
     const storageKey = `${cleanBase}_${slug}`
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(storageKey, JSON.stringify(val))
+    }
+    if (cleanBase === 'edutech-bookmarks' && val && typeof val === 'object') {
+      const bmState = unwrapState(val)
+      const byUser = bmState.byUser as Record<string, { bookmarks?: string[]; updatedAt?: number }> | undefined
+      const uid =
+        (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_user_id') : null) ||
+        (typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_user_id') : null) ||
+        'default'
+      const entry = (uid && byUser?.[uid]) || byUser?.default || (Object.values(byUser || {})[0] as { bookmarks?: string[]; updatedAt?: number } | undefined)
+      if (entry && Array.isArray(entry.bookmarks) && typeof localStorage !== 'undefined') {
+        const userBmKey = uid !== 'default' ? `edutech-bookmarks_${slug}_${uid}` : `edutech-bookmarks_${slug}`
+        localStorage.setItem(userBmKey, JSON.stringify({ state: entry, version: 1 }))
+      }
     }
   }
 

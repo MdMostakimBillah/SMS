@@ -10,12 +10,18 @@ export interface PermanentTelegramConfig {
   lastBackupStatus?: string
 }
 
+export interface PermanentBookmarksRecord {
+  bookmarks: string[]
+  updatedAt: number
+}
+
 export interface PermanentConfig {
   storageMode?: 'cloud' | 'local_computer' | 'local_server'
   serverUrl?: string
   folderName?: string
   telegramBackup?: PermanentTelegramConfig
   institutionSlug?: string
+  bookmarksByContext?: Record<string, PermanentBookmarksRecord>
   updatedAt?: number
 }
 
@@ -113,6 +119,14 @@ export async function savePermanentConfig(patch: Partial<PermanentConfig>): Prom
     }
   }
 
+  // Deep-merge per-institution/user bookmarks map so other contexts stay intact
+  if (patch.bookmarksByContext) {
+    merged.bookmarksByContext = {
+      ...(current.bookmarksByContext || {}),
+      ...patch.bookmarksByContext,
+    }
+  }
+
   memConfig = merged
 
   // 1. Mirror into localStorage backup key
@@ -141,6 +155,27 @@ export async function savePermanentConfig(patch: Partial<PermanentConfig>): Prom
   } catch {
     /* ignore indexedDB errors */
   }
+}
+
+export function getPermanentBookmarksSync(contextKey: string): PermanentBookmarksRecord | null {
+  const cfg = getPermanentConfigSync()
+  return cfg?.bookmarksByContext?.[contextKey] ?? null
+}
+
+export async function savePermanentBookmarks(
+  contextKey: string,
+  bookmarks: string[],
+  updatedAt = Date.now()
+): Promise<void> {
+  if (!contextKey) return
+  await savePermanentConfig({
+    bookmarksByContext: {
+      [contextKey]: {
+        bookmarks: [...bookmarks],
+        updatedAt,
+      },
+    },
+  })
 }
 
 export async function savePermanentStorageMode(

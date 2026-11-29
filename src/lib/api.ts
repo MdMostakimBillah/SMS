@@ -308,6 +308,7 @@ export const authApi = {
     apiRequest<{ valid: boolean }>('/api/auth/verify-login-path', {
       method: 'POST',
       body: { path },
+      timeout: 25000,
     }),
 
   getSuperAdminLoginPath: () =>
@@ -543,6 +544,24 @@ export const authApi = {
     return apiRequest<{ success: boolean; id?: string; name?: string }>(`/api/schools/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     })
+  },
+}
+
+export const schoolsApi = {
+  getBookmarks: async (slugOrId: string) => {
+    return apiRequest<{ bookmarks: string[]; updatedAt: number; schoolId?: string | null; schoolSlug?: string }>(
+      `/api/schools/${encodeURIComponent(slugOrId)}/bookmarks`
+    )
+  },
+
+  saveBookmarks: async (slugOrId: string, bookmarks: string[], updatedAt?: number) => {
+    return apiRequest<{ success: boolean; bookmarks: string[]; updatedAt: number; schoolId?: string | null; schoolSlug?: string }>(
+      `/api/schools/${encodeURIComponent(slugOrId)}/bookmarks`,
+      {
+        method: 'PUT',
+        body: { bookmarks, ...(updatedAt !== undefined ? { updatedAt } : {}) },
+      }
+    )
   },
 }
 

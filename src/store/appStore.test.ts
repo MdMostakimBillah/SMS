@@ -55,4 +55,34 @@ describe('appStore', () => {
     const stored = JSON.parse(localStorage.getItem('edutech-settings') || '{}')
     expect(stored.state?.sidebarOpen).toBeUndefined()
   })
+
+  it('supports unlimited bookmarks across any single page and reorders/clears cleanly', () => {
+    useAppStore.setState({ bookmarks: [], bookmarksUpdatedAt: 0 })
+    const paths = [
+      '/i/demo/admin/dashboard',
+      '/i/demo/admin/students/admission',
+      '/i/demo/admin/students/id-cards',
+      '/i/demo/admin/teachers/all',
+      '/i/demo/admin/exams/marksheet',
+      '/i/demo/admin/finance?view=dues',
+      '/i/demo/admin/store?view=sales',
+    ]
+
+    for (const p of paths) {
+      useAppStore.getState().toggleBookmark(p)
+    }
+    expect(useAppStore.getState().bookmarks).toHaveLength(7)
+
+    useAppStore.getState().reorderBookmarks(0, 6)
+    expect(useAppStore.getState().bookmarks[6]).toBe('/i/demo/admin/dashboard')
+
+    useAppStore.getState().removeBookmark('/i/demo/admin/teachers/all')
+    expect(useAppStore.getState().bookmarks).toHaveLength(6)
+
+    const stored = JSON.parse(localStorage.getItem('edutech-settings') || '{}')
+    expect(stored.state.bookmarks).toHaveLength(6)
+
+    useAppStore.getState().clearBookmarks()
+    expect(useAppStore.getState().bookmarks).toEqual([])
+  })
 })

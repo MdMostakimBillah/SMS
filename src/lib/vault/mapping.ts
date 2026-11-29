@@ -2303,6 +2303,18 @@ export function normalizeVaultJsonForStore(
     return JSON.stringify({ state: finalState, version: existingVersion || 1 })
   }
 
+  if (key.includes('bookmarks')) {
+    const inner = (parsed && typeof parsed === 'object' && parsed.state) ? parsed.state : parsed
+    const rawBookmarks = Array.isArray(inner)
+      ? inner
+      : (Array.isArray(inner?.bookmarks) ? inner.bookmarks : [])
+    const normalized = rawBookmarks
+      .map((item: unknown) => (typeof item === 'string' ? item.trim() : ''))
+      .filter((item: string) => item.startsWith('/'))
+    const updatedAt = typeof inner?.updatedAt === 'number' ? inner.updatedAt : Date.now()
+    return JSON.stringify({ state: { bookmarks: normalized, updatedAt }, version: existingVersion || 1 })
+  }
+
   // Fallback generic handler: ensure state wrapper exists
   if (parsed && typeof parsed === 'object' && 'state' in parsed) {
     return JSON.stringify(parsed)

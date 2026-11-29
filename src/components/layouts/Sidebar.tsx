@@ -33,6 +33,24 @@ import {
   Star,
   PanelLeftClose,
   PanelRightClose,
+  ChevronDown,
+  ChevronRight,
+  UserPlus,
+  UserPen,
+  TableProperties,
+  IdCard,
+  ArrowUpCircle,
+  Layers,
+  Award,
+  HandCoins,
+  CreditCard,
+  Lock,
+  KeyRound,
+  MessageSquare,
+  Database,
+  Globe,
+  Calendar,
+  Edit2,
   type LucideIcon,
 } from 'lucide-react'
 import { useBn } from '@/hooks/useBn'
@@ -44,6 +62,14 @@ import { usePermission } from '@/hooks/usePermission'
 import { useSubdomain } from '@/hooks/useSubdomain'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { getNavBase, getSuperAdminViewNavBase } from '@/lib/navUtils'
+import {
+  SUPER_ADMIN_CATALOG_PAGES,
+  getChildPagesForModule,
+  normalizeBookmarkPath,
+  resolveBookmarkDisplayMeta,
+  resolveCatalogPath,
+} from '@/lib/navCatalog'
+import '@/lib/bookmarkSync'
 import { t } from '@/lib/i18n'
 import type { TranslationKey } from '@/lib/i18n'
 
@@ -74,6 +100,23 @@ const iconMap: Record<string, LucideIcon> = {
   'file-bar-chart': FileBarChart,
   crown: Crown,
   settings: Settings,
+  'user-plus': UserPlus,
+  'user-pen': UserPen,
+  'table-properties': TableProperties,
+  'id-card': IdCard,
+  'arrow-up-circle': ArrowUpCircle,
+  layers: Layers,
+  award: Award,
+  'hand-coins': HandCoins,
+  'credit-card': CreditCard,
+  lock: Lock,
+  'key-round': KeyRound,
+  'message-square': MessageSquare,
+  database: Database,
+  globe: Globe,
+  calendar: Calendar,
+  edit: Edit2,
+  star: Star,
 }
 
 export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }) {
@@ -115,6 +158,7 @@ export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({})
 
   // Responsive collapsed width and icon size
   const collapsedWidth = width >= 1280 ? '4.25rem' : width >= 1024 ? '3.75rem' : '3.25rem'
@@ -381,27 +425,23 @@ export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }
     }
   }, [location.pathname, navItemsMap])
 
-  // Only manually bookmarked pages (max 5) — filtered by current navBase, ordered by bookmarks array
+  // Manually bookmarked pages — unlimited count, ordered by bookmarks array
   const quickAccess = useMemo(() => {
     const visited = new Map(pageVisits.map((v) => [v.path, v]))
     return bookmarks
       .filter((path) => {
         if (isSuperAdmin && !isViewing) {
-          return path.startsWith('/super-admin/') && !path.includes('/viewing/')
+          return path.startsWith('/super-admin') && !path.includes('/viewing/')
         }
-        return navBase ? path.startsWith(navBase) : false
+        return navBase ? path.startsWith(navBase) : true
       })
       .map((path) => {
-        // Prefer pageVisits data, fall back to navItemsMap
         const fromVisits = visited.get(path)
         if (fromVisits) return fromVisits
-        const fromNav = navItemsMap[path]
-        if (fromNav) return { path, label: fromNav.label, icon: fromNav.icon, count: 0 }
-        return null
+        const resolvedMeta = resolveBookmarkDisplayMeta(path, navBase, isBn, navItemsMap)
+        return { path, label: resolvedMeta.label, icon: resolvedMeta.icon, count: 0 }
       })
-      .filter((v): v is NonNullable<typeof v> => Boolean(v))
-      .slice(0, 5)
-  }, [bookmarks, navBase, pageVisits, navItemsMap, isSuperAdmin, isViewing])
+  }, [bookmarks, navBase, pageVisits, navItemsMap, isSuperAdmin, isViewing, isBn])
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -560,68 +600,151 @@ export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }
                   ? location.pathname === item.page || (item.key === 'nav_superadmin_back' && location.pathname.startsWith(item.page + '/'))
                   : location.pathname === item.page || location.pathname.startsWith(item.page + '/')
                 const IconComp = iconMap[item.icon] || LayoutDashboard
-                const isBookmarked = bookmarks.includes(item.page)
-                const atMaxBookmarks = bookmarks.length >= 5 && !isBookmarked
+                const normalizedPage = normalizeBookmarkPath(item.page)
+                const isBookmarked = bookmarks.includes(normalizedPage)
                 const isDragging = draggedItem === item.page
                 const isDragOver = dragOverItem === item.page
+                const moduleSeg = item.page.split('/').filter(Boolean).pop() || ''
+                const childPages =
+                  item.key === 'nav_superadmin'
+                    ? SUPER_ADMIN_CATALOG_PAGES.filter((p) => p.isSub)
+                    : getChildPagesForModule(moduleSeg)
+                const hasChildren = childPages.length > 0 && !collapsed
+                const isModuleExpanded = Boolean(expandedModules[item.key])
                 return (
-                  <NavLink
-                    key={item.page}
-                    to={item.page}
-                    draggable={!collapsed}
-                    onDragStart={(e) => handleDragStart(e, item.page)}
-                    onDragOver={(e) => handleDragOver(e, item.page)}
-                    onDragLeave={handleDragLeave}
-                    onDrop={(e) => handleDrop(e, item.page)}
-                    onDragEnd={handleDragEnd}
-                    onClick={() => { if (isMobile) toggleSidebar() }}
-                    className={`flex items-center gap-2 rounded-lg mb-0.5 text-xs no-underline transition-all duration-150 relative group ${
-                      collapsed ? 'px-0 py-2 justify-center' : 'px-2.5 py-2'
-                    } ${
-                      isActive
-                        ? 'bg-[var(--brand-light)] text-[var(--brand)] font-medium'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'
-                    } ${isDragging ? 'opacity-40' : ''} ${isDragOver ? 'border-t-2 border-[var(--brand)]' : ''}`}
-                    onMouseEnter={(e) => {
-                      if (collapsed) {
+                  <div key={item.page} className="mb-0.5">
+                    <NavLink
+                      to={item.page}
+                      draggable={!collapsed}
+                      onDragStart={(e) => handleDragStart(e, item.page)}
+                      onDragOver={(e) => handleDragOver(e, item.page)}
+                      onDragLeave={handleDragLeave}
+                      onDrop={(e) => handleDrop(e, item.page)}
+                      onDragEnd={handleDragEnd}
+                      onClick={() => { if (isMobile) toggleSidebar() }}
+                      className={`flex items-center gap-2 rounded-lg text-xs no-underline transition-all duration-150 relative group ${
+                        collapsed ? 'px-0 py-2 justify-center' : 'px-2.5 py-2'
+                      } ${
+                        isActive
+                          ? 'bg-[var(--brand-light)] text-[var(--brand)] font-medium'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'
+                      } ${isDragging ? 'opacity-40' : ''} ${isDragOver ? 'border-t-2 border-[var(--brand)]' : ''}`}
+                      onMouseEnter={(e) => {
+                        if (collapsed) {
+                          if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+                          const rect = e.currentTarget.getBoundingClientRect()
+                          hoverTimerRef.current = setTimeout(() => {
+                            setHoveredItem({ label: t(item.key as TranslationKey, language), rect })
+                          }, 300)
+                        }
+                      }}
+                      onMouseLeave={() => {
                         if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-                        const rect = e.currentTarget.getBoundingClientRect()
-                        hoverTimerRef.current = setTimeout(() => {
-                          setHoveredItem({ label: t(item.key as TranslationKey, language), rect })
-                        }, 300)
-                      }
-                    }}
-                    onMouseLeave={() => {
-                      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-                      setHoveredItem(null)
-                    }}
-                  >
-                    <IconComp size={navIconSize} className={`shrink-0 ${isActive ? 'text-[var(--brand)]' : 'text-[var(--text-muted)]'}`} />
-                    {!collapsed && (
-                      <>
-                        <span className="flex-1">
-                          {t(item.key as TranslationKey, language)}
-                        </span>
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault()
-                            e.stopPropagation()
-                            toggleBookmark(item.page)
-                          }}
-                          aria-label={isBookmarked ? (isBn ? 'বুকমার্ক সরান' : 'Remove bookmark') : (isBn ? 'বুকমার্ক যোগ করুন' : 'Add bookmark')}
-                          className={`opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-[var(--bg-primary)] shrink-0 ${
-                            isBookmarked ? '!opacity-100' : ''
-                          } ${atMaxBookmarks ? 'cursor-not-allowed' : ''}`}
-                          title={isBookmarked ? (isBn ? 'বুকমার্ক সরান' : 'Remove bookmark') : atMaxBookmarks ? (isBn ? 'সর্বোচ্চ ৫টি বুকমার্ক যোগ করা যাবে' : 'Max 5 bookmarks allowed') : (isBn ? 'বুকমার্ক যোগ করুন' : 'Add bookmark')}
-                        >
-                          <Star
-                            size={12}
-                            className={isBookmarked ? 'text-[var(--amber)] fill-[var(--amber)]' : atMaxBookmarks ? 'text-[var(--text-muted)] opacity-40' : 'text-[var(--text-muted)]'}
-                          />
-                        </button>
-                      </>
+                        setHoveredItem(null)
+                      }}
+                    >
+                      <IconComp size={navIconSize} className={`shrink-0 ${isActive ? 'text-[var(--brand)]' : 'text-[var(--text-muted)]'}`} />
+                      {!collapsed && (
+                        <>
+                          <span className="flex-1 truncate">
+                            {t(item.key as TranslationKey, language)}
+                          </span>
+                          {hasChildren && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                setExpandedModules((prev) => ({
+                                  ...prev,
+                                  [item.key]: !prev[item.key],
+                                }))
+                              }}
+                              aria-expanded={isModuleExpanded}
+                              aria-label={isBn ? 'উপ-পৃষ্ঠা দেখুন' : 'Toggle subpages'}
+                              title={isBn ? 'উপ-পৃষ্ঠা ও বুকমার্ক' : 'Subpages & bookmarks'}
+                              className="opacity-65 hover:opacity-100 p-0.5 rounded hover:bg-[var(--bg-primary)] text-[var(--text-muted)] shrink-0 border-none bg-transparent cursor-pointer"
+                            >
+                              {isModuleExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              toggleBookmark(item.page)
+                            }}
+                            aria-label={isBookmarked ? (isBn ? 'বুকমার্ক সরান' : 'Remove bookmark') : (isBn ? 'বুকমার্ক যোগ করুন' : 'Add bookmark')}
+                            className={`opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity p-0.5 rounded hover:bg-[var(--bg-primary)] shrink-0 border-none bg-transparent cursor-pointer ${
+                              isBookmarked ? '!opacity-100' : ''
+                            }`}
+                            title={isBookmarked ? (isBn ? 'বুকমার্ক সরান' : 'Remove bookmark') : (isBn ? 'বুকমার্ক যোগ করুন' : 'Add bookmark')}
+                          >
+                            <Star
+                              size={12}
+                              className={isBookmarked ? 'text-[var(--amber)] fill-[var(--amber)]' : 'text-[var(--text-muted)]'}
+                            />
+                          </button>
+                        </>
+                      )}
+                    </NavLink>
+
+                    {hasChildren && isModuleExpanded && (
+                      <div className="ml-4 pl-2 mt-0.5 mb-1 border-l border-[var(--border)] space-y-0.5">
+                        {childPages.map((sub) => {
+                          const subPath = resolveCatalogPath(navBase, sub)
+                          const SubIcon = iconMap[sub.icon] || Star
+                          const isSubBookmarked = bookmarks.includes(subPath)
+                          const currentFull = normalizeBookmarkPath(`${location.pathname}${location.search || ''}`)
+                          const isSubActive = currentFull === subPath
+                          return (
+                            <NavLink
+                              key={sub.key}
+                              to={subPath}
+                              onClick={() => { if (isMobile) toggleSidebar() }}
+                              className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.6875rem] no-underline transition-colors group/sub ${
+                                isSubActive
+                                  ? 'bg-[var(--brand-light)] text-[var(--brand)] font-medium'
+                                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <SubIcon size={12} className="shrink-0 opacity-75" />
+                              <span className="flex-1 truncate">
+                                {isBn ? sub.titleBn : sub.title}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.preventDefault()
+                                  e.stopPropagation()
+                                  toggleBookmark(subPath)
+                                }}
+                                aria-label={
+                                  isSubBookmarked
+                                    ? isBn ? `${sub.titleBn} বুকমার্ক সরান` : `Remove ${sub.title} bookmark`
+                                    : isBn ? `${sub.titleBn} বুকমার্ক যোগ` : `Bookmark ${sub.title}`
+                                }
+                                className={`opacity-0 group-hover/sub:opacity-100 focus:opacity-100 transition-opacity p-0.5 rounded hover:bg-[var(--bg-primary)] shrink-0 border-none bg-transparent cursor-pointer ${
+                                  isSubBookmarked ? '!opacity-100' : ''
+                                }`}
+                                title={
+                                  isSubBookmarked
+                                    ? isBn ? 'বুকমার্ক সরান' : 'Remove bookmark'
+                                    : isBn ? 'বুকমার্ক যোগ করুন' : 'Add bookmark'
+                                }
+                              >
+                                <Star
+                                  size={11}
+                                  className={isSubBookmarked ? 'text-[var(--amber)] fill-[var(--amber)]' : 'text-[var(--text-muted)]'}
+                                />
+                              </button>
+                            </NavLink>
+                          )
+                        })}
+                      </div>
                     )}
-                  </NavLink>
+                  </div>
                 )
               })}
             </div>
@@ -632,59 +755,61 @@ export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }
         {!collapsed && (
           <div className="px-3 py-2 border-t border-[var(--border)] mt-auto">
             <div className="flex items-center gap-1">
-              {quickAccess.map((v, idx) => {
-                const Icon = iconMap[v.icon] || Star
-                return (
-                  <NavLink
-                    key={v.path}
-                    to={v.path}
-                    draggable
-                    onDragStart={(e) => {
-                      setDragIndex(idx)
-                      e.dataTransfer.effectAllowed = 'move'
-                    }}
-                    onDragOver={(e) => {
-                      e.preventDefault()
-                      e.dataTransfer.dropEffect = 'move'
-                      setDragOverIndex(idx)
-                    }}
-                    onDragLeave={() => setDragOverIndex(null)}
-                    onDrop={(e) => {
-                      e.preventDefault()
-                      if (dragIndex !== null && dragIndex !== idx) {
-                        reorderBookmarks(dragIndex, idx)
-                      }
-                      setDragIndex(null)
-                      setDragOverIndex(null)
-                    }}
-                    onDragEnd={() => {
-                      setDragIndex(null)
-                      setDragOverIndex(null)
-                    }}
-                    className={`w-8 h-8 flex items-center justify-center rounded-lg transition-all relative group cursor-pointer ${
-                      dragIndex === idx ? 'opacity-50 scale-95' : ''
-                    } ${dragOverIndex === idx && dragIndex !== null && dragIndex < idx ? 'border-r-2 border-[var(--brand)] pr-0.5' : ''} ${dragOverIndex === idx && dragIndex !== null && dragIndex > idx ? 'border-l-2 border-[var(--brand)] pl-0.5' : ''}`}
-                    onMouseEnter={(e) => {
-                      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      hoverTimerRef.current = setTimeout(() => {
-                        setHoveredItem({ label: v.label, rect })
-                      }, 300)
-                    }}
-                    onMouseLeave={() => {
-                      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-                      setHoveredItem(null)
-                    }}
-                  >
-                    <Icon size={15} className="text-[var(--brand)]" />
-                  </NavLink>
-                )
-              })}
-              {quickAccess.length > 0 && <div className="w-px h-5 bg-[var(--border)] mx-0.5" />}
+              <div className="flex flex-wrap items-center gap-1 flex-1 min-w-0 max-h-20 overflow-y-auto">
+                {quickAccess.map((v, idx) => {
+                  const Icon = iconMap[v.icon] || Star
+                  return (
+                    <NavLink
+                      key={v.path}
+                      to={v.path}
+                      draggable
+                      onDragStart={(e) => {
+                        setDragIndex(idx)
+                        e.dataTransfer.effectAllowed = 'move'
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault()
+                        e.dataTransfer.dropEffect = 'move'
+                        setDragOverIndex(idx)
+                      }}
+                      onDragLeave={() => setDragOverIndex(null)}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        if (dragIndex !== null && dragIndex !== idx) {
+                          reorderBookmarks(dragIndex, idx)
+                        }
+                        setDragIndex(null)
+                        setDragOverIndex(null)
+                      }}
+                      onDragEnd={() => {
+                        setDragIndex(null)
+                        setDragOverIndex(null)
+                      }}
+                      className={`w-7 h-7 flex items-center justify-center rounded-lg hover:bg-[var(--brand-light)] transition-all relative group cursor-pointer ${
+                        dragIndex === idx ? 'opacity-50 scale-95' : ''
+                      } ${dragOverIndex === idx && dragIndex !== null && dragIndex < idx ? 'border-r-2 border-[var(--brand)] pr-0.5' : ''} ${dragOverIndex === idx && dragIndex !== null && dragIndex > idx ? 'border-l-2 border-[var(--brand)] pl-0.5' : ''}`}
+                      onMouseEnter={(e) => {
+                        if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+                        const rect = e.currentTarget.getBoundingClientRect()
+                        hoverTimerRef.current = setTimeout(() => {
+                          setHoveredItem({ label: v.label, rect })
+                        }, 300)
+                      }}
+                      onMouseLeave={() => {
+                        if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+                        setHoveredItem(null)
+                      }}
+                    >
+                      <Icon size={14} className="text-[var(--brand)]" />
+                    </NavLink>
+                  )
+                })}
+              </div>
+              {quickAccess.length > 0 && <div className="w-px h-5 bg-[var(--border)] mx-0.5 shrink-0" />}
               <button
                 onClick={toggleSidebarPosition}
                 aria-label={isBn ? 'সাইডবার পজিশন পরিবর্তন' : 'Toggle sidebar position'}
-                className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[var(--brand-light)] transition-colors text-[var(--text-muted)] hover:text-[var(--brand)] cursor-pointer ml-auto"
+                className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[var(--brand-light)] transition-colors text-[var(--text-muted)] hover:text-[var(--brand)] cursor-pointer ml-auto shrink-0"
                 title={isBn ? (sidebarPosition === 'left' ? 'সাইডবার ডানে সরান' : 'সাইডবার বামে সরান') : (sidebarPosition === 'left' ? 'Move sidebar to right' : 'Move sidebar to left')}
               >
                 {sidebarPosition === 'left' ? <PanelRightClose size={15} /> : <PanelLeftClose size={15} />}
@@ -697,29 +822,31 @@ export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }
         {collapsed && (
           <div className="px-1 pb-2 border-t border-[var(--border)] pt-2 mt-auto">
             <div className="flex flex-col items-center gap-1">
-              {quickAccess.map((v) => {
-                const Icon = iconMap[v.icon] || Star
-                return (
-                  <NavLink
-                    key={v.path}
-                    to={v.path}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[var(--brand-light)] transition-colors relative group"
-                    onMouseEnter={(e) => {
-                      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      hoverTimerRef.current = setTimeout(() => {
-                        setHoveredItem({ label: v.label, rect })
-                      }, 300)
-                    }}
-                    onMouseLeave={() => {
-                      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-                      setHoveredItem(null)
-                    }}
-                  >
-                    <Icon size={15} className="text-[var(--brand)]" />
-                  </NavLink>
-                )
-              })}
+              <div className="flex flex-col items-center gap-1 max-h-36 overflow-y-auto w-full">
+                {quickAccess.map((v) => {
+                  const Icon = iconMap[v.icon] || Star
+                  return (
+                    <NavLink
+                      key={v.path}
+                      to={v.path}
+                      className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-[var(--brand-light)] transition-colors relative group shrink-0"
+                      onMouseEnter={(e) => {
+                        if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+                        const rect = e.currentTarget.getBoundingClientRect()
+                        hoverTimerRef.current = setTimeout(() => {
+                          setHoveredItem({ label: v.label, rect })
+                        }, 300)
+                      }}
+                      onMouseLeave={() => {
+                        if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+                        setHoveredItem(null)
+                      }}
+                    >
+                      <Icon size={15} className="text-[var(--brand)]" />
+                    </NavLink>
+                  )
+                })}
+              </div>
               {quickAccess.length > 0 && <div className="w-5 h-px bg-[var(--border)]" />}
               <button
                 onClick={toggleSidebarPosition}

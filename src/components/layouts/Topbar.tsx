@@ -32,6 +32,7 @@ import {
 } from 'lucide-react'
 import { useNotificationStore, isNotificationForSchool, resolveCurrentSchoolIdentifiers, type Notification } from '@/store/notificationStore'
 import { NotificationDetailModal } from '@/pages/notifications/modals/NotificationDetailModal'
+import { TopbarBookmarksMenu } from './TopbarBookmarksMenu'
 import { useAppStore } from '@/store/appStore'
 import { useBn } from '@/hooks/useBn'
 import { useWindowSize } from '@/hooks/useWindowSize'
@@ -42,6 +43,7 @@ import { usePermissionStore } from '@/store/permissionStore'
 import { useSubdomain } from '@/hooks/useSubdomain'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { getNavBase, getSuperAdminViewNavBase, getLogoutRedirect } from '@/lib/navUtils'
+import { getLoginRoute } from '@/lib/loginPath'
 import { t } from '@/lib/i18n'
 import type { TranslationKey } from '@/lib/i18n'
 import type { Theme, Language } from '@/types'
@@ -157,6 +159,7 @@ export default React.memo(function Topbar() {
   const [notifOpen, setNotifOpen] = useState(false)
   const [msgOpen, setMsgOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [bookmarksOpen, setBookmarksOpen] = useState(false)
   const notifRef = useRef<HTMLDivElement>(null)
   const msgRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
@@ -448,6 +451,20 @@ export default React.memo(function Topbar() {
           </div>
         )}
 
+        {/* Current-page bookmark star + all-pages quick bookmark directory */}
+        <TopbarBookmarksMenu
+          isBn={isBn}
+          isMobile={isMobile}
+          isOpen={bookmarksOpen}
+          onToggleOpen={() => {
+            setBookmarksOpen((o) => !o)
+            setNotifOpen(false)
+            setMsgOpen(false)
+            setProfileOpen(false)
+          }}
+          onClose={() => setBookmarksOpen(false)}
+        />
+
         {/* Notification */}
         <div ref={notifRef} style={{ position: 'relative' }}>
           <button
@@ -457,6 +474,7 @@ export default React.memo(function Topbar() {
               setNotifOpen(!notifOpen)
               setMsgOpen(false)
               setProfileOpen(false)
+              setBookmarksOpen(false)
             }}
           >
             <Bell size={15} />
@@ -673,6 +691,7 @@ export default React.memo(function Topbar() {
               setMsgOpen(!msgOpen)
               setNotifOpen(false)
               setProfileOpen(false)
+              setBookmarksOpen(false)
             }}
           >
             <MessageSquare size={15} />
@@ -872,6 +891,7 @@ export default React.memo(function Topbar() {
               setProfileOpen(!profileOpen)
               setNotifOpen(false)
               setMsgOpen(false)
+              setBookmarksOpen(false)
             }}
             style={{
               display: 'flex',
@@ -1154,8 +1174,9 @@ export default React.memo(function Topbar() {
                     // only (getLogoutRedirect is a pure function) — legacy
                     // localStorage identity is never consulted.
                     const slug = sessionStorage.getItem('edutech_inst_slug')
+                    const currentRole = user?.role
                     logout()
-                    navigate(getLogoutRedirect(user?.role, slug))
+                    navigate(currentRole === 'super_admin' ? getLoginRoute() : getLogoutRedirect(currentRole, slug))
                   }}
                 >
                   <LogOut size={14} />
