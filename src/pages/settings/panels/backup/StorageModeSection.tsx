@@ -1,21 +1,26 @@
 import React from 'react'
-import { Cloud, Laptop, Server, Lock, ShieldAlert } from 'lucide-react'
-import { canSwitchToCloud } from '@/lib/storageMode'
+import { Cloud, Laptop, Server, Lock, ShieldAlert, Clock } from 'lucide-react'
+import { canSwitchToCloud, canSwitchToLocalPc } from '@/lib/storageMode'
+import type { StorageSwitchRequestRecord } from '@/lib/api'
 
 interface Props {
   isBn: boolean
   mode: 'cloud' | 'local_computer' | 'local_server'
   isSuperAdminAccount?: boolean
+  activeRequest?: StorageSwitchRequestRecord | null
   onModeChange: (mode: 'cloud' | 'local_computer' | 'local_server') => void
   onCloudPermissionRequired?: () => void
+  onLocalPermissionRequired?: () => void
 }
 
 export const StorageModeSection: React.FC<Props> = ({
   isBn,
   mode,
   isSuperAdminAccount = false,
+  activeRequest,
   onModeChange,
   onCloudPermissionRequired,
+  onLocalPermissionRequired,
 }) => {
   const cards = [
     {
@@ -77,24 +82,36 @@ export const StorageModeSection: React.FC<Props> = ({
         const isSelected = mode === c.id
         const isLockedForSuperAdmin = isSuperAdminAccount && c.id !== 'cloud'
         const isCloudLockedForUser = c.id === 'cloud' && mode !== 'cloud' && !canSwitchToCloud(mode)
+        const isLocalLockedForUser =
+          c.id === 'local_computer' && mode !== 'local_computer' && !canSwitchToLocalPc(mode)
+        const isPendingThisTarget =
+          activeRequest?.toMode === c.id &&
+          (activeRequest.status === 'pending' ||
+            activeRequest.status === 'approved_awaiting_local_pull')
+
+        const handleCardClick = () => {
+          if (isLockedForSuperAdmin) return
+          if (isCloudLockedForUser) {
+            onCloudPermissionRequired?.()
+            return
+          }
+          if (isLocalLockedForUser) {
+            onLocalPermissionRequired?.()
+            return
+          }
+          onModeChange(c.id)
+        }
 
         return (
           <div
             key={c.id}
-            onClick={() => {
-              if (isLockedForSuperAdmin) return
-              if (isCloudLockedForUser) {
-                onCloudPermissionRequired?.()
-                return
-              }
-              onModeChange(c.id)
-            }}
+            onClick={handleCardClick}
             className={`p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between select-none ${
               isLockedForSuperAdmin
                 ? 'border-[var(--border)] bg-[var(--bg-secondary)]/50 opacity-50 cursor-not-allowed'
                 : isSelected
-                ? 'border-[var(--brand)] bg-[var(--brand-light)] shadow-sm ring-1 ring-[var(--brand)]/40 cursor-pointer'
-                : 'border-[var(--border)] bg-[var(--bg-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-2)] cursor-pointer'
+                  ? 'border-[var(--brand)] bg-[var(--brand-light)] shadow-sm ring-1 ring-[var(--brand)]/40 cursor-pointer'
+                  : 'border-[var(--border)] bg-[var(--bg-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-2)] cursor-pointer'
             }`}
           >
             <div>
@@ -115,18 +132,32 @@ export const StorageModeSection: React.FC<Props> = ({
                     <Lock size={10} />
                     {isBn ? 'লকড' : 'LOCKED'}
                   </span>
-                ) : isCloudLockedForUser ? (
+                ) : isPendingThisTarget ? (
+                  <span className="inline-flex items-center gap-1 text-[0.625rem] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/12 px-2 py-0.5 rounded-full border border-amber-500/25">
+                    <Clock size={10} />
+                    {activeRequest?.status === 'approved_awaiting_local_pull'
+                      ? isBn
+                        ? 'অনুমোদিত · ডাউনলোড বাকি'
+                        : 'Approved · Ready'
+                      : isBn
+                        ? 'অনুমোদনের অপেক্ষায়'
+                        : 'Pending Approval'}
+                  </span>
+                ) : isCloudLockedForUser || isLocalLockedForUser ? (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation()
-                      onCloudPermissionRequired?.()
+                      if (isCloudLockedForUser) onCloudPermissionRequired?.()
+                      else onLocalPermissionRequired?.()
                     }}
                     className="inline-flex items-center gap-1 text-[0.625rem] font-semibold text-amber-500 bg-amber-500/10 hover:bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/20 transition-colors cursor-pointer"
-                    title={isBn ? 'সুপার অ্যাডমিনের অনুমতি প্রয়োজন' : 'Super Admin permission required'}
+                    title={
+                      isBn ? 'সুপার অ্যাডমিনের অনুমতি প্রয়োজন' : 'Super Admin permission required'
+                    }
                   >
                     <Lock size={10} />
-                    {isBn ? 'অনুমতি প্রয়োজন' : 'PERMISSION REQUIRED'}
+                    {isBn ? 'অনুমতি প্রয়োজন' : 'PERMISSION REQUIRED'}
                   </button>
                 ) : isSelected ? (
                   <span className="text-[0.6875rem] font-bold text-[var(--brand)] tracking-wider uppercase">
@@ -137,9 +168,9 @@ export const StorageModeSection: React.FC<Props> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation()
-                      onModeChange(c.id)
+                      handleCardClick()
                     }}
-                    className="text-[0.6875rem] font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] tracking-wider uppercase transition-colors cursor-pointer"
+                    className="text-[0.6875rem] font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] tracking-wider uppercase transition-colors cursor-pointer bg-transparent border-none p-0"
                   >
                     {isBn ? 'নির্বাচন' : 'SELECT'}
                   </button>
@@ -164,7 +195,13 @@ export const StorageModeSection: React.FC<Props> = ({
                   ) : (
                     <span className="text-[var(--text-muted)] font-bold text-[0.8125rem]">–</span>
                   )}
-                  <span className={item.enabled ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-muted)]'}>
+                  <span
+                    className={
+                      item.enabled
+                        ? 'text-[var(--text-primary)] font-medium'
+                        : 'text-[var(--text-muted)]'
+                    }
+                  >
                     {item.label}
                   </span>
                 </div>

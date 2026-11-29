@@ -27,7 +27,7 @@ import {
   RefreshCw,
   Lock,
 } from 'lucide-react'
-import { isSuperAdminAccount, canSwitchToCloud } from '@/lib/storageMode'
+import { isSuperAdminAccount, canSwitchToCloud, canSwitchToLocalPc } from '@/lib/storageMode'
 import { sendTelegramBackupNow, downloadLocalBackup, readAndValidateBackupFile, restoreLocalStores } from '@/lib/backup'
 import { usePermission } from '@/hooks/usePermission'
 import ColorSettings from '@/components/shared/ColorSettings'
@@ -243,6 +243,7 @@ export default React.memo(function InstitutionTab({
   const [backupLoading, setBackupLoading] = useState(false)
   const [backupNotice, setBackupNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [showCloudPermissionModal, setShowCloudPermissionModal] = useState(false)
+  const [switchModalDirection, setSwitchModalDirection] = useState<'to_cloud' | 'to_local'>('to_cloud')
   const [quickSessionInput, setQuickSessionInput] = useState('')
   const [showQuickAdd, setShowQuickAdd] = useState(false)
   const restoreFileRef = useRef<HTMLInputElement>(null)
@@ -1191,6 +1192,7 @@ export default React.memo(function InstitutionTab({
                     <div
                       onClick={() => {
                         if (isCloudLocked) {
+                          setSwitchModalDirection('to_cloud')
                           setShowCloudPermissionModal(true)
                           return
                         }
@@ -1223,37 +1225,51 @@ export default React.memo(function InstitutionTab({
                 })()}
 
                 {/* Option 2: Local Computer */}
-                <div
-                  onClick={() => {
-                    if (!isSuperAdminAccount()) {
-                      setInstForm((p: any) => ({ ...p, storageMode: 'local_computer' }))
-                    }
-                  }}
-                  className={`p-3 rounded-lg border transition-all ${
-                    isSuperAdminAccount()
-                      ? 'border-[var(--border)] bg-[var(--bg-primary)] opacity-50 cursor-not-allowed'
-                      : instForm.storageMode === 'local_computer'
-                      ? 'border-amber-500 bg-amber-500/10 cursor-pointer'
-                      : 'border-[var(--border)] bg-[var(--bg-primary)] hover:border-[var(--border-strong)] cursor-pointer'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <div className="flex items-center gap-2">
-                      <Laptop size={16} className={instForm.storageMode === 'local_computer' ? 'text-amber-500' : 'text-[var(--text-secondary)]'} />
-                      <span className="text-xs font-semibold text-[var(--text-primary)]">
-                        {isBn ? 'লোকাল কম্পিউটার' : 'Local Computer'}
-                      </span>
+                {(() => {
+                  const activeMode = instForm.storageMode || institution?.storageMode || 'cloud'
+                  const isLocalLocked = activeMode !== 'local_computer' && !canSwitchToLocalPc(activeMode)
+                  return (
+                    <div
+                      onClick={() => {
+                        if (isSuperAdminAccount()) return
+                        if (isLocalLocked) {
+                          setSwitchModalDirection('to_local')
+                          setShowCloudPermissionModal(true)
+                          return
+                        }
+                        setInstForm((p: any) => ({ ...p, storageMode: 'local_computer' }))
+                      }}
+                      className={`p-3 rounded-lg border transition-all ${
+                        isSuperAdminAccount()
+                          ? 'border-[var(--border)] bg-[var(--bg-primary)] opacity-50 cursor-not-allowed'
+                          : instForm.storageMode === 'local_computer'
+                            ? 'border-amber-500 bg-amber-500/10 cursor-pointer'
+                            : 'border-[var(--border)] bg-[var(--bg-primary)] hover:border-[var(--border-strong)] cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <div className="flex items-center gap-2">
+                          <Laptop size={16} className={instForm.storageMode === 'local_computer' ? 'text-amber-500' : 'text-[var(--text-secondary)]'} />
+                          <span className="text-xs font-semibold text-[var(--text-primary)]">
+                            {isBn ? 'লোকাল কম্পিউটার' : 'Local Computer'}
+                          </span>
+                        </div>
+                        {isSuperAdminAccount() ? (
+                          <span className="text-[0.625rem] text-amber-500 flex items-center gap-1 font-semibold">
+                            <Lock size={10} /> {isBn ? 'লকড' : 'Locked'}
+                          </span>
+                        ) : isLocalLocked ? (
+                          <span className="text-[0.625rem] text-amber-500 flex items-center gap-1 font-semibold">
+                            <Lock size={10} /> {isBn ? 'অনুমতি প্রয়োজন' : 'Permission Required'}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-[0.625rem] text-[var(--text-muted)] m-0">
+                        {isBn ? 'সব ডেটা কেবল এই কম্পিউটারে জমা হবে, ক্লাউড ডাটাবেজ বন্ধ থাকবে।' : 'Store all data locally on PC; stop cloud DB mutations.'}
+                      </p>
                     </div>
-                    {isSuperAdminAccount() && (
-                      <span className="text-[0.625rem] text-amber-500 flex items-center gap-1 font-semibold">
-                        <Lock size={10} /> {isBn ? 'লকড' : 'Locked'}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[0.625rem] text-[var(--text-muted)] m-0">
-                    {isBn ? 'সব ডেটা কেবল এই কম্পিউটারে জমা হবে, ক্লাউড ডাটাবেজ বন্ধ থাকবে।' : 'Store all data locally on PC; stop cloud DB mutations.'}
-                  </p>
-                </div>
+                  )
+                })()}
 
                 {/* Option 3: Custom Server */}
                 <div
@@ -1386,6 +1402,7 @@ export default React.memo(function InstitutionTab({
         onClose={() => setShowCloudPermissionModal(false)}
         isBn={isBn}
         schoolName={instForm?.name || institution?.name}
+        direction={switchModalDirection}
       />
     </div>
   )

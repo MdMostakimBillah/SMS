@@ -1825,6 +1825,172 @@ export const smsApi = {
     }),
 }
 
+export type StorageRequestStatus =
+  | 'pending'
+  | 'approved_awaiting_local_pull'
+  | 'completed'
+  | 'rejected'
+  | 'cancelled'
+
+export interface StorageSummaryCounts {
+  students?: number
+  teachers?: number
+  classes?: number
+  departments?: number
+  subjects?: number
+  designations?: number
+  notices?: number
+  mediaCount?: number
+  storageBytes?: number
+}
+
+export interface StorageSwitchRequestRecord {
+  id: string
+  schoolId: string
+  schoolName: string
+  schoolSlug: string
+  eiin: string
+  fromMode: 'cloud' | 'local_computer' | 'local_server' | string
+  toMode: 'cloud' | 'local_computer' | string
+  status: StorageRequestStatus
+  reason: string
+  requestedById: string | null
+  requestedByName: string
+  requestedByEmail: string
+  localSummary: StorageSummaryCounts | null
+  cloudSummary: StorageSummaryCounts | null
+  cleanupSummary: (Record<string, unknown> & { freedBytes?: number; deletedMediaCount?: number }) | null
+  hasStagedSnapshot: boolean
+  reviewedBy: string
+  reviewNote: string
+  reviewedAt: string | null
+  transferVerifiedAt: string | null
+  cloudCleanedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StorageCloudExportBundle {
+  metadata: {
+    app: string
+    version: string
+    exportedAt: string
+    schoolId: string
+    schoolSlug: string
+    schoolName: string
+    counts: StorageSummaryCounts
+  }
+  stores: Record<string, unknown>
+}
+
+export const storageRequestsApi = {
+  create: (data: {
+    toMode: 'cloud' | 'local_computer'
+    reason?: string
+    folderName?: string
+    localSummary?: StorageSummaryCounts
+    stagedSnapshot?: {
+      metadata?: Record<string, unknown>
+      stores: Record<string, unknown>
+    }
+  }) =>
+    apiRequest<{ success: boolean; request: StorageSwitchRequestRecord }>('/api/storage-requests', {
+      method: 'POST',
+      body: data,
+    }),
+
+  getMine: (schoolId?: string) => {
+    const q = schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : ''
+    return apiRequest<{
+      storageMode: string
+      requests: StorageSwitchRequestRecord[]
+      activeRequest: StorageSwitchRequestRecord | null
+    }>(`/api/storage-requests/mine${q}`)
+  },
+
+  refreshSnapshot: (
+    id: string,
+    data: {
+      localSummary?: StorageSummaryCounts
+      stagedSnapshot: {
+        metadata?: Record<string, unknown>
+        stores: Record<string, unknown>
+      }
+    }
+  ) =>
+    apiRequest<{ success: boolean; request: StorageSwitchRequestRecord }>(
+      `/api/storage-requests/${encodeURIComponent(id)}/refresh-snapshot`,
+      {
+        method: 'POST',
+        body: data,
+      }
+    ),
+
+  cancel: (id: string) =>
+    apiRequest<{ success: boolean; request: StorageSwitchRequestRecord }>(
+      `/api/storage-requests/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      }
+    ),
+
+  getCloudExport: (id: string) =>
+    apiRequest<StorageCloudExportBundle>(
+      `/api/storage-requests/${encodeURIComponent(id)}/cloud-export`
+    ),
+
+  finalizeLocal: (
+    id: string,
+    data: { folderName?: string; verifiedCounts?: StorageSummaryCounts }
+  ) =>
+    apiRequest<{
+      success: boolean
+      request: StorageSwitchRequestRecord
+      cleanupSummary: {
+        deletedStudents: number
+        deletedTeachers: number
+        deletedDepartments: number
+        deletedSubjects: number
+        deletedDesignations: number
+        deletedNotices: number
+        deletedMediaCount: number
+        freedBytes: number
+      }
+    }>(`/api/storage-requests/${encodeURIComponent(id)}/finalize-local`, {
+      method: 'POST',
+      body: data,
+    }),
+
+  listAll: (status = 'all') => {
+    const q = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : ''
+    return apiRequest<{
+      requests: StorageSwitchRequestRecord[]
+      pendingCount: number
+      awaitingTransferCount: number
+    }>(`/api/storage-requests${q}`)
+  },
+
+  approve: (id: string, data?: { reviewNote?: string; forceImmediatePurge?: boolean }) =>
+    apiRequest<{
+      success: boolean
+      request: StorageSwitchRequestRecord
+      importedSummary?: StorageSummaryCounts
+      cleanupSummary?: Record<string, unknown>
+    }>(`/api/storage-requests/${encodeURIComponent(id)}/approve`, {
+      method: 'POST',
+      body: data || {},
+    }),
+
+  reject: (id: string, data?: { reviewNote?: string }) =>
+    apiRequest<{ success: boolean; request: StorageSwitchRequestRecord }>(
+      `/api/storage-requests/${encodeURIComponent(id)}/reject`,
+      {
+        method: 'POST',
+        body: data || {},
+      }
+    ),
+}
+
 
 
 

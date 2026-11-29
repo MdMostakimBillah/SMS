@@ -206,7 +206,7 @@ function resetAllStores(): void {
   }
 }
 
-function loadAllStores(): void {
+export function loadAllStores(): void {
   loadFns.forEach((fn) => fn())
 }
 

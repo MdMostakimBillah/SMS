@@ -393,6 +393,20 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
       if (breaks !== undefined) {
         dataToUpdate.breaks = typeof breaks === 'object' ? JSON.stringify(breaks) : String(breaks)
       }
+      if (
+        storageMode !== undefined &&
+        String(storageMode) !== (existingSchool.storageMode || 'cloud') &&
+        req.userRole !== 'super_admin' &&
+        (String(storageMode) === 'cloud' ||
+          String(storageMode) === 'local_computer' ||
+          (existingSchool.storageMode || 'cloud') === 'cloud')
+      ) {
+        return res.status(403).json({
+          error: 'Storage mode transitions require Super Admin approval',
+          code: 'STORAGE_SWITCH_APPROVAL_REQUIRED',
+        })
+      }
+
       if (storageMode !== undefined) dataToUpdate.storageMode = String(storageMode)
       if (serverUrl !== undefined) dataToUpdate.serverUrl = String(serverUrl)
       if (folderName !== undefined) dataToUpdate.folderName = String(folderName)

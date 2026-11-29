@@ -35,6 +35,7 @@ import { libraryRouter } from './routes/library.js'
 import { notificationsRouter } from './routes/notifications.js'
 import { institutionPaymentsRouter } from './routes/institutionPayments.js'
 import { smsRouter } from './routes/sms.js'
+import { storageRequestsRouter } from './routes/storageRequests.js'
 import { csrfProtection } from './middleware/csrf.js'
 import { LAN_OR_LOCAL_ORIGIN_RE } from './middleware/origin.js'
 import type { MediaStorage } from './storage.js'
@@ -74,6 +75,7 @@ export function createApp({ prisma, jwtSecret, corsOrigin, storage = null, licen
   app.use(helmet())
   app.use(compression())
   app.use(cors({ origin: corsDelegate, credentials: true }))
+  app.use('/api/storage-requests', express.json({ limit: '50mb' }))
   app.use(express.json({ limit: '10mb' }))
   app.use(cookieParser())
 
@@ -173,6 +175,7 @@ export function createApp({ prisma, jwtSecret, corsOrigin, storage = null, licen
   app.use('/api/notifications', notificationsRouter(prisma, jwtSecret))
   app.use('/api/institution-payments', institutionPaymentsRouter(prisma, jwtSecret))
   app.use('/api/sms', smsRouter(prisma, jwtSecret))
+  app.use('/api/storage-requests', storageRequestsRouter(prisma, jwtSecret, storage))
 
   const sRouter = schoolRouter(prisma, jwtSecret, storage)
   app.use('/api/schools', sRouter)

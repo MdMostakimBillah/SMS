@@ -122,6 +122,43 @@ export async function ensureDatabaseSchema(prisma: PrismaClient): Promise<void> 
     console.warn('[schema] Warning: Could not verify SMS distribution tables:', err instanceof Error ? err.message : err)
   }
 
+  // 2.6. Storage switch requests table (Cloud <-> Local PC approvals & migration tracking)
+  try {
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "storage_switch_requests" (
+        "id" TEXT PRIMARY KEY,
+        "school_id" TEXT NOT NULL REFERENCES "schools"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+        "school_name" TEXT NOT NULL,
+        "school_slug" TEXT NOT NULL,
+        "eiin" TEXT,
+        "from_mode" TEXT NOT NULL,
+        "to_mode" TEXT NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'pending',
+        "reason" TEXT,
+        "requested_by_id" TEXT,
+        "requested_by_name" TEXT,
+        "requested_by_email" TEXT,
+        "local_summary" TEXT,
+        "cloud_summary" TEXT,
+        "staged_snapshot" TEXT,
+        "staged_snapshot_key" TEXT,
+        "cleanup_summary" TEXT,
+        "reviewed_by" TEXT,
+        "review_note" TEXT,
+        "reviewed_at" TIMESTAMP(3),
+        "transfer_verified_at" TIMESTAMP(3),
+        "cloud_cleaned_at" TIMESTAMP(3),
+        "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS "storage_switch_requests_school_id_status_idx" ON "storage_switch_requests"("school_id", "status");
+      CREATE INDEX IF NOT EXISTS "storage_switch_requests_status_created_at_idx" ON "storage_switch_requests"("status", "created_at");
+    `)
+    console.log('[schema] Storage switch requests table verified.')
+  } catch (err) {
+    console.warn('[schema] Warning: Could not verify storage_switch_requests table:', err instanceof Error ? err.message : err)
+  }
+
   // 3. Better Auth schema & tables for Google OAuth & social authentication
   try {
     await prisma.$executeRawUnsafe(`CREATE SCHEMA IF NOT EXISTS neon_auth;`).catch(() => {})

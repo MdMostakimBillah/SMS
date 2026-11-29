@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useLocation, Navigate } from 'react-router-dom'
 import {
   Crown, Building2, Users, Mail, Lock,
@@ -11,11 +11,13 @@ import { useCardReveal } from '@/hooks/useCardReveal'
 import { SUPER_ADMIN_ROUTES, SUPER_ADMIN_PATH_MAP, SUPER_ADMIN_REVERSE_MAP } from '@/lib/superAdminRoutes'
 import { Placeholder } from '@/components/shared/Placeholder'
 import { getLoginSecret } from '@/lib/loginPath'
+import { storageRequestsApi } from '@/lib/api'
 import SchoolsPage from './SchoolsPage'
 import CreateSchool from './CreateSchool'
 import SMSPage from './SMSPage'
 import PackagesPage from './PackagesPage'
 import PaymentsPage from './PaymentsPage'
+import RequestsPage from './RequestsPage'
 import SuperAdminAccountsPage from './accounts'
 
 const iconMap: Record<string, React.ReactNode> = {
@@ -52,8 +54,20 @@ export default function SuperAdminPage() {
   const location = useLocation()
   const containerRef = useCardReveal([location.pathname])
   const { user } = useAuth()
+  const [pendingStorageRequests, setPendingStorageRequests] = useState(0)
 
   const currentPage = SUPER_ADMIN_PATH_MAP[location.pathname] || 'home'
+
+  useEffect(() => {
+    if (user?.role !== 'super_admin' || currentPage !== 'home') return
+    if (typeof storageRequestsApi?.listAll !== 'function') return
+    storageRequestsApi
+      .listAll('all')
+      .then((res) => {
+        setPendingStorageRequests((res.pendingCount || 0) + (res.awaitingTransferCount || 0))
+      })
+      .catch(() => {})
+  }, [user?.role, currentPage])
 
   if (user && user.role !== 'super_admin') {
     const slug = sessionStorage.getItem('edutech_inst_slug') || localStorage.getItem('edutech_inst_slug') || user.subdomain
@@ -110,6 +124,11 @@ export default function SuperAdminPage() {
                     {isBn ? 'শীঘ্রই' : 'Soon'}
                   </span>
                 )}
+                {a.id === 'requests' && pendingStorageRequests > 0 && (
+                  <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-amber-500 text-white tabular-nums">
+                    {pendingStorageRequests}
+                  </span>
+                )}
                 <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3 group-hover:scale-110 transition-transform"
                   style={{ background: `${a.color}12`, color: a.color }}>
                   {iconMap[a.icon]}
@@ -128,6 +147,8 @@ export default function SuperAdminPage() {
 
       {currentPage === 'schools' && <SchoolsPage isBn={isBn} />}
 
+      {currentPage === 'requests' && <RequestsPage isBn={isBn} />}
+
       {currentPage === 'add-school' && <CreateSchool />}
 
       {currentPage === 'sms' && <SMSPage isBn={isBn} />}
@@ -136,7 +157,7 @@ export default function SuperAdminPage() {
 
       {currentPage === 'payments' && <PaymentsPage isBn={isBn} />}
 
-      {currentPage !== 'home' && currentPage !== 'account' && currentPage !== 'accounts' && currentPage !== 'schools' && currentPage !== 'add-school' && currentPage !== 'sms' && currentPage !== 'subscriptions' && currentPage !== 'payments' && (() => {
+      {currentPage !== 'home' && currentPage !== 'account' && currentPage !== 'accounts' && currentPage !== 'schools' && currentPage !== 'requests' && currentPage !== 'add-school' && currentPage !== 'sms' && currentPage !== 'subscriptions' && currentPage !== 'payments' && (() => {
         const route = SUPER_ADMIN_ROUTES.find((r) => r.id === currentPage)
         if (!route) return null
         return <Placeholder title={isBn ? route.labelBn : route.label} icon={iconMapLg[route.icon]} color={route.color} isBn={isBn} />

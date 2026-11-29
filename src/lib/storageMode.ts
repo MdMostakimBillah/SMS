@@ -40,6 +40,31 @@ export function canSwitchToCloud(currentMode?: StorageMode | string | null): boo
 }
 
 /**
+ * Returns true if switching to Local Computer is permitted directly.
+ * - An institution already in Local PC stays in Local PC.
+ * - Switching from Provider Cloud (or Own VPS) to Local Computer requires Super Admin approval.
+ */
+export function canSwitchToLocalPc(currentMode?: StorageMode | string | null): boolean {
+  if (currentMode === 'local_computer') return true
+  return isSuperAdminUser()
+}
+
+/**
+ * True when an institution admin must submit an approval request to Super Admin
+ * before changing between Provider Cloud and Local Computer storage.
+ */
+export function requiresApprovalForModeSwitch(
+  currentMode: StorageMode | string | null | undefined,
+  targetMode: StorageMode | string | null | undefined
+): boolean {
+  if (!targetMode || currentMode === targetMode) return false
+  if (isSuperAdminUser()) return false
+  if (targetMode === 'cloud' && !canSwitchToCloud(currentMode)) return true
+  if (targetMode === 'local_computer' && !canSwitchToLocalPc(currentMode)) return true
+  return false
+}
+
+/**
  * Returns true if the active institution is operating in Local Computer mode.
  * In this mode, server database mutations (PostgreSQL / Supabase) are completely stopped,
  * and the app relies exclusively on local computer storage (JSON / localStorage).

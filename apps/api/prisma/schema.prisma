@@ -81,8 +81,9 @@ model School {
   notices      Notice[]
   noticeCategories NoticeCategory[]
   mediaObjects MediaObject[]
-  smsAllocations  SmsAllocation[]
-  smsDispatchLogs SmsDispatchLog[]
+  smsAllocations        SmsAllocation[]
+  smsDispatchLogs       SmsDispatchLog[]
+  storageSwitchRequests StorageSwitchRequest[]
 
   @@map("schools")
 }
@@ -408,4 +409,37 @@ model SmsDispatchLog {
   @@index([schoolId])
   @@index([sentAt])
   @@map("sms_dispatch_logs")
+}
+
+model StorageSwitchRequest {
+  id                 String    @id @default(uuid())
+  schoolId           String    @map("school_id")
+  schoolName         String    @map("school_name")
+  schoolSlug         String    @map("school_slug")
+  eiin               String?
+  fromMode           String    @map("from_mode")
+  toMode             String    @map("to_mode")
+  status             String    @default("pending")
+  reason             String?
+  requestedById      String?   @map("requested_by_id")
+  requestedByName    String?   @map("requested_by_name")
+  requestedByEmail   String?   @map("requested_by_email")
+  localSummary       String?   @map("local_summary")
+  cloudSummary       String?   @map("cloud_summary")
+  stagedSnapshot     String?   @map("staged_snapshot")
+  stagedSnapshotKey  String?   @map("staged_snapshot_key")
+  cleanupSummary     String?   @map("cleanup_summary")
+  reviewedBy         String?   @map("reviewed_by")
+  reviewNote         String?   @map("review_note")
+  reviewedAt         DateTime? @map("reviewed_at")
+  transferVerifiedAt DateTime? @map("transfer_verified_at")
+  cloudCleanedAt     DateTime? @map("cloud_cleaned_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status])
+  @@index([status, createdAt])
+  @@map("storage_switch_requests")
 }

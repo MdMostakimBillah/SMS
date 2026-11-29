@@ -327,7 +327,7 @@ export function LicenseModal({ isOpen, onClose, inst, isBn, onSaved }: LicenseMo
             )}
 
             {storageMode === 'local_computer' && (
-              <div className="mt-2">
+              <div className="mt-2 space-y-2">
                 <input
                   type="text"
                   placeholder="Folder name (e.g. EduTech_Files)"
@@ -335,6 +335,13 @@ export function LicenseModal({ isOpen, onClose, inst, isBn, onSaved }: LicenseMo
                   onChange={(e) => setFolderName(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text-primary)] focus:border-[var(--brand)] focus:outline-none"
                 />
+                {inst.storageMode === 'cloud' && (
+                  <p className="m-0 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[0.6875rem] text-amber-600 dark:text-amber-400">
+                    {isBn
+                      ? 'টিপস: প্রতিষ্ঠানের সব ডাটা সুরক্ষিতভাবে পিসিতে নামিয়ে ক্লাউড খালি করতে Super Admin → Requests পেজ ব্যবহার করুন।'
+                      : 'Tip: To let the school download all cloud data to Local PC and automatically purge Provider Cloud, use Super Admin → Requests.'}
+                  </p>
+                )}
               </div>
             )}
           </div>

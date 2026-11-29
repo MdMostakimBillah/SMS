@@ -3,6 +3,8 @@ import {
   isSuperAdminAccount,
   isSuperAdminUser,
   canSwitchToCloud,
+  canSwitchToLocalPc,
+  requiresApprovalForModeSwitch,
   isLocalComputerMode,
   getActiveStorageMode,
   setLocalStorageMode,
@@ -94,5 +96,19 @@ describe('storageMode isolation and super admin restrictions', () => {
     expect(canSwitchToCloud('local_computer')).toBe(true)
     expect(canSwitchToCloud('local_server')).toBe(true)
     expect(canSwitchToCloud('cloud')).toBe(true)
+  })
+
+  it('requires Super Admin approval for both Cloud -> Local PC and Local PC -> Cloud switches', () => {
+    sessionStorage.setItem('edutech_user_role', 'school_admin')
+    expect(canSwitchToLocalPc('cloud')).toBe(false)
+    expect(canSwitchToLocalPc('local_computer')).toBe(true)
+    expect(requiresApprovalForModeSwitch('cloud', 'local_computer')).toBe(true)
+    expect(requiresApprovalForModeSwitch('local_computer', 'cloud')).toBe(true)
+    expect(requiresApprovalForModeSwitch('cloud', 'cloud')).toBe(false)
+
+    sessionStorage.setItem('edutech_user_role', 'super_admin')
+    expect(canSwitchToLocalPc('cloud')).toBe(true)
+    expect(requiresApprovalForModeSwitch('cloud', 'local_computer')).toBe(false)
+    expect(requiresApprovalForModeSwitch('local_computer', 'cloud')).toBe(false)
   })
 })

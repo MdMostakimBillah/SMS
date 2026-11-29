@@ -9,18 +9,24 @@ import { useWindowSize } from '@/hooks/useWindowSize'
 import { useThemeColors, applyThemeColors } from '@/hooks/useThemeColors'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { useAuth } from '@/contexts/AuthContext'
-import { authApi, resolveMediaUrl } from '@/lib/api'
+import {
+  authApi,
+  resolveMediaUrl,
+  storageRequestsApi,
+  type StorageSwitchRequestRecord,
+} from '@/lib/api'
 import { gsap } from 'gsap'
 import Sidebar from './Sidebar'
 import Topbar from './Topbar'
 import CommandPalette from '@/components/shared/CommandPalette'
 import QuickAccessFAB from '@/components/shared/QuickAccessFAB'
-import { Crown, X, FolderSync, CreditCard, LogOut } from 'lucide-react'
+import { Crown, X, FolderSync, CreditCard, LogOut, Laptop } from 'lucide-react'
 import { BrandLogo } from '@/components/ui/BrandLogo'
 import { clearSlug, setSlug } from '@/lib/storage'
 import { useBn } from '@/hooks/useBn'
 import { getVaultStatus, subscribeVault, vaultReconnect, type VaultStatus } from '@/lib/vault/vault'
 import { isLocalComputerMode } from '@/lib/storageMode'
+import { completeSwitchToCloudOnClient } from '@/lib/storageMigration'
 import { mapPublicSchoolToInstitution, resolveInstitutionRecord } from '@/lib/institutionResolver'
 import { prefetchAllRoutes } from '@/lib/prefetchRoutes'
 import { SubscriptionPaymentPanel } from '@/pages/settings/panels/SubscriptionPaymentPanel'
@@ -42,6 +48,7 @@ export default function AppLayout() {
   const { isMobile, isTablet } = useWindowSize()
   const isSmall = isMobile || isTablet
   const [showPaymentModal, setShowPaymentModal] = useState(false)
+  const [approvedLocalRequest, setApprovedLocalRequest] = useState<StorageSwitchRequestRecord | null>(null)
 
   const viewedInst = useMemo(() => {
     if (!viewingInstitutionId || user?.role !== 'super_admin') return null
@@ -133,6 +140,36 @@ export default function AppLayout() {
     }
 
     if (user?.school) {
+      const targetSlug =
+        user.schoolDomain ||
+        user.school.domain ||
+        user.school.slug ||
+        (user.schoolName ? user.schoolName.toLowerCase().replace(/\s+/g, '-') : '')
+
+      // Reconcile pending or server-completed storage switches once per session school load
+      if (user.school.id && typeof storageRequestsApi?.getMine === 'function') {
+        storageRequestsApi
+          .getMine(user.school.id)
+          .then(async (reqState) => {
+            if (!reqState) return
+            if (reqState.activeRequest?.status === 'approved_awaiting_local_pull') {
+              setApprovedLocalRequest(reqState.activeRequest)
+            } else {
+              setApprovedLocalRequest(null)
+            }
+            const latest = reqState.requests?.[0]
+            if (
+              reqState.storageMode === 'cloud' &&
+              latest?.toMode === 'cloud' &&
+              latest?.status === 'completed' &&
+              isLocalComputerMode()
+            ) {
+              await completeSwitchToCloudOnClient(targetSlug || user.school!.id)
+            }
+          })
+          .catch(() => {})
+      }
+
       if (isLocalComputerMode()) {
         const brand = user.school.brandColor || '#6366f1'
         const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -146,11 +183,6 @@ export default function AppLayout() {
         return
       }
 
-      const targetSlug =
-        user.schoolDomain ||
-        user.school.domain ||
-        user.school.slug ||
-        (user.schoolName ? user.schoolName.toLowerCase().replace(/\s+/g, '-') : '')
       const schoolId = user.school.id || targetSlug || 'school'
       const syncKey = `school:${schoolId}`
       if (lastSyncedKeyRef.current === syncKey) return
@@ -468,6 +500,32 @@ export default function AppLayout() {
               className="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-[0.75rem] cursor-pointer transition-colors border-none shrink-0"
             >
               {isBn ? 'ফোল্ডার রিকানেক্ট করুন' : 'Reconnect Folder'}
+            </button>
+          </div>
+        )}
+        {approvedLocalRequest && user?.role !== 'super_admin' && (
+          <div className="flex items-center justify-between gap-3 px-4 py-2 bg-amber-500/12 border-b border-amber-500/25 text-amber-700 dark:text-amber-300 text-[0.8125rem]">
+            <div className="flex items-center gap-2 min-w-0">
+              <Laptop size={16} className="text-amber-500 shrink-0" />
+              <span className="truncate">
+                {isBn
+                  ? 'লোকাল পিসিতে পরিবর্তনের অনুরোধ অনুমোদিত হয়েছে! আপনার সব ডাটা ডাউনলোড করে প্রোভাইডার ক্লাউড খালি করুন।'
+                  : 'Super Admin approved switching to Local PC storage! Complete data transfer to your PC to clean Provider Cloud.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const slug =
+                  sessionStorage.getItem('edutech_inst_slug') ||
+                  localStorage.getItem('edutech_inst_slug') ||
+                  user?.subdomain
+                const base = slug ? `/i/${slug}/admin/settings?panel=backup` : '/settings?panel=backup'
+                navigate(base)
+              }}
+              className="px-3 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-medium text-[0.75rem] cursor-pointer transition-colors border-none shrink-0"
+            >
+              {isBn ? 'স্টোরেজ সেটিংসে যান' : 'Complete Switch'}
             </button>
           </div>
         )}
