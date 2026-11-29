@@ -175,8 +175,8 @@ export function BookmarkSettingsPanel({ isBn, onBack }: Props) {
       <div className="space-y-4">
         <p className="text-[0.8125rem] text-[var(--text-secondary)]">
           {isBn
-            ? 'আপনার অ্যাকাউন্টের জন্য যেকোনো পৃষ্ঠা বা নির্দিষ্ট উপ-পৃষ্ঠা বুকমার্ক করুন। খুলতে নামের উপর ক্লিক করুন অথবা সাইডবার ও টপবারে যোগ করতে তারায় ক্লিক করুন।'
-            : 'Bookmark any page or specific subpage for your account. Click a page to open it directly, or toggle the star to pin it to your sidebar and top bar.'}
+            ? 'আপনার অ্যাকাউন্টের জন্য যেকোনো পৃষ্ঠা বা নির্দিষ্ট উপ-পৃষ্ঠা বুকমার্ক করুন। খুলতে নামের উপর ক্লিক করুন অথবা সাইডবারে পিন করতে তারায় ক্লিক করুন।'
+            : 'Bookmark any page or specific subpage for your account. Click a page to open it directly, or toggle the star to pin it to your sidebar.'}
         </p>
 
         {/* Filter & Counter Controls */}
