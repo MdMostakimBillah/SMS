@@ -8,10 +8,11 @@ import {
   getSecretPath,
   isValidLoginSecret,
   verifyLoginSecretRemote,
+  verifyLoginSecretStatus,
   generateSecureLoginSecret,
   DEFAULT_LOGIN_SECRET,
 } from './loginPath'
-import { authApi } from './api'
+import { authApi, ApiError } from './api'
 
 describe('loginPath helpers', () => {
   beforeEach(() => {
@@ -94,6 +95,25 @@ describe('loginPath helpers', () => {
       expect(await verifyLoginSecretRemote('')).toBe(false)
       expect(await verifyLoginSecretRemote(undefined)).toBe(false)
       expect(spy).not.toHaveBeenCalled()
+    })
+
+    it('retries once on transient 503 cold-start error and recovers if backend responds valid', async () => {
+      const spy = vi
+        .spyOn(authApi, 'verifyLoginPath')
+        .mockRejectedValueOnce(new ApiError('Service Unavailable', 503))
+        .mockResolvedValueOnce({ valid: true } as any)
+
+      const status = await verifyLoginSecretStatus('db-rotated-secret-17')
+      expect(status).toBe('valid')
+      expect(spy).toHaveBeenCalledTimes(2)
+      expect(getLoginSecret()).toBe('db-rotated-secret-17')
+    })
+
+    it('returns transient_error instead of invalid when retries keep failing with 503', async () => {
+      vi.spyOn(authApi, 'verifyLoginPath').mockRejectedValue(new ApiError('Bad Gateway', 502))
+
+      const status = await verifyLoginSecretStatus('db-rotated-secret-17')
+      expect(status).toBe('transient_error')
     })
   })
 })

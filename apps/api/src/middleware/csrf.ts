@@ -22,6 +22,12 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
     return next()
   }
 
+  // Public pre-auth path verification has zero side effects or session state;
+  // do not let stale session cookies trigger 403s that lock out login routing.
+  if (req.path === '/auth/verify-login-path' || req.originalUrl.split('?')[0] === '/api/auth/verify-login-path') {
+    return next()
+  }
+
   const cookies = (req as Request & { cookies?: Record<string, string> }).cookies
   const sessionCookie = cookies?.[SESSION_COOKIE]
   if (!sessionCookie) {

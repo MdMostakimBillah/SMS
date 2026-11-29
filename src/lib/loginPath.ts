@@ -1,4 +1,4 @@
-import { authApi } from './api'
+import { authApi, ApiError } from './api'
 
 /**
  * Runtime super-admin login path management.
@@ -47,30 +47,59 @@ export function isValidLoginSecret(candidate?: string): boolean {
   return false
 }
 
+export type LoginPathVerifyStatus = 'valid' | 'invalid' | 'transient_error'
+
+function isTransientVerifyError(err: unknown): boolean {
+  if (err instanceof ApiError) {
+    return err.status === 429 || err.status === 500 || err.status === 502 || err.status === 503 || err.status === 504
+  }
+  return err instanceof Error && err.name === 'AbortError'
+}
+
+/**
+ * Verifies an incoming login path candidate remotely while distinguishing
+ * explicit invalidity (`valid === false`) from transient server cold-start /
+ * gateway failures (`502/503/504/429/AbortError`), retrying once before failing.
+ */
+export async function verifyLoginSecretStatus(candidate?: string): Promise<LoginPathVerifyStatus> {
+  if (!candidate) return 'invalid'
+  const cleanCandidate = candidate.trim().replace(/^\/+|\/+$/g, '')
+  if (!cleanCandidate) return 'invalid'
+
+  if (isValidLoginSecret(cleanCandidate)) {
+    return 'valid'
+  }
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await authApi.verifyLoginPath(cleanCandidate)
+      if (res?.valid) {
+        setLoginSecret(cleanCandidate)
+        return 'valid'
+      }
+      return 'invalid'
+    } catch (err) {
+      if (isTransientVerifyError(err)) {
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 600))
+          continue
+        }
+        return 'transient_error'
+      }
+      return 'invalid'
+    }
+  }
+  return 'invalid'
+}
+
 /**
  * Asynchronously verifies whether an incoming candidate path matches the active login path.
  * Checks local fast-path first. If not matched, checks backend database via `/api/auth/verify-login-path`.
  * If verified remotely, persists to localStorage so subsequent local checks succeed immediately.
  */
 export async function verifyLoginSecretRemote(candidate?: string): Promise<boolean> {
-  if (!candidate) return false
-  const cleanCandidate = candidate.trim().replace(/^\/+|\/+$/g, '')
-  if (!cleanCandidate) return false
-
-  if (isValidLoginSecret(cleanCandidate)) {
-    return true
-  }
-
-  try {
-    const res = await authApi.verifyLoginPath(cleanCandidate)
-    if (res?.valid) {
-      setLoginSecret(cleanCandidate)
-      return true
-    }
-  } catch {
-    // network failure or offline
-  }
-  return false
+  const status = await verifyLoginSecretStatus(candidate)
+  return status === 'valid'
 }
 
 /**

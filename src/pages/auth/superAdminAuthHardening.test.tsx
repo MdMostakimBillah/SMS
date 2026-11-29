@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import LoginPage from './LoginPage'
-import { setLoginSecret, isValidLoginSecret } from '@/lib/loginPath'
+import { setLoginSecret, isValidLoginSecret, clearLoginSecret } from '@/lib/loginPath'
+import { authApi, ApiError } from '@/lib/api'
 import * as AuthContextModule from '@/contexts/AuthContext'
 
 vi.mock('@/components/ui/BackgroundPaths', () => ({
@@ -28,6 +29,7 @@ describe('Super Admin Login Access Hardening & Security Verification', () => {
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
+    vi.restoreAllMocks()
     vi.clearAllMocks()
     setLoginSecret('super-secret-vault-path')
 
@@ -275,5 +277,59 @@ describe('Super Admin Login Access Hardening & Security Verification', () => {
 
     // Email dispatch notice is shown
     expect(screen.getByText(/৬-ডিজিট ভেরিফিকেশন কোড পাঠানো হয়েছে|6-digit verification code has been sent/i)).toBeInTheDocument()
+  })
+
+  it('transitions from checking state to login form without hook-order crashes when remote DB path differs from localStorage', async () => {
+    clearLoginSecret()
+    vi.spyOn(authApi, 'verifyLoginPath').mockResolvedValueOnce({ valid: true })
+
+    render(
+      <MemoryRouter initialEntries={['/db-rotated-admin17']}>
+        <Routes>
+          <Route path="/:loginSecret" element={<LoginPage />} />
+          <Route path="/:loginSecret/login" element={<LoginPage />} />
+          <Route path="/register" element={<div>Register Redirect Target</div>} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    expect(await screen.findByText(/Super Admin Login|সুপার অ্যাডমিন লগইন/i)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('admin@example.com')).toBeInTheDocument()
+    expect(screen.queryByText('Register Redirect Target')).not.toBeInTheDocument()
+  })
+
+  it('renders login form on /:loginSecret/login when remote DB verifies it even without cached secret', async () => {
+    clearLoginSecret()
+    vi.spyOn(authApi, 'verifyLoginPath').mockResolvedValueOnce({ valid: true })
+
+    render(
+      <MemoryRouter initialEntries={['/db-rotated-admin17/login']}>
+        <Routes>
+          <Route path="/:loginSecret" element={<LoginPage />} />
+          <Route path="/:loginSecret/login" element={<LoginPage />} />
+          <Route path="/register" element={<div>Register Redirect Target</div>} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    expect(await screen.findByText(/Super Admin Login|সুপার অ্যাডমিন লগইন/i)).toBeInTheDocument()
+    expect(screen.queryByText('Register Redirect Target')).not.toBeInTheDocument()
+  })
+
+  it('shows retry prompt instead of redirecting to /register when verify-login-path hits transient 503 errors', async () => {
+    clearLoginSecret()
+    vi.spyOn(authApi, 'verifyLoginPath').mockRejectedValue(new ApiError('Backend booting', 503))
+
+    render(
+      <MemoryRouter initialEntries={['/db-rotated-admin17']}>
+        <Routes>
+          <Route path="/:loginSecret" element={<LoginPage />} />
+          <Route path="/register" element={<div>Register Redirect Target</div>} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    expect(await screen.findByRole('button', { name: /Retry|আবার চেষ্টা করুন/i }, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByText('Register Redirect Target')).not.toBeInTheDocument()
   })
 })

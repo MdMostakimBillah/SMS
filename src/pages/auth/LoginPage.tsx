@@ -5,7 +5,7 @@ import { BrandLogo } from '@/components/ui/BrandLogo'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAppStore } from '@/store/appStore'
 import { getDashboardPath } from '@/lib/navUtils'
-import { isValidLoginSecret, setLoginSecret, clearLoginSecret, verifyLoginSecretRemote } from '@/lib/loginPath'
+import { isValidLoginSecret, setLoginSecret, clearLoginSecret, verifyLoginSecretStatus } from '@/lib/loginPath'
 import { authApi } from '@/lib/api'
 import { sendVerificationCode } from '@/lib/emailService'
 import { BackgroundPaths } from '@/components/ui/BackgroundPaths'
@@ -39,9 +39,25 @@ export default function LoginPage() {
 
   const [isAllowed, setIsAllowed] = useState<boolean>(() => isValidLoginSecret(pathCandidate))
   const [isChecking, setIsChecking] = useState<boolean>(() => !isValidLoginSecret(pathCandidate))
+  const [verifyFailed, setVerifyFailed] = useState<boolean>(false)
+  const [verifyAttempt, setVerifyAttempt] = useState<number>(0)
+
+  // Declare all UI & theme hooks unconditionally before any early returns (React Rules of Hooks)
+  const [step, setStep] = useState<'credentials' | 'verification'>('credentials')
+  const [verificationToken, setVerificationToken] = useState<string>('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [forgotModalOpen, setForgotModalOpen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [isBn] = useState(() => document.documentElement.dataset.lang === 'bn')
+  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme)
+  const isDark = theme === 'dark'
+  const setAppTheme = useAppStore((s) => s.setTheme)
 
   useEffect(() => {
     let active = true
+    setVerifyFailed(false)
 
     // Fast synchronous check + silent server verification so rotated URLs invalidate stale build-time paths
     if (isValidLoginSecret(pathCandidate)) {
@@ -58,7 +74,7 @@ export default function LoginPage() {
           }
         })
         .catch(() => {
-          // Offline / test fallback: keep local access only when backend is unreachable
+          // Offline / cold-start fallback: keep local access only when backend is unreachable
         })
       return () => {
         active = false
@@ -73,21 +89,28 @@ export default function LoginPage() {
     }
 
     // Dynamic database check
+    setIsAllowed(false)
     setIsChecking(true)
-    verifyLoginSecretRemote(pathCandidate)
-      .then((valid) => {
+    verifyLoginSecretStatus(pathCandidate)
+      .then((status) => {
         if (!active) return
-        if (valid) {
-          setIsAllowed(true)
+        if (status === 'valid') {
           setLoginSecret(pathCandidate)
+          setIsAllowed(true)
+          setVerifyFailed(false)
+        } else if (status === 'transient_error') {
+          setIsAllowed(false)
+          setVerifyFailed(true)
         } else {
           setIsAllowed(false)
+          setVerifyFailed(false)
           navigate('/register', { replace: true })
         }
       })
       .catch(() => {
         if (!active) return
         setIsAllowed(false)
+        setVerifyFailed(false)
         navigate('/register', { replace: true })
       })
       .finally(() => {
@@ -97,7 +120,7 @@ export default function LoginPage() {
     return () => {
       active = false
     }
-  }, [pathCandidate, navigate])
+  }, [pathCandidate, navigate, verifyAttempt])
 
   useEffect(() => {
     if (user && isAllowed) navigate(getDashboardPath(user), { replace: true })
@@ -108,8 +131,34 @@ export default function LoginPage() {
       <div className="relative min-h-screen flex items-center justify-center bg-[var(--bg-main)]">
         <BackgroundPaths />
         <div className="relative z-10 flex flex-col items-center gap-3">
-          <BrandLogo size="lg" />
+          <BrandLogo size={64} />
           <div className="w-6 h-6 border-2 border-[var(--brand)] border-t-transparent rounded-full animate-spin" />
+        </div>
+      </div>
+    )
+  }
+
+  if (verifyFailed) {
+    return (
+      <div className="relative min-h-screen flex items-center justify-center bg-[var(--bg-main)] px-6">
+        <BackgroundPaths />
+        <div className="relative z-10 flex flex-col items-center text-center gap-4 max-w-[24rem] rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-6 shadow-lg">
+          <BrandLogo size={56} />
+          <p className="text-[0.875rem] font-medium text-[var(--text-primary)]">
+            {isBn ? 'সার্ভারের সাথে সংযোগ করতে সময় লাগছে' : 'Unable to reach verification server'}
+          </p>
+          <p className="text-[0.75rem] text-[var(--text-secondary)] leading-relaxed">
+            {isBn
+              ? 'সার্ভার চালু হতে একটু সময় লাগতে পারে। আবার চেষ্টা করুন।'
+              : 'The backend service may still be starting up. Please retry verifying your login path.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setVerifyAttempt((n) => n + 1)}
+            className="px-4 py-2 rounded-lg bg-[var(--brand)] text-white text-[0.8125rem] font-medium border-none cursor-pointer"
+          >
+            {isBn ? 'আবার চেষ্টা করুন' : 'Retry'}
+          </button>
         </div>
       </div>
     )
@@ -118,18 +167,6 @@ export default function LoginPage() {
   if (!isAllowed) {
     return <Navigate to="/register" replace />
   }
-
-  const [step, setStep] = useState<'credentials' | 'verification'>('credentials')
-  const [verificationToken, setVerificationToken] = useState<string>('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [forgotModalOpen, setForgotModalOpen] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [isBn] = useState(() => document.documentElement.dataset.lang === 'bn')
-  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme)
-  const isDark = theme === 'dark'
-  const setAppTheme = useAppStore((s) => s.setTheme)
 
   const toggleTheme = () => {
     const next = isDark ? 'light' : 'dark'
