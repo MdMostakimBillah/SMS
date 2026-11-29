@@ -22,6 +22,7 @@ import { useSessionStudents, useAdmissionStore } from '@/store/admissionStore'
 import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classStore'
 import { useScrollLock } from '@/hooks/useScrollLock'
 import { useTabSlider } from '@/hooks/useTabSlider'
+import { useQueryView } from '@/hooks/useQueryView'
 import { usePermission } from '@/hooks/usePermission'
 import { AttendancePDFOptionsModal } from '@/components/shared/AttendancePDFOptionsModal'
 import type { AttendancePDFOptions } from '@/components/shared/AttendancePDFOptionsModal'
@@ -33,6 +34,8 @@ import { lazyWithRetry } from '@/lib/lazyWithRetry'
 const DeviceTab = lazyWithRetry(() => import('./DeviceTab'))
 import { today, twentyDaysAgo, getDaysBetween, isFriday, setGlobalBn } from './helpers'
 import type { Tab, StatusFilter } from './helpers'
+
+const VALID_ATTENDANCE_TABS: readonly Tab[] = ['today', 'device', 'employee', 'student']
 import { escapeHtml } from '@/lib/sanitize'
 
 import { TodayTab } from './tabs/TodayTab'
@@ -102,7 +105,7 @@ export default function AttendancePage() {
     return Array.from(sectionSet).sort()
   }, [classes])
 
-  const [activeTab, setActiveTab] = useState<Tab>('today')
+  const [activeTab, setActiveTab] = useQueryView<Tab>('today', VALID_ATTENDANCE_TABS)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {

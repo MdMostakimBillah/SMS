@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Search } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -63,13 +63,43 @@ export default function Page() {
   return <SettingsContent isBn={isBn} isInstAdmin={isInstAdmin} isSuperAdmin={isSuperAdmin} />
 }
 
+function resolvePanelParam(params: URLSearchParams): string | null {
+  const raw = params.get('panel') || params.get('tab')
+  if (!raw) return null
+  if (raw === 'backup' || raw === 'storage') return 'backup-storage'
+  return raw
+}
+
 function SettingsContent({ isBn, isInstAdmin, isSuperAdmin }: { isBn: boolean; isInstAdmin: boolean; isSuperAdmin: boolean }) {
-  const [searchParams] = useSearchParams()
-  const initialPanel = searchParams.get('panel') || searchParams.get('tab')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialPanel = resolvePanelParam(searchParams)
   const [activePanel, setActivePanel] = useState<string | null>(initialPanel)
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null)
   const [creatingRole, setCreatingRole] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const lastPanelRef = useRef<string | null>(initialPanel)
+
+  useEffect(() => {
+    const nextPanel = resolvePanelParam(searchParams)
+    if (nextPanel === lastPanelRef.current) return
+    lastPanelRef.current = nextPanel
+    setActivePanel(nextPanel)
+    setCreatingRole(false)
+    setEditingRoleId(null)
+  }, [searchParams])
+
+  const openPanel = useCallback((panelKey: string | null) => {
+    lastPanelRef.current = panelKey
+    setActivePanel(panelKey)
+    const next = new URLSearchParams(searchParams)
+    if (panelKey) {
+      next.set('panel', panelKey)
+    } else {
+      next.delete('panel')
+      next.delete('tab')
+    }
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
 
   const generalGroup: SettingGroup = {
     title: 'General Settings',
@@ -162,34 +192,38 @@ function SettingsContent({ isBn, isInstAdmin, isSuperAdmin }: { isBn: boolean; i
     if (editingRoleId) {
       return <RoleEditor isBn={isBn} roleId={editingRoleId} onBack={() => setEditingRoleId(null)} />
     }
+    const handleBack = () => openPanel(null)
     switch (activePanel) {
-      case 'language-region': return <LanguageRegionPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'theme-display': return <ThemeDisplayPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'shortcuts-nav': return <ShortcutsNavPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'default-home': return <DefaultHomePagePanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'backup-email': return <BackupEmailPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'login-alerts': return <LoginAlertsPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'authenticator': return <AuthenticatorAppPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'login-method': return <ChangeLoginMethodPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'access-modes': return <AccessModesPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'session-mgmt': return <SessionManagementPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'roles-permissions': return <RolesList isBn={isBn} onBack={() => setActivePanel(null)} onCreateRole={() => { setActivePanel(null); setCreatingRole(true) }} onEditRole={(id) => { setActivePanel(null); setEditingRoleId(id) }} />
-      case 'staff-permissions': return <StaffPermissionsPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'subscription-payment': return <SubscriptionPaymentPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'license': return <LicensePanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'backup-storage': return <BackupStoragePanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'email-password': return <EmailPasswordPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'danger-zone': return <DangerZonePanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'bookmarks': return <BookmarkSettingsPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'active-sessions': return <ActiveSessionsPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'api-keys': return <ApiKeysPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'notification-prefs': return <NotificationPreferencesPanel isBn={isBn} onBack={() => setActivePanel(null)} />
-      case 'activity-log': return <ActivityLogPanel isBn={isBn} onBack={() => setActivePanel(null)} />
+      case 'language-region': return <LanguageRegionPanel isBn={isBn} onBack={handleBack} />
+      case 'theme-display': return <ThemeDisplayPanel isBn={isBn} onBack={handleBack} />
+      case 'shortcuts-nav': return <ShortcutsNavPanel isBn={isBn} onBack={handleBack} />
+      case 'default-home': return <DefaultHomePagePanel isBn={isBn} onBack={handleBack} />
+      case 'backup-email': return <BackupEmailPanel isBn={isBn} onBack={handleBack} />
+      case 'login-alerts': return <LoginAlertsPanel isBn={isBn} onBack={handleBack} />
+      case 'authenticator': return <AuthenticatorAppPanel isBn={isBn} onBack={handleBack} />
+      case 'login-method': return <ChangeLoginMethodPanel isBn={isBn} onBack={handleBack} />
+      case 'access-modes': return <AccessModesPanel isBn={isBn} onBack={handleBack} />
+      case 'session-mgmt': return <SessionManagementPanel isBn={isBn} onBack={handleBack} />
+      case 'roles-permissions': return <RolesList isBn={isBn} onBack={handleBack} onCreateRole={() => { openPanel(null); setCreatingRole(true) }} onEditRole={(id) => { openPanel(null); setEditingRoleId(id) }} />
+      case 'staff-permissions': return <StaffPermissionsPanel isBn={isBn} onBack={handleBack} />
+      case 'subscription-payment': return <SubscriptionPaymentPanel isBn={isBn} onBack={handleBack} />
+      case 'license': return <LicensePanel isBn={isBn} onBack={handleBack} />
+      case 'backup-storage':
+      case 'backup':
+      case 'storage':
+        return <BackupStoragePanel isBn={isBn} onBack={handleBack} />
+      case 'email-password': return <EmailPasswordPanel isBn={isBn} onBack={handleBack} />
+      case 'danger-zone': return <DangerZonePanel isBn={isBn} onBack={handleBack} />
+      case 'bookmarks': return <BookmarkSettingsPanel isBn={isBn} onBack={handleBack} />
+      case 'active-sessions': return <ActiveSessionsPanel isBn={isBn} onBack={handleBack} />
+      case 'api-keys': return <ApiKeysPanel isBn={isBn} onBack={handleBack} />
+      case 'notification-prefs': return <NotificationPreferencesPanel isBn={isBn} onBack={handleBack} />
+      case 'activity-log': return <ActivityLogPanel isBn={isBn} onBack={handleBack} />
       default: return null
     }
   }
 
-  const isFullWidth = activePanel === 'backup-storage' || activePanel === 'subscription-payment'
+  const isFullWidth = activePanel === 'backup-storage' || activePanel === 'backup' || activePanel === 'storage' || activePanel === 'subscription-payment'
 
   return (
     <div className={isFullWidth ? 'w-full max-w-none px-4 md:px-6 py-6' : 'max-w-2xl mx-auto px-4 py-6'}>
@@ -231,7 +265,7 @@ function SettingsContent({ isBn, isInstAdmin, isSuperAdmin }: { isBn: boolean; i
                       item={item}
                       isBn={isBn}
                       isLast={idx === group.items.length - 1}
-                      onClick={() => setActivePanel(item.key)}
+                      onClick={() => openPanel(item.key)}
                     />
                   ))}
                 </SettingsGroup>

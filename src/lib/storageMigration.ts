@@ -83,6 +83,34 @@ export async function collectFullLocalSnapshot(targetSlug?: string): Promise<Loc
   const stores: Record<string, unknown> = {}
 
   for (const base of ALL_MIGRATION_STORE_KEYS) {
+    if (base === 'edutech-bookmarks') {
+      if (typeof localStorage !== 'undefined') {
+        const byUser: Record<string, { bookmarks: string[]; updatedAt: number }> = {}
+        const prefix = `${base}_${slug}_`
+        let latestTs = 0
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i)
+          if (!k || !k.startsWith(prefix)) continue
+          const uid = k.slice(prefix.length)
+          if (!uid || uid === 'default' || uid === 'anon') continue
+          try {
+            const parsed = JSON.parse(localStorage.getItem(k) || '{}')
+            const inner = unwrapState(parsed)
+            if (Array.isArray(inner.bookmarks)) {
+              const updatedAt = typeof inner.updatedAt === 'number' ? inner.updatedAt : 0
+              byUser[uid] = { bookmarks: inner.bookmarks as string[], updatedAt }
+              if (updatedAt > latestTs) latestTs = updatedAt
+            }
+          } catch {
+            /* ignore malformed entry */
+          }
+        }
+        if (Object.keys(byUser).length > 0) {
+          stores[base] = { state: { byUser, updatedAt: latestTs }, version: 1 }
+        }
+      }
+      continue
+    }
     const namespaced = `${base}_${slug}`
     const raw =
       typeof localStorage !== 'undefined'
@@ -220,22 +248,22 @@ export async function applyCloudExportToLocalPc(
   // Write every exported store cleanly into namespaced localStorage
   for (const [baseKey, val] of Object.entries(bundle.stores || {})) {
     const cleanBase = baseKey.replace(new RegExp(`_${slug}$`), '')
+    if (cleanBase === 'edutech-bookmarks') {
+      if (val && typeof val === 'object' && typeof localStorage !== 'undefined') {
+        const bmState = unwrapState(val)
+        const byUser = bmState.byUser as Record<string, { bookmarks?: string[]; updatedAt?: number }> | undefined
+        if (byUser) {
+          for (const [targetUid, entry] of Object.entries(byUser)) {
+            if (!targetUid || targetUid === 'default' || !entry || !Array.isArray(entry.bookmarks)) continue
+            localStorage.setItem(`edutech-bookmarks_${slug}_${targetUid}`, JSON.stringify({ state: entry, version: 1 }))
+          }
+        }
+      }
+      continue
+    }
     const storageKey = `${cleanBase}_${slug}`
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(storageKey, JSON.stringify(val))
-    }
-    if (cleanBase === 'edutech-bookmarks' && val && typeof val === 'object') {
-      const bmState = unwrapState(val)
-      const byUser = bmState.byUser as Record<string, { bookmarks?: string[]; updatedAt?: number }> | undefined
-      const uid =
-        (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_user_id') : null) ||
-        (typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_user_id') : null) ||
-        'default'
-      const entry = (uid && byUser?.[uid]) || byUser?.default || (Object.values(byUser || {})[0] as { bookmarks?: string[]; updatedAt?: number } | undefined)
-      if (entry && Array.isArray(entry.bookmarks) && typeof localStorage !== 'undefined') {
-        const userBmKey = uid !== 'default' ? `edutech-bookmarks_${slug}_${uid}` : `edutech-bookmarks_${slug}`
-        localStorage.setItem(userBmKey, JSON.stringify({ state: entry, version: 1 }))
-      }
     }
   }
 

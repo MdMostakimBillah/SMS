@@ -1799,11 +1799,6 @@ async function syncIndividualDomainFiles(slug: string, path: string, rawJson: st
         if (slug && userId) {
           await writeVaultFile(`${slug}/users/${userId}/bookmarks.json`, payload)
         }
-        if (slug) {
-          await writeVaultFile(`${slug}/bookmarks.json`, payload)
-        } else {
-          await writeVaultFile('bookmarks.json', payload)
-        }
       }
     } catch { /* ignore */ }
   }
@@ -2522,29 +2517,23 @@ export async function writeBookmarksToVaultFolder(
 
   const effSlug = slug || currentSlug()
   const effUserId = userId || currentUserId()
-  const payload = JSON.stringify({ bookmarks, updatedAt }, null, 2)
-  const paths: string[] = []
-  if (effSlug && effUserId) paths.push(`${effSlug}/users/${effUserId}/bookmarks.json`)
-  if (effSlug) paths.push(`${effSlug}/bookmarks.json`)
-  else paths.push('bookmarks.json')
+  if (!effSlug || !effUserId || effUserId === 'default') return false
 
-  let wrote = false
-  for (const p of paths) {
-    try {
-      await writeTextFile(targetHandle, p, payload)
-      ownWriteAt.set(p, Date.now())
-      cacheFileContent(p, compactJson(payload))
-      knownVaultFiles.add(p)
-      wrote = true
-    } catch {
-      /* ignore individual path failure */
-    }
+  const payload = JSON.stringify({ bookmarks, updatedAt }, null, 2)
+  const targetPath = `${effSlug}/users/${effUserId}/bookmarks.json`
+  try {
+    await writeTextFile(targetHandle, targetPath, payload)
+    ownWriteAt.set(targetPath, Date.now())
+    cacheFileContent(targetPath, compactJson(payload))
+    knownVaultFiles.add(targetPath)
+    return true
+  } catch {
+    return false
   }
-  return wrote
 }
 
 /**
- * Read navigation bookmarks from the connected Local PC Vault folder if present.
+ * Read account-scoped navigation bookmarks from the connected Local PC Vault folder if present.
  */
 export async function readBookmarksFromVaultFolder(
   slug?: string | null,
@@ -2565,15 +2554,12 @@ export async function readBookmarksFromVaultFolder(
 
   const effSlug = slug || currentSlug()
   const effUserId = userId || currentUserId()
-  const candidates: string[] = []
-  if (effSlug && effUserId) {
-    candidates.push(`${effSlug}/users/${effUserId}/bookmarks.json`)
-    candidates.push(`${effSlug}/users/${effUserId}/settings.json`)
-  }
-  if (effSlug) {
-    candidates.push(`${effSlug}/bookmarks.json`)
-  }
-  candidates.push('bookmarks.json')
+  if (!effSlug || !effUserId || effUserId === 'default') return null
+
+  const candidates: string[] = [
+    `${effSlug}/users/${effUserId}/bookmarks.json`,
+    `${effSlug}/users/${effUserId}/settings.json`,
+  ]
 
   for (const p of candidates) {
     try {

@@ -79,4 +79,26 @@ describe('Dual Bookmark Persistence (Institution DB + Local PC Storage)', () => 
     ])
     expect(vaultWriteSpy).toHaveBeenCalled()
   })
+
+  it('stores bookmarks strictly per account and skips unauthenticated writes', async () => {
+    const vaultSpy = vi.spyOn(vault, 'writeBookmarksToVaultFolder').mockResolvedValue(true)
+
+    sessionStorage.setItem('edutech_user_id', 'user-alpha')
+    await saveBookmarksToLocalPc(['/i/demo-school/admin/dashboard'], 1800001000000, 'demo-school')
+
+    sessionStorage.setItem('edutech_user_id', 'user-beta')
+    await saveBookmarksToLocalPc(['/i/demo-school/teacher/attendance'], 1800002000000, 'demo-school')
+
+    const alphaMirror = JSON.parse(localStorage.getItem('edutech-bookmarks_demo-school_user-alpha') || '{}')
+    const betaMirror = JSON.parse(localStorage.getItem('edutech-bookmarks_demo-school_user-beta') || '{}')
+    expect(alphaMirror.state.bookmarks).toEqual(['/i/demo-school/admin/dashboard'])
+    expect(betaMirror.state.bookmarks).toEqual(['/i/demo-school/teacher/attendance'])
+    expect(localStorage.getItem('edutech-bookmarks_demo-school')).toBeNull()
+
+    // Unauthenticated state never writes shared bookmark files
+    sessionStorage.removeItem('edutech_user_id')
+    localStorage.removeItem('edutech_user_id')
+    await saveBookmarksToLocalPc(['/i/demo-school/admin/classes'], 1800003000000, 'demo-school')
+    expect(vaultSpy).toHaveBeenCalledTimes(2)
+  })
 })

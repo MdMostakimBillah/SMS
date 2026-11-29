@@ -9,6 +9,7 @@ import {
 import { useBn } from '@/hooks/useBn'
 import { useWindowSize } from '@/hooks/useWindowSize'
 import { useTabSlider } from '@/hooks/useTabSlider'
+import { useQueryView } from '@/hooks/useQueryView'
 import { usePermission } from '@/hooks/usePermission'
 import { useNavChain, useNavChainClearOnMount } from '@/hooks/useNavChain'
 import { useClassStore, mapSchoolToInstitutionSettings, generateLightColors, generateDarkColors, populateClassesFromStudents } from '@/store/classStore'
@@ -27,6 +28,8 @@ import { SkeletonCards } from '@/components/ui/Skeleton'
 import ClassesTab from './ClassesTab'
 import InstitutionTab from './tabs/InstitutionTab'
 import RoutineTab from './tabs/RoutineTab'
+
+const VALID_CLASS_TABS = ['institution', 'classes', 'routine'] as const
 
 export default function ClassesPage() {
   const navigate = useNavigate()
@@ -60,7 +63,7 @@ export default function ClassesPage() {
   const isBn = useBn()
   const { canRead } = usePermission()
 
-  const [activeTab, setActiveTab] = useState<'institution' | 'classes' | 'routine'>('institution')
+  const [activeTab, setActiveTab] = useQueryView<'institution' | 'classes' | 'routine'>('institution', VALID_CLASS_TABS)
   const [editingInst, setEditingInst] = useState(false)
   const [instForm, setInstForm] = useState(() => ({
     ...institution,

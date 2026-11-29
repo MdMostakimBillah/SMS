@@ -4,6 +4,7 @@ import { Tag, Receipt, RefreshCw, Search, X } from 'lucide-react'
 import { useBn } from '@/hooks/useBn'
 import { useExpenseStore } from '@/store/expenseStore'
 import { useTabSlider } from '@/hooks/useTabSlider'
+import { useQueryView } from '@/hooks/useQueryView'
 import { toBnNum } from '@/lib/i18n'
 import { getSlug } from '@/lib/storage'
 import { CategoriesTab } from './tabs/CategoriesTab'
@@ -12,6 +13,7 @@ import { RecurringTab } from './tabs/RecurringTab'
 import { usePermission } from '@/hooks/usePermission'
 
 type View = 'categories' | 'expenses' | 'recurring'
+const VALID_VIEWS: readonly View[] = ['categories', 'expenses', 'recurring']
 
 function StatCards({ stats, bn }: { stats: { totalCategories: number; activeCategories: number; totalExpenses: number; totalRecurring: number }; bn: boolean }) {
   return (
@@ -48,7 +50,7 @@ export default function ExpensesManagementPage() {
   const categories = useExpenseStore((s) => s.categories)
   const expenses = useExpenseStore((s) => s.expenses)
 
-  const [activeTab, setActiveTab] = useState<View>('categories')
+  const [activeTab, setActiveTab] = useQueryView<View>('categories', VALID_VIEWS)
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)

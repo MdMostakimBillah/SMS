@@ -26,7 +26,7 @@ const mockAuth = {
   checkAuth: async () => {},
 } as any
 
-describe('TopbarBookmarksMenu (Navigation Bar Every-Page Bookmark)', () => {
+describe('TopbarBookmarksMenu (Top Panel Bookmark)', () => {
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
@@ -41,7 +41,7 @@ describe('TopbarBookmarksMenu (Navigation Bar Every-Page Bookmark)', () => {
     vi.spyOn(vault, 'writeBookmarksToVaultFolder').mockResolvedValue(true)
   })
 
-  it('bookmarks the active subpage directly from the navbar and supports All Pages directory', () => {
+  it('bookmarks active page from top panel without showing sync status or All Pages tabs', () => {
     render(
       <AuthContext.Provider value={mockAuth}>
         <MemoryRouter initialEntries={['/i/daffodil/admin/students/id-cards']}>
@@ -62,16 +62,9 @@ describe('TopbarBookmarksMenu (Navigation Bar Every-Page Bookmark)', () => {
 
     expect(useAppStore.getState().bookmarks).toContain('/i/daffodil/admin/students/id-cards')
 
-    // Open All Pages tab and search/bookmark a finance sub-view
-    const allPagesTab = screen.getByRole('button', { name: /All Pages/i })
-    fireEvent.click(allPagesTab)
-
-    const searchInput = screen.getByPlaceholderText(/Search any page or subpage/i)
-    fireEvent.change(searchInput, { target: { value: 'Due Fees' } })
-
-    const duesBookmarkBtn = screen.getByRole('button', { name: /Bookmark Due Fees/i })
-    fireEvent.click(duesBookmarkBtn)
-
-    expect(useAppStore.getState().bookmarks).toContain('/i/daffodil/admin/finance?view=dues')
+    // Top panel must NOT render sync status badges or "All Pages" tabs
+    expect(screen.queryByText(/DB \+ Local PC/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /All Pages/i })).not.toBeInTheDocument()
+    expect(screen.getByText('/i/daffodil/admin/students/id-cards')).toBeInTheDocument()
   })
 })

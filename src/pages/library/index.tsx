@@ -5,6 +5,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { useLibraryStore } from '@/store/libraryStore'
 import { getSlug } from '@/lib/storage'
 import { useTabSlider } from '@/hooks/useTabSlider'
+import { useQueryView } from '@/hooks/useQueryView'
 import { toBnNum } from '@/lib/i18n'
 import { DashboardTab } from './tabs/DashboardTab'
 import { BooksTab } from './tabs/BooksTab'
@@ -23,6 +24,10 @@ import { CategoriesTab } from './tabs/CategoriesTab'
 
 type View = 'dashboard' | 'books' | 'categories' | 'issue' | 'return' | 'borrowed' | 'overdue'
   | 'digital' | 'reading' | 'profiles' | 'history' | 'transactions' | 'reports' | 'settings'
+const VALID_VIEWS: readonly View[] = [
+  'dashboard', 'books', 'categories', 'issue', 'return', 'borrowed', 'overdue',
+  'digital', 'reading', 'profiles', 'history', 'transactions', 'reports', 'settings',
+]
 
 function StatCards({ stats, bn }: { stats: { totalBooks: number; available: number; issued: number; overdue: number }; bn: boolean }) {
   return (
@@ -56,7 +61,7 @@ export default function LibraryPage() {
   const copies = useLibraryStore((s) => s.copies)
   const borrowings = useLibraryStore((s) => s.borrowings)
 
-  const [activeTab, setActiveTab] = useState<View>('dashboard')
+  const [activeTab, setActiveTab] = useQueryView<View>('dashboard', VALID_VIEWS)
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
 

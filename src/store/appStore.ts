@@ -411,23 +411,34 @@ function validateLicenseState(key: string): void {
 }
 
 registerStoreReset(() => {
-  useAppStore.setState({ sidebarOpen: false })
+  useAppStore.setState({ sidebarOpen: false, bookmarks: [], bookmarksUpdatedAt: 0 })
   applyPermanentConfigToStores()
 })
 
 registerStoreLoad(() => {
   const key = getStorageKey('edutech-settings')
+  useAppStore.setState({ bookmarks: [], bookmarksUpdatedAt: 0 })
   try {
     let raw = localStorage.getItem(key)
-    // Migration: try old key without userId if new key has no data
+    // Migration: try old key without userId if new key has no data (strip bookmarks so accounts stay isolated)
     if (!raw) {
       const slug = sessionStorage.getItem('edutech_inst_slug')
       if (slug) {
         const oldKey = `edutech-settings_${slug}`
-        raw = localStorage.getItem(oldKey)
-        if (raw) {
-          localStorage.setItem(key, raw)
-          localStorage.removeItem(oldKey)
+        const legacyRaw = localStorage.getItem(oldKey)
+        if (legacyRaw) {
+          try {
+            const legacyParsed = JSON.parse(legacyRaw)
+            if (legacyParsed?.state) {
+              delete legacyParsed.state.bookmarks
+              delete legacyParsed.state.bookmarksUpdatedAt
+            }
+            raw = JSON.stringify(legacyParsed)
+            localStorage.setItem(key, raw)
+            localStorage.removeItem(oldKey)
+          } catch {
+            raw = null
+          }
         }
       }
     }

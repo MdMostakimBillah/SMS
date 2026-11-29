@@ -5,6 +5,7 @@ import { useBn } from '@/hooks/useBn'
 import { useOthersIncomeStore, pruneExpiredOthersIncomeAssignments } from '@/store/othersIncomeStore'
 import { useAdmissionStore } from '@/store/admissionStore'
 import { useTabSlider } from '@/hooks/useTabSlider'
+import { useQueryView } from '@/hooks/useQueryView'
 import { toBnNum } from '@/lib/i18n'
 import { getSlug } from '@/lib/storage'
 import { TypesTab } from './tabs/TypesTab'
@@ -12,6 +13,7 @@ import { AssignmentsTab } from './tabs/AssignmentsTab'
 import { usePermission } from '@/hooks/usePermission'
 
 type View = 'types' | 'assignments'
+const VALID_VIEWS: readonly View[] = ['types', 'assignments']
 
 function StatCards({ stats, bn }: { stats: { totalCategories: number; activeCategories: number; assignedStudents: number; totalMonthlyIncome: number }; bn: boolean }) {
   return (
@@ -48,7 +50,7 @@ export default function OthersIncomePage() {
   const categories = useOthersIncomeStore((s) => s.categories)
   const assignments = useOthersIncomeStore((s) => s.assignments)
 
-  const [activeTab, setActiveTab] = useState<View>('types')
+  const [activeTab, setActiveTab] = useQueryView<View>('types', VALID_VIEWS)
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)

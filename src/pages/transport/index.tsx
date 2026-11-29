@@ -4,12 +4,14 @@ import { useBn } from '@/hooks/useBn'
 import { usePermission } from '@/hooks/usePermission'
 import { useTransportStore, pruneExpiredAssignments } from '@/store/transportStore'
 import { useTabSlider } from '@/hooks/useTabSlider'
+import { useQueryView } from '@/hooks/useQueryView'
 import { toBnNum } from '@/lib/i18n'
 import { VehiclesTab } from './tabs/VehiclesTab'
 import { RoutesTab } from './tabs/RoutesTab'
 import { StudentsTab } from './tabs/StudentsTab'
 
 type View = 'vehicles' | 'routes' | 'students'
+const VALID_VIEWS: readonly View[] = ['vehicles', 'routes', 'students']
 
 function StatCards({ stats, bn }: { stats: { totalVehicles: number; activeRoutes: number; assignedStudents: number; totalCapacity: number }; bn: boolean }) {
   return (
@@ -43,7 +45,7 @@ export default function TransportPage() {
   const routes = useTransportStore((s) => s.routes)
   const assignments = useTransportStore((s) => s.assignments)
 
-  const [activeTab, setActiveTab] = useState<View>('vehicles')
+  const [activeTab, setActiveTab] = useQueryView<View>('vehicles', VALID_VIEWS)
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
 

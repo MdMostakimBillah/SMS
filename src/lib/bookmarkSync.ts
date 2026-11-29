@@ -52,11 +52,27 @@ export interface BookmarkContext {
   pendingKey: string
 }
 
+function resolveActiveUserId(): string {
+  try {
+    const direct =
+      (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_user_id') : null) ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_user_id') : null)
+    if (direct && direct !== 'default') return direct
+    const rawUser =
+      (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_user') : null) ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_user') : null)
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser)
+      if (parsed?.id && typeof parsed.id === 'string') return parsed.id
+    }
+  } catch {
+    /* ignore */
+  }
+  return ''
+}
+
 export function getBookmarkContext(explicitSlug?: string | null): BookmarkContext {
-  const userId =
-    (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_user_id') : null) ||
-    (typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_user_id') : null) ||
-    'default'
+  const userId = resolveActiveUserId()
 
   const viewingId =
     typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_viewing_id') : null
@@ -69,8 +85,9 @@ export function getBookmarkContext(explicitSlug?: string | null): BookmarkContex
     (typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_inst_slug') : null) ||
     'edutech'
 
-  const contextKey = `${resolvedSlug}_${userId}`
-  const mirrorKey = userId !== 'default' ? `${MIRROR_PREFIX}_${resolvedSlug}_${userId}` : `${MIRROR_PREFIX}_${resolvedSlug}`
+  const safeUid = userId || 'anon'
+  const contextKey = `${resolvedSlug}_${safeUid}`
+  const mirrorKey = `${MIRROR_PREFIX}_${resolvedSlug}_${safeUid}`
   const pendingKey = `${PENDING_PREFIX}${contextKey}`
 
   return { slug: resolvedSlug, userId, contextKey, mirrorKey, pendingKey }
@@ -108,24 +125,25 @@ function hasPendingDbSync(pendingKey: string): boolean {
 }
 
 /**
- * Write navigation bookmarks immediately to Local PC Storage layers:
+ * Write navigation bookmarks immediately to account-scoped Local PC Storage layers:
  * 1) Namespaced localStorage mirror (`edutech-bookmarks_{slug}_{userId}`)
  * 2) IndexedDB permanent config store (`bookmarksByContext`)
- * 3) Connected Local PC File System Vault folder (`bookmarks.json` + `users/{userId}/bookmarks.json`)
+ * 3) Connected Local PC File System Vault folder (`{slug}/users/{userId}/bookmarks.json`)
  */
 export async function saveBookmarksToLocalPc(
   bookmarks: string[],
   updatedAt: number,
   explicitSlug?: string | null
 ): Promise<void> {
+  const ctx = getBookmarkContext(explicitSlug)
+  if (!ctx.userId || ctx.userId === 'default') return
+
   const clean = dedupeNormalized(bookmarks)
-  const { slug, userId, contextKey, mirrorKey } = getBookmarkContext(explicitSlug)
-  const uid = userId === 'default' ? null : userId
 
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(
-        mirrorKey,
+        ctx.mirrorKey,
         JSON.stringify({ state: { bookmarks: clean, updatedAt }, version: 1 })
       )
     }
@@ -133,8 +151,8 @@ export async function saveBookmarksToLocalPc(
     /* ignore quota error */
   }
 
-  await savePermanentBookmarks(contextKey, clean, updatedAt).catch(() => {})
-  await writeBookmarksToVaultFolder(clean, updatedAt, slug, uid).catch(() => false)
+  await savePermanentBookmarks(ctx.contextKey, clean, updatedAt).catch(() => {})
+  await writeBookmarksToVaultFolder(clean, updatedAt, ctx.slug, ctx.userId).catch(() => false)
 }
 
 /**
@@ -146,8 +164,10 @@ export async function saveBookmarksToInstitutionDb(
   updatedAt: number,
   explicitSlug?: string | null
 ): Promise<boolean> {
-  const clean = dedupeNormalized(bookmarks)
   const ctx = getBookmarkContext(explicitSlug)
+  if (!ctx.userId || ctx.userId === 'default') return false
+
+  const clean = dedupeNormalized(bookmarks)
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     markPendingDbSync(ctx.pendingKey, true)
@@ -169,19 +189,21 @@ export async function saveBookmarksToInstitutionDb(
 }
 
 /**
- * Persist bookmarks to BOTH Local PC storage and Institution Database.
+ * Persist bookmarks to BOTH Local PC storage and Institution Database per account.
  */
 export function persistBookmarksDual(
   bookmarks: string[],
   updatedAt: number,
   options?: { skipServer?: boolean; slug?: string | null }
 ): void {
+  const ctx = getBookmarkContext(options?.slug)
+  if (!ctx.userId || ctx.userId === 'default') return
+
   const clean = dedupeNormalized(bookmarks)
   void saveBookmarksToLocalPc(clean, updatedAt, options?.slug)
 
   if (options?.skipServer) return
 
-  const ctx = getBookmarkContext(options?.slug)
   markPendingDbSync(ctx.pendingKey, true)
 
   if (dbSyncTimer) clearTimeout(dbSyncTimer)
@@ -192,12 +214,12 @@ export function persistBookmarksDual(
 }
 
 /**
- * Reconcile bookmarks across Local PC Storage (localStorage + IndexedDB + connected PC Folder)
- * and Institution Database (`GET /api/schools/:slug/bookmarks`).
+ * Reconcile bookmarks across account-scoped Local PC Storage and Institution DB.
  */
 export async function syncBookmarksWithServerAndLocal(explicitSlug?: string | null): Promise<void> {
   const ctx = getBookmarkContext(explicitSlug)
-  const uid = ctx.userId === 'default' ? null : ctx.userId
+  if (!ctx.userId || ctx.userId === 'default') return
+  const uid = ctx.userId
 
   // 1. Gather best local snapshot across store, localStorage mirror, IndexedDB, and connected PC folder
   const appState = useAppStore.getState()
@@ -293,7 +315,7 @@ export async function flushPendingBookmarkSync(): Promise<boolean> {
   if (activeFlushInFlight) return activeFlushInFlight
   activeFlushInFlight = (async () => {
     const ctx = getBookmarkContext()
-    if (!hasPendingDbSync(ctx.pendingKey)) return true
+    if (!ctx.userId || ctx.userId === 'default' || !hasPendingDbSync(ctx.pendingKey)) return true
     const state = useAppStore.getState()
     return saveBookmarksToInstitutionDb(state.bookmarks, state.bookmarksUpdatedAt || Date.now(), ctx.slug)
   })().finally(() => {

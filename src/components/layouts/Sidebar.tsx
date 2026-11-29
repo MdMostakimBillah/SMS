@@ -33,8 +33,6 @@ import {
   Star,
   PanelLeftClose,
   PanelRightClose,
-  ChevronDown,
-  ChevronRight,
   UserPlus,
   UserPen,
   TableProperties,
@@ -63,11 +61,8 @@ import { useSubdomain } from '@/hooks/useSubdomain'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { getNavBase, getSuperAdminViewNavBase } from '@/lib/navUtils'
 import {
-  SUPER_ADMIN_CATALOG_PAGES,
-  getChildPagesForModule,
   normalizeBookmarkPath,
   resolveBookmarkDisplayMeta,
-  resolveCatalogPath,
 } from '@/lib/navCatalog'
 import '@/lib/bookmarkSync'
 import { t } from '@/lib/i18n'
@@ -158,7 +153,6 @@ export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
-  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({})
 
   // Responsive collapsed width and icon size
   const collapsedWidth = width >= 1280 ? '4.25rem' : width >= 1024 ? '3.75rem' : '3.25rem'
@@ -604,147 +598,65 @@ export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }
                 const isBookmarked = bookmarks.includes(normalizedPage)
                 const isDragging = draggedItem === item.page
                 const isDragOver = dragOverItem === item.page
-                const moduleSeg = item.page.split('/').filter(Boolean).pop() || ''
-                const childPages =
-                  item.key === 'nav_superadmin'
-                    ? SUPER_ADMIN_CATALOG_PAGES.filter((p) => p.isSub)
-                    : getChildPagesForModule(moduleSeg)
-                const hasChildren = childPages.length > 0 && !collapsed
-                const isModuleExpanded = Boolean(expandedModules[item.key])
                 return (
-                  <div key={item.page} className="mb-0.5">
-                    <NavLink
-                      to={item.page}
-                      draggable={!collapsed}
-                      onDragStart={(e) => handleDragStart(e, item.page)}
-                      onDragOver={(e) => handleDragOver(e, item.page)}
-                      onDragLeave={handleDragLeave}
-                      onDrop={(e) => handleDrop(e, item.page)}
-                      onDragEnd={handleDragEnd}
-                      onClick={() => { if (isMobile) toggleSidebar() }}
-                      className={`flex items-center gap-2 rounded-lg text-xs no-underline transition-all duration-150 relative group ${
-                        collapsed ? 'px-0 py-2 justify-center' : 'px-2.5 py-2'
-                      } ${
-                        isActive
-                          ? 'bg-[var(--brand-light)] text-[var(--brand)] font-medium'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'
-                      } ${isDragging ? 'opacity-40' : ''} ${isDragOver ? 'border-t-2 border-[var(--brand)]' : ''}`}
-                      onMouseEnter={(e) => {
-                        if (collapsed) {
-                          if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-                          const rect = e.currentTarget.getBoundingClientRect()
-                          hoverTimerRef.current = setTimeout(() => {
-                            setHoveredItem({ label: t(item.key as TranslationKey, language), rect })
-                          }, 300)
-                        }
-                      }}
-                      onMouseLeave={() => {
+                  <NavLink
+                    key={item.page}
+                    to={item.page}
+                    draggable={!collapsed}
+                    onDragStart={(e) => handleDragStart(e, item.page)}
+                    onDragOver={(e) => handleDragOver(e, item.page)}
+                    onDragLeave={handleDragLeave}
+                    onDrop={(e) => handleDrop(e, item.page)}
+                    onDragEnd={handleDragEnd}
+                    onClick={() => { if (isMobile) toggleSidebar() }}
+                    className={`flex items-center gap-2 rounded-lg text-xs no-underline transition-all duration-150 relative group mb-0.5 ${
+                      collapsed ? 'px-0 py-2 justify-center' : 'px-2.5 py-2'
+                    } ${
+                      isActive
+                        ? 'bg-[var(--brand-light)] text-[var(--brand)] font-medium'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'
+                    } ${isDragging ? 'opacity-40' : ''} ${isDragOver ? 'border-t-2 border-[var(--brand)]' : ''}`}
+                    onMouseEnter={(e) => {
+                      if (collapsed) {
                         if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
-                        setHoveredItem(null)
-                      }}
-                    >
-                      <IconComp size={navIconSize} className={`shrink-0 ${isActive ? 'text-[var(--brand)]' : 'text-[var(--text-muted)]'}`} />
-                      {!collapsed && (
-                        <>
-                          <span className="flex-1 truncate">
-                            {t(item.key as TranslationKey, language)}
-                          </span>
-                          {hasChildren && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault()
-                                e.stopPropagation()
-                                setExpandedModules((prev) => ({
-                                  ...prev,
-                                  [item.key]: !prev[item.key],
-                                }))
-                              }}
-                              aria-expanded={isModuleExpanded}
-                              aria-label={isBn ? 'উপ-পৃষ্ঠা দেখুন' : 'Toggle subpages'}
-                              title={isBn ? 'উপ-পৃষ্ঠা ও বুকমার্ক' : 'Subpages & bookmarks'}
-                              className="opacity-65 hover:opacity-100 p-0.5 rounded hover:bg-[var(--bg-primary)] text-[var(--text-muted)] shrink-0 border-none bg-transparent cursor-pointer"
-                            >
-                              {isModuleExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.preventDefault()
-                              e.stopPropagation()
-                              toggleBookmark(item.page)
-                            }}
-                            aria-label={isBookmarked ? (isBn ? 'বুকমার্ক সরান' : 'Remove bookmark') : (isBn ? 'বুকমার্ক যোগ করুন' : 'Add bookmark')}
-                            className={`opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity p-0.5 rounded hover:bg-[var(--bg-primary)] shrink-0 border-none bg-transparent cursor-pointer ${
-                              isBookmarked ? '!opacity-100' : ''
-                            }`}
-                            title={isBookmarked ? (isBn ? 'বুকমার্ক সরান' : 'Remove bookmark') : (isBn ? 'বুকমার্ক যোগ করুন' : 'Add bookmark')}
-                          >
-                            <Star
-                              size={12}
-                              className={isBookmarked ? 'text-[var(--amber)] fill-[var(--amber)]' : 'text-[var(--text-muted)]'}
-                            />
-                          </button>
-                        </>
-                      )}
-                    </NavLink>
-
-                    {hasChildren && isModuleExpanded && (
-                      <div className="ml-4 pl-2 mt-0.5 mb-1 border-l border-[var(--border)] space-y-0.5">
-                        {childPages.map((sub) => {
-                          const subPath = resolveCatalogPath(navBase, sub)
-                          const SubIcon = iconMap[sub.icon] || Star
-                          const isSubBookmarked = bookmarks.includes(subPath)
-                          const currentFull = normalizeBookmarkPath(`${location.pathname}${location.search || ''}`)
-                          const isSubActive = currentFull === subPath
-                          return (
-                            <NavLink
-                              key={sub.key}
-                              to={subPath}
-                              onClick={() => { if (isMobile) toggleSidebar() }}
-                              className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.6875rem] no-underline transition-colors group/sub ${
-                                isSubActive
-                                  ? 'bg-[var(--brand-light)] text-[var(--brand)] font-medium'
-                                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)]'
-                              }`}
-                            >
-                              <SubIcon size={12} className="shrink-0 opacity-75" />
-                              <span className="flex-1 truncate">
-                                {isBn ? sub.titleBn : sub.title}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.preventDefault()
-                                  e.stopPropagation()
-                                  toggleBookmark(subPath)
-                                }}
-                                aria-label={
-                                  isSubBookmarked
-                                    ? isBn ? `${sub.titleBn} বুকমার্ক সরান` : `Remove ${sub.title} bookmark`
-                                    : isBn ? `${sub.titleBn} বুকমার্ক যোগ` : `Bookmark ${sub.title}`
-                                }
-                                className={`opacity-0 group-hover/sub:opacity-100 focus:opacity-100 transition-opacity p-0.5 rounded hover:bg-[var(--bg-primary)] shrink-0 border-none bg-transparent cursor-pointer ${
-                                  isSubBookmarked ? '!opacity-100' : ''
-                                }`}
-                                title={
-                                  isSubBookmarked
-                                    ? isBn ? 'বুকমার্ক সরান' : 'Remove bookmark'
-                                    : isBn ? 'বুকমার্ক যোগ করুন' : 'Add bookmark'
-                                }
-                              >
-                                <Star
-                                  size={11}
-                                  className={isSubBookmarked ? 'text-[var(--amber)] fill-[var(--amber)]' : 'text-[var(--text-muted)]'}
-                                />
-                              </button>
-                            </NavLink>
-                          )
-                        })}
-                      </div>
+                        const rect = e.currentTarget.getBoundingClientRect()
+                        hoverTimerRef.current = setTimeout(() => {
+                          setHoveredItem({ label: t(item.key as TranslationKey, language), rect })
+                        }, 300)
+                      }
+                    }}
+                    onMouseLeave={() => {
+                      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+                      setHoveredItem(null)
+                    }}
+                  >
+                    <IconComp size={navIconSize} className={`shrink-0 ${isActive ? 'text-[var(--brand)]' : 'text-[var(--text-muted)]'}`} />
+                    {!collapsed && (
+                      <>
+                        <span className="flex-1 truncate">
+                          {t(item.key as TranslationKey, language)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            toggleBookmark(item.page)
+                          }}
+                          aria-label={isBookmarked ? (isBn ? 'বুকমার্ক সরান' : 'Remove bookmark') : (isBn ? 'বুকমার্ক যোগ করুন' : 'Add bookmark')}
+                          className={`opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity p-0.5 rounded hover:bg-[var(--bg-primary)] shrink-0 border-none bg-transparent cursor-pointer ${
+                            isBookmarked ? '!opacity-100' : ''
+                          }`}
+                          title={isBookmarked ? (isBn ? 'বুকমার্ক সরান' : 'Remove bookmark') : (isBn ? 'বুকমার্ক যোগ করুন' : 'Add bookmark')}
+                        >
+                          <Star
+                            size={12}
+                            className={isBookmarked ? 'text-[var(--amber)] fill-[var(--amber)]' : 'text-[var(--text-muted)]'}
+                          />
+                        </button>
+                      </>
                     )}
-                  </div>
+                  </NavLink>
                 )
               })}
             </div>

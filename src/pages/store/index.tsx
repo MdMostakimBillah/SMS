@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { Package, AlertTriangle, DollarSign, TrendingUp, Tag, BarChart3, ShoppingCart, Search, Plus, Minus, Pencil, Trash2, ChevronDown } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { useBn } from '@/hooks/useBn'
@@ -7,6 +6,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { useStoreStore, type StoreProduct } from '@/store/storeStore'
 import { useClassStore, extractClassNumber } from '@/store/classStore'
 import { useTabSlider } from '@/hooks/useTabSlider'
+import { useQueryView } from '@/hooks/useQueryView'
 import { toBnNum } from '@/lib/i18n'
 import { inputCls, btnPrimary } from '@/lib/styles'
 import { labelCls } from '@/pages/hr/utils'
@@ -17,6 +17,7 @@ import { ProductModal } from './modals/ProductModal'
 import { modalOverlayCls, modalStyleCls } from '@/pages/hr/utils'
 
 type View = 'products' | 'categories' | 'sales' | 'reports'
+const VALID_VIEWS: readonly View[] = ['products', 'categories', 'sales', 'reports']
 
 const unitStyles: Record<string, { color: string; label: string; labelBn: string }> = {
   pc: { color: 'var(--brand)', label: 'pcs', labelBn: 'পিস' },
@@ -261,9 +262,7 @@ export default function StorePage() {
   const sales = useStoreStore((s) => s.sales)
   const deleteProduct = useStoreStore((s) => s.deleteProduct)
 
-  const [searchParams] = useSearchParams()
-  const initView = (searchParams.get('view') || 'categories') as View
-  const [activeTab, setActiveTab] = useState<View>(initView)
+  const [activeTab, setActiveTab] = useQueryView<View>('categories', VALID_VIEWS)
   const [searchQuery, setSearchQuery] = useState('')
   const [showProductModal, setShowProductModal] = useState(false)
   const [editProduct, setEditProduct] = useState<StoreProduct | null>(null)

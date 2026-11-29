@@ -27,8 +27,11 @@ import { useClassStore } from '@/store/classStore'
 import { useHRStore } from '@/store/hrStore'
 import { useAssignmentStore } from '@/store/assignmentStore'
 import { useTabSlider } from '@/hooks/useTabSlider'
+import { useQueryView } from '@/hooks/useQueryView'
 import { Skeleton, SkeletonCard, SkeletonLine } from '@/components/ui/Skeleton'
 import type { Tab, ModalType, FacModalType, PDFModalType, IncForm, BonForm, ProForm, FundForm, FacForm, AssignForm } from './types'
+
+const VALID_HR_TABS: readonly Tab[] = ['overview', 'decisions', 'increment', 'bonus', 'promotion', 'fund', 'salary-setup', 'facilities']
 import { getAvatarGradient, getInitials } from './utils'
 import { HROverviewTab } from './tabs/HROverviewTab'
 import { HRDecisionsTab } from './tabs/HRDecisionsTab'
@@ -169,7 +172,7 @@ export default function HRPage() {
   const assignments = useAssignmentStore((s) => s.assignments)
 
   // ─── Tab & Modal State ───
-  const [activeTab, setActiveTab] = useState<Tab>('overview')
+  const [activeTab, setActiveTab] = useQueryView<Tab>('overview', VALID_HR_TABS)
   const [modalType, setModalType] = useState<ModalType>(null)
   const handleSetModalType = useCallback((v: ModalType) => {
     setModalType(v)

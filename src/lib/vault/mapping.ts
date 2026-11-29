@@ -87,6 +87,7 @@ export function keyMatchesInstitution(key: string, slug: string, userId?: string
 export function keyToVaultPath(key: string, fallbackSlug?: string | null): string | null {
   const info = parseVaultKey(key)
   if (info) {
+    if (info.base === 'bookmarks' && !info.userId) return null
     return info.userId
       ? `${info.slug}/users/${info.userId}/${info.base}.json`
       : `${info.slug}/${info.base}.json`
@@ -94,6 +95,7 @@ export function keyToVaultPath(key: string, fallbackSlug?: string | null): strin
   const effSlug = fallbackSlug || (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('edutech_inst_slug') || localStorage.getItem('edutech_inst_slug')) : null)
   if (effSlug && (key.startsWith('edutech-') || key.startsWith('edutech_'))) {
     const rawBase = key.replace(/^edutech[-_]/, '')
+    if (rawBase === 'bookmarks') return null
     if (isValidSegment(rawBase) && isValidSegment(effSlug)) {
       return `${effSlug}/${rawBase}.json`
     }
@@ -203,6 +205,7 @@ export function vaultPathToKey(
     else if (base === 'notifications' || base === 'notification_entries') storeBase = 'notifications'
     else if (base === 'notices' || base === 'notice') storeBase = 'notices'
 
+    if (storeBase === 'bookmarks' && (!userId || userId === 'default')) return null
     return userId ? `edutech-${storeBase}_${slug}_${userId}` : `edutech-${storeBase}_${slug}`
   }
 

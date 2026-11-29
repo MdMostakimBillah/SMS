@@ -4,11 +4,13 @@ import { useBn } from '@/hooks/useBn'
 import { usePermission } from '@/hooks/usePermission'
 import { useHostelStore, pruneExpiredHostelAssignments } from '@/store/hostelStore'
 import { useTabSlider } from '@/hooks/useTabSlider'
+import { useQueryView } from '@/hooks/useQueryView'
 import { toBnNum } from '@/lib/i18n'
 import { RoomsTab } from './tabs/RoomsTab'
 import { StudentsTab } from './tabs/StudentsTab'
 
 type View = 'rooms' | 'students'
+const VALID_VIEWS: readonly View[] = ['rooms', 'students']
 
 function StatCards({ stats, bn }: { stats: { totalRooms: number; activeRooms: number; assignedStudents: number; totalBeds: number }; bn: boolean }) {
   return (
@@ -41,7 +43,7 @@ export default function HostelPage() {
   const rooms = useHostelStore((s) => s.rooms)
   const assignments = useHostelStore((s) => s.assignments)
 
-  const [activeTab, setActiveTab] = useState<View>('rooms')
+  const [activeTab, setActiveTab] = useQueryView<View>('rooms', VALID_VIEWS)
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
 

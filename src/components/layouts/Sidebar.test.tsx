@@ -39,7 +39,7 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => mockAuthValue,
 }))
 
-describe('Sidebar Navigation Bookmarks (Every Page + Subpage)', () => {
+describe('Sidebar Navigation Bookmarks', () => {
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
@@ -84,20 +84,18 @@ describe('Sidebar Navigation Bookmarks (Every Page + Subpage)', () => {
     vi.spyOn(vault, 'writeBookmarksToVaultFolder').mockResolvedValue(true)
   })
 
-  it('expands module subpages in the sidebar and saves > 5 bookmarks to DB and Local PC Storage', async () => {
+  it('renders flat sidebar items without dropdown submenus and saves > 5 bookmarks per account', async () => {
     render(
       <MemoryRouter initialEntries={['/i/demo/admin/dashboard']}>
         <Sidebar collapsed={false} />
       </MemoryRouter>
     )
 
-    // Expand every multi-page module drawer using "Toggle subpages" buttons
-    const toggles = screen.getAllByRole('button', { name: 'Toggle subpages' })
-    expect(toggles.length).toBeGreaterThan(0)
-    toggles.forEach((btn) => fireEvent.click(btn))
+    // Sidebar must NOT render dropdown subpage toggles
+    expect(screen.queryByRole('button', { name: /Toggle subpages/i })).not.toBeInTheDocument()
 
-    // Bookmark 7 distinct subpages & modules directly from Sidebar star controls (exceeds old 5 limit)
-    const addButtons = screen.getAllByRole('button', { name: /^(Bookmark |Add bookmark)/ })
+    // Bookmark 7 distinct sidebar items directly (exceeds old 5 limit)
+    const addButtons = screen.getAllByRole('button', { name: 'Add bookmark' })
     expect(addButtons.length).toBeGreaterThanOrEqual(7)
     for (let i = 0; i < 7; i++) {
       fireEvent.click(addButtons[i])
@@ -106,13 +104,13 @@ describe('Sidebar Navigation Bookmarks (Every Page + Subpage)', () => {
     const saved = useAppStore.getState().bookmarks
     expect(saved).toHaveLength(7)
 
-    // Persisted locally in Local PC Storage mirrors immediately
+    // Persisted locally per account (`demo_user-1`)
     const mirror = JSON.parse(localStorage.getItem('edutech-bookmarks_demo_user-1') || '{}')
     expect(mirror.state?.bookmarks).toHaveLength(7)
     const permRaw = JSON.parse(localStorage.getItem('edutech_perm_vault_config') || '{}')
     expect(permRaw.bookmarksByContext?.['demo_user-1']?.bookmarks).toHaveLength(7)
 
-    // Persisted remotely in Institution Database (debounced 150ms)
+    // Persisted remotely in Institution Database
     await waitFor(() => {
       expect(schoolsApi.saveBookmarks).toHaveBeenLastCalledWith('demo', saved, expect.any(Number))
     })
