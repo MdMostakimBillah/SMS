@@ -114,30 +114,30 @@ export const ChildSelector = React.memo(function ChildSelector({
               <span className="sr-only">{storageLabel}</span>
             </div>
 
-            {/* Bottom row: Clean Metadata (ID, Class · Sec, Roll, Blood) */}
-            <div className="flex items-center gap-x-6 sm:gap-x-8 gap-y-1 text-xs sm:text-sm text-[var(--text-secondary)] mt-1.5 flex-wrap">
+            {/* Bottom row: Compact Secondary Metadata (ID, Class · Sec, Roll, Blood) */}
+            <div className="flex items-center gap-x-4 sm:gap-x-6 gap-y-1 text-[0.6875rem] sm:text-xs text-[var(--text-muted)] mt-1 flex-wrap">
               <div className="flex items-center gap-1.5">
-                <span className="text-[var(--text-muted)] font-normal">{isBn ? 'আইডি' : 'ID'}</span>
-                <span className="font-bold text-[var(--text-primary)]">{activeChild.id}</span>
+                <span className="font-normal">{isBn ? 'আইডি' : 'ID'}</span>
+                <span className="font-medium text-[var(--text-secondary)]">{activeChild.id}</span>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-[var(--text-muted)] font-normal">{isBn ? 'শ্রেণি' : 'Class'}</span>
-                <span className="font-bold text-[var(--text-primary)]">
+                <span className="font-normal">{isBn ? 'শ্রেণি' : 'Class'}</span>
+                <span className="font-medium text-[var(--text-secondary)]">
                   {activeChild.class || '—'}
-                  <span className="font-normal text-[var(--text-muted)] mx-1">·</span>
+                  <span className="text-[var(--text-muted)] mx-1">·</span>
                   {isBn ? 'শাখা' : 'Sec'} {activeChild.section || (isBn ? 'সাধারণ' : 'General')}
                 </span>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-[var(--text-muted)] font-normal">{isBn ? 'রোল' : 'Roll'}</span>
-                <span className="font-bold text-[var(--text-primary)] tabular-nums">{activeChild.roll || '—'}</span>
+                <span className="font-normal">{isBn ? 'রোল' : 'Roll'}</span>
+                <span className="font-medium text-[var(--text-secondary)] tabular-nums">{activeChild.roll || '—'}</span>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-[var(--text-muted)] font-normal">{isBn ? 'রক্তের গ্রুপ' : 'Blood'}</span>
-                <span className="font-bold text-[var(--text-primary)]">{activeChild.bloodGroup || 'O+'}</span>
+                <span className="font-normal">{isBn ? 'রক্তের গ্রুপ' : 'Blood'}</span>
+                <span className="font-medium text-[var(--text-secondary)]">{activeChild.bloodGroup || 'O+'}</span>
               </div>
             </div>
           </div>

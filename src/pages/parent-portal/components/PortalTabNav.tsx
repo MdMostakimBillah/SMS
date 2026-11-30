@@ -66,17 +66,20 @@ export const PortalTabNav = React.memo(function PortalTabNav({
   }
 
   return (
-    <div className="relative px-3 sm:px-5 w-full overflow-hidden">
+    <div className="relative w-full overflow-hidden">
       <div
         ref={stripRef}
         onScroll={handleStripScroll}
-        className="relative flex items-center gap-1 overflow-x-auto scrollbar-hide w-full touch-pan-x scroll-smooth"
+        className="relative flex items-center gap-[0.375rem] p-[0.3125rem] overflow-x-auto scrollbar-hide w-full touch-pan-x scroll-smooth"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
-        {/* Sliding underline indicator */}
+        {/* Sliding indicator */}
         <div
           ref={sliderRef}
-          className="pointer-events-none absolute bottom-0 h-[2px] rounded-full bg-[var(--brand)] [transition:width_240ms_ease-out,transform_240ms_ease-out] z-10"
+          className="pointer-events-none absolute top-[0.3125rem] bottom-[0.3125rem] rounded-[0.5625rem] bg-[var(--brand)] [transition:width_300ms_ease-out,transform_300ms_ease-out] z-0"
+          style={{
+            boxShadow: '0 2px 8px rgba(99,102,241,0.3)',
+          }}
         />
 
         {PORTAL_TABS.map((tab) => {
@@ -92,26 +95,27 @@ export const PortalTabNav = React.memo(function PortalTabNav({
               }}
               type="button"
               onClick={() => onSelectTab(tab.id)}
-              className={`relative z-10 min-w-max flex items-center gap-2 py-3 px-3.5 sm:px-4 border-none bg-transparent cursor-pointer text-xs sm:text-[0.8125rem] font-[inherit] transition-colors whitespace-nowrap ${
+              className={`relative z-10 flex-1 min-w-max flex items-center justify-center gap-[0.375rem] py-2 px-3 sm:px-4 rounded-[0.5625rem] border-none cursor-pointer text-[0.8125rem] font-medium font-[inherit] transition-colors duration-200 whitespace-nowrap ${
                 isActive
-                  ? 'text-[var(--text-primary)] font-semibold'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
+                  ? 'text-white font-semibold'
+                  : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
+              style={{ background: 'transparent' }}
             >
               <Icon
-                size={14}
+                size={15}
                 className={`shrink-0 ${
-                  isActive ? 'text-[var(--brand)]' : 'text-[var(--text-muted)]'
+                  isActive ? 'text-white' : 'text-[var(--text-muted)]'
                 }`}
               />
               <span>{isBn ? tab.labelBn : tab.labelEn}</span>
               {badge > 0 && (
                 <span
                   aria-hidden="true"
-                  className={`px-1.5 py-0.5 rounded-full text-[0.6875rem] leading-none font-medium tabular-nums ${
+                  className={`ml-1 px-1.5 py-0.5 rounded-full text-[0.625rem] leading-none font-bold tabular-nums ${
                     isActive
-                      ? 'bg-[var(--brand-light)] text-[var(--brand)]'
-                      : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border border-[var(--border)]'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20'
                   }`}
                 >
                   {badge}
@@ -126,14 +130,14 @@ export const PortalTabNav = React.memo(function PortalTabNav({
       {!stripAtStart && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-0 bottom-0 w-6 z-20 sm:hidden"
+          className="pointer-events-none absolute top-0 left-0 bottom-0 w-8 z-20 sm:hidden"
           style={{ background: 'linear-gradient(to right, var(--surface), transparent)' }}
         />
       )}
       {!stripAtEnd && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-0 right-0 bottom-0 w-6 z-20 sm:hidden"
+          className="pointer-events-none absolute top-0 right-0 bottom-0 w-8 z-20 sm:hidden"
           style={{ background: 'linear-gradient(to left, var(--surface), transparent)' }}
         />
       )}

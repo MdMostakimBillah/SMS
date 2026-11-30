@@ -362,7 +362,7 @@ export default function ParentPortalPage() {
       </div>
 
       {/* Tab Navigation */}
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xs overflow-hidden">
+      <div className="relative glass rounded-xl border border-[var(--border)] shadow-2xs overflow-hidden">
         <PortalTabNav
           activeTab={activeTab}
           onSelectTab={(tab) => {
