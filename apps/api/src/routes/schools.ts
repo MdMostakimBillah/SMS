@@ -310,14 +310,22 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
   router.get('/:slug/bookmarks', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const rawSlug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug
-      const slug = (rawSlug || '').trim().toLowerCase()
+      const rawTrimmed = (rawSlug || '').trim()
+      const slug = rawTrimmed.toLowerCase()
       if (!slug) {
         return res.status(400).json({ error: 'School slug or id is required' })
       }
+      if (!req.userId) {
+        return res.status(401).json({ error: 'Authentication required' })
+      }
 
       const isSuper = req.userRole === 'super_admin'
+      const slugFilters =
+        rawTrimmed && rawTrimmed !== slug
+          ? [{ domain: slug }, { id: slug }, { domain: rawTrimmed }, { id: rawTrimmed }]
+          : [{ domain: slug }, { id: slug }]
       let school = await prisma.school.findFirst({
-        where: { OR: [{ domain: slug }, { id: slug }] },
+        where: { OR: slugFilters },
         select: { id: true, domain: true, bookmarksData: true },
       })
 
@@ -329,7 +337,7 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
         })
       }
 
-      const userKey = req.userId || 'default'
+      const userKey = req.userId
 
       if (!school) {
         if (isSuper) {
@@ -355,7 +363,7 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
 
       res.json({
         bookmarks: sanitizeBookmarkPaths(Array.isArray(entry.bookmarks) ? entry.bookmarks : []),
-        updatedAt: entry.updatedAt || parsed.updatedAt || 0,
+        updatedAt: entry.updatedAt || 0,
         schoolId: school.id,
         schoolSlug: school.domain || school.id,
       })
@@ -372,9 +380,13 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
   router.put('/:slug/bookmarks', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const rawSlug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug
-      const slug = (rawSlug || '').trim().toLowerCase()
+      const rawTrimmed = (rawSlug || '').trim()
+      const slug = rawTrimmed.toLowerCase()
       if (!slug) {
         return res.status(400).json({ error: 'School slug or id is required' })
+      }
+      if (!req.userId) {
+        return res.status(401).json({ error: 'Authentication required' })
       }
 
       const parsedBody = updateBookmarksSchema.safeParse(req.body)
@@ -384,11 +396,15 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
 
       const cleanBookmarks = sanitizeBookmarkPaths(parsedBody.data.bookmarks)
       const updatedAt = parsedBody.data.updatedAt ?? Date.now()
-      const userKey = req.userId || 'default'
+      const userKey = req.userId
       const isSuper = req.userRole === 'super_admin'
 
+      const slugFilters =
+        rawTrimmed && rawTrimmed !== slug
+          ? [{ domain: slug }, { id: slug }, { domain: rawTrimmed }, { id: rawTrimmed }]
+          : [{ domain: slug }, { id: slug }]
       let school = await prisma.school.findFirst({
-        where: { OR: [{ domain: slug }, { id: slug }] },
+        where: { OR: slugFilters },
         select: { id: true, domain: true, bookmarksData: true },
       })
 
@@ -403,12 +419,25 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
         if (isSuper) {
           const cfg = await prisma.systemConfig.findUnique({ where: { key: 'super_admin_bookmarks' } }).catch(() => null)
           const existing = parseBookmarksPayload(cfg?.value)
+          const currentEntry = existing.byUser?.[userKey]
+          if (
+            parsedBody.data.updatedAt !== undefined &&
+            currentEntry &&
+            typeof currentEntry.updatedAt === 'number' &&
+            currentEntry.updatedAt > updatedAt
+          ) {
+            return res.json({
+              success: true,
+              bookmarks: sanitizeBookmarkPaths(Array.isArray(currentEntry.bookmarks) ? currentEntry.bookmarks : []),
+              updatedAt: currentEntry.updatedAt,
+            })
+          }
           const nextPayload: SchoolBookmarksData = {
             byUser: {
               ...(existing.byUser || {}),
               [userKey]: { bookmarks: cleanBookmarks, updatedAt },
             },
-            updatedAt,
+            updatedAt: Math.max(existing.updatedAt || 0, updatedAt),
           }
           await prisma.systemConfig.upsert({
             where: { key: 'super_admin_bookmarks' },
@@ -425,12 +454,28 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
       }
 
       const existing = parseBookmarksPayload(school.bookmarksData)
+      const currentEntry = existing.byUser?.[userKey]
+      if (
+        parsedBody.data.updatedAt !== undefined &&
+        currentEntry &&
+        typeof currentEntry.updatedAt === 'number' &&
+        currentEntry.updatedAt > updatedAt
+      ) {
+        return res.json({
+          success: true,
+          bookmarks: sanitizeBookmarkPaths(Array.isArray(currentEntry.bookmarks) ? currentEntry.bookmarks : []),
+          updatedAt: currentEntry.updatedAt,
+          schoolId: school.id,
+          schoolSlug: school.domain || school.id,
+        })
+      }
+
       const nextPayload: SchoolBookmarksData = {
         byUser: {
           ...(existing.byUser || {}),
           [userKey]: { bookmarks: cleanBookmarks, updatedAt },
         },
-        updatedAt,
+        updatedAt: Math.max(existing.updatedAt || 0, updatedAt),
       }
 
       await prisma.school.update({

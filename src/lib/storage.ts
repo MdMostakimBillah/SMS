@@ -78,21 +78,43 @@ export function getSlug(): string | null {
 
 function getUserId(): string | null {
   try {
-    return sessionStorage.getItem('edutech_user_id')
+    const sessUid = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_user_id') : null
+    if (sessUid && sessUid !== 'default') return sessUid
+    const localUid = typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_user_id') : null
+    if (localUid && localUid !== 'default') return localUid
+    const offlineRaw = typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_offline_session') : null
+    if (offlineRaw) {
+      const parsed = JSON.parse(offlineRaw)
+      const offlineUid = parsed?.user?.email || parsed?.user?.id
+      if (typeof offlineUid === 'string' && offlineUid.trim() && offlineUid !== 'default') {
+        return offlineUid.trim()
+      }
+    }
+    return null
   } catch {
     return null
   }
 }
 
 export function setUserId(userId: string): void {
+  const prev = getUserId()
   try {
     sessionStorage.setItem('edutech_user_id', userId)
   } catch { /* ignore */ }
+  try {
+    localStorage.setItem('edutech_user_id', userId)
+  } catch { /* ignore */ }
+  if (userId && userId !== prev && getSlug()) {
+    loadAllStores()
+  }
 }
 
 export function clearUserId(): void {
   try {
     sessionStorage.removeItem('edutech_user_id')
+  } catch { /* ignore */ }
+  try {
+    localStorage.removeItem('edutech_user_id')
   } catch { /* ignore */ }
 }
 

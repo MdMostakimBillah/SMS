@@ -4,7 +4,12 @@ import {
   storageRequestsApi,
 } from './api'
 import { flushPendingWrites, getSlug, loadAllStores } from './storage'
-import { savePermanentStorageMode } from './permanentConfig'
+import {
+  getPermanentConfigSync,
+  savePermanentBookmarks,
+  savePermanentStorageMode,
+} from './permanentConfig'
+import { syncBookmarksWithServerAndLocal } from './bookmarkSync'
 import { setLocalStorageMode } from './storageMode'
 import {
   flushVaultWrites,
@@ -84,10 +89,10 @@ export async function collectFullLocalSnapshot(targetSlug?: string): Promise<Loc
 
   for (const base of ALL_MIGRATION_STORE_KEYS) {
     if (base === 'edutech-bookmarks') {
+      const byUser: Record<string, { bookmarks: string[]; updatedAt: number }> = {}
+      const prefix = `${base}_${slug}_`
+      let latestTs = 0
       if (typeof localStorage !== 'undefined') {
-        const byUser: Record<string, { bookmarks: string[]; updatedAt: number }> = {}
-        const prefix = `${base}_${slug}_`
-        let latestTs = 0
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i)
           if (!k || !k.startsWith(prefix)) continue
@@ -105,9 +110,21 @@ export async function collectFullLocalSnapshot(targetSlug?: string): Promise<Loc
             /* ignore malformed entry */
           }
         }
-        if (Object.keys(byUser).length > 0) {
-          stores[base] = { state: { byUser, updatedAt: latestTs }, version: 1 }
+      }
+      const permByContext = getPermanentConfigSync()?.bookmarksByContext || {}
+      const ctxPrefix = `${slug}_`
+      for (const [ctxKey, rec] of Object.entries(permByContext)) {
+        if (!ctxKey.startsWith(ctxPrefix) || !rec || !Array.isArray(rec.bookmarks)) continue
+        const uid = ctxKey.slice(ctxPrefix.length)
+        if (!uid || uid === 'default' || uid === 'anon') continue
+        const updatedAt = typeof rec.updatedAt === 'number' ? rec.updatedAt : 0
+        if (!byUser[uid] || updatedAt > byUser[uid].updatedAt) {
+          byUser[uid] = { bookmarks: [...rec.bookmarks], updatedAt }
+          if (updatedAt > latestTs) latestTs = updatedAt
         }
+      }
+      if (Object.keys(byUser).length > 0) {
+        stores[base] = { state: { byUser, updatedAt: latestTs }, version: 1 }
       }
       continue
     }
@@ -254,8 +271,13 @@ export async function applyCloudExportToLocalPc(
         const byUser = bmState.byUser as Record<string, { bookmarks?: string[]; updatedAt?: number }> | undefined
         if (byUser) {
           for (const [targetUid, entry] of Object.entries(byUser)) {
-            if (!targetUid || targetUid === 'default' || !entry || !Array.isArray(entry.bookmarks)) continue
-            localStorage.setItem(`edutech-bookmarks_${slug}_${targetUid}`, JSON.stringify({ state: entry, version: 1 }))
+            if (!targetUid || targetUid === 'default' || targetUid === 'anon' || !entry || !Array.isArray(entry.bookmarks)) continue
+            const ts = typeof entry.updatedAt === 'number' ? entry.updatedAt : 0
+            localStorage.setItem(
+              `edutech-bookmarks_${slug}_${targetUid}`,
+              JSON.stringify({ state: { bookmarks: entry.bookmarks, updatedAt: ts }, version: 1 })
+            )
+            void savePermanentBookmarks(`${slug}_${targetUid}`, entry.bookmarks, ts)
           }
         }
       }
@@ -370,5 +392,6 @@ export async function completeSwitchToCloudOnClient(slug?: string): Promise<void
     useTeacherStore.getState().syncFromServer(targetSlug),
     useFeeStore.getState().syncFromServer(targetSlug),
     useNotificationStore.getState().syncFromServer(targetSlug),
+    syncBookmarksWithServerAndLocal(targetSlug),
   ])
 }

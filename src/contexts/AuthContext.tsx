@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
 import { authApi, ApiError, type SessionUser } from '@/lib/api'
 import { nsRemove, setUserId, clearUserId, clearSlug, setSlug } from '@/lib/storage'
+import { flushPendingBookmarkSync } from '@/lib/bookmarkSync'
 import { useClassStore, mapSchoolToInstitutionSettings, generateLightColors, generateDarkColors } from '@/store/classStore'
 import { useAppStore } from '@/store/appStore'
 import { applyThemeColors } from '@/hooks/useThemeColors'
@@ -262,8 +263,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [isLockedOut])
 
   const logout = useCallback(() => {
-    // Revoke the server-side session (fire and forget)
-    authApi.logout().catch(() => { /* already gone */ })
+    // Flush any queued account bookmark changes to Provider Cloud BEFORE revoking session
+    void flushPendingBookmarkSync()
+      .catch(() => false)
+      .finally(() => {
+        authApi.logout().catch(() => { /* already gone */ })
+      })
     setUser(null)
     loginTimestampRef.current = null
     setSessionSource(null)

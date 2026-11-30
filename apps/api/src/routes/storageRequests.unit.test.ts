@@ -137,6 +137,7 @@ function createInMemoryStoragePrisma() {
     devicesData: '{}',
     libraryData: '{}',
     notificationsData: '[]',
+    bookmarksData: '{}',
     status: 'active',
     plan: 'standard',
     expiresAt: null,
@@ -167,6 +168,10 @@ function createInMemoryStoragePrisma() {
       logo: '/api/media/public/media-logo-s2',
       feesData: JSON.stringify({ structures: [{ id: 'fee-1', title: 'Tuition' }] }),
       classesData: JSON.stringify([{ id: 'cls-1', name: 'Class 6' }]),
+      bookmarksData: JSON.stringify({
+        byUser: { 'user-s2': { bookmarks: ['/i/delta/admin/classes?view=routine'], updatedAt: 1700000001000 } },
+        updatedAt: 1700000001000,
+      }),
     })
   )
 
@@ -505,8 +510,11 @@ describe('Storage Switch Requests & Cloud Cleanup API', () => {
     expect(exportRes.body.stores['edutech-admissions'].state.students[0].photo).toMatch(/^data:image\/png;base64,/)
     expect(exportRes.body.stores['edutech-classes'].state.institution.logo).toMatch(/^data:image\/png;base64,/)
     expect(exportRes.body.stores['edutech-fees'].state.structures).toHaveLength(1)
+    expect(exportRes.body.stores['edutech-bookmarks'].state.byUser['user-s2'].bookmarks).toEqual([
+      '/i/delta/admin/classes?view=routine',
+    ])
 
-    // 4. School 2 finalizes -> Cloud rows & R2 objects purged (0 B remaining)
+    // 4. School 2 finalizes -> Cloud rows & R2 objects purged (0 B remaining), while per-account bookmarks stay preserved
     const finRes = await request(app)
       .post(`/api/storage-requests/${requestId}/finalize-local`)
       .set('Cookie', s2Auth.cookieHeader)
@@ -520,6 +528,9 @@ describe('Storage Switch Requests & Cloud Cleanup API', () => {
     expect(state.schools.get('school-2').feesData).toBe('{}')
     expect(state.schools.get('school-2').classesData).toBe('[]')
     expect(state.schools.get('school-2').logo).toBeNull()
+    expect(JSON.parse(state.schools.get('school-2').bookmarksData).byUser['user-s2'].bookmarks).toEqual([
+      '/i/delta/admin/classes?view=routine',
+    ])
     expect(state.students.size).toBe(0)
     expect(state.teachers.size).toBe(0)
     expect(state.notices.size).toBe(0)

@@ -1890,16 +1890,36 @@ async function seedVaultFromStorage(): Promise<number> {
     }
   }
 
-  // Seed navigation bookmarks to disk
+  // Seed account-scoped navigation bookmarks to disk
   try {
     const appState = useAppStore.getState()
-    if (Array.isArray(appState.bookmarks) && appState.bookmarks.length > 0) {
+    if (userId && userId !== 'default' && Array.isArray(appState.bookmarks) && appState.bookmarks.length > 0) {
       await writeBookmarksToVaultFolder(
         appState.bookmarks,
         appState.bookmarksUpdatedAt || Date.now(),
         slug,
         userId
       )
+    }
+    const bmPrefix = `edutech-bookmarks_${slug}_`
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (!k || !k.startsWith(bmPrefix)) continue
+      const targetUid = k.slice(bmPrefix.length)
+      if (!targetUid || targetUid === 'default' || targetUid === 'anon') continue
+      const parsed = JSON.parse(localStorage.getItem(k) || '{}')
+      const inner = parsed?.state ?? parsed
+      if (Array.isArray(inner?.bookmarks)) {
+        const payload = JSON.stringify(
+          {
+            bookmarks: inner.bookmarks,
+            updatedAt: typeof inner.updatedAt === 'number' ? inner.updatedAt : Date.now(),
+          },
+          null,
+          2
+        )
+        await writeVaultFile(`${slug}/users/${targetUid}/bookmarks.json`, payload)
+      }
     }
   } catch {
     /* ignore */
@@ -2275,6 +2295,20 @@ export async function watchTick(): Promise<void> {
           const parsedBundle = JSON.parse(text)
           if (parsedBundle?.stores) {
             for (const [sBase, sVal] of Object.entries(parsedBundle.stores)) {
+              if (sBase === 'edutech-bookmarks' && sVal && typeof sVal === 'object') {
+                const bmInner = (sVal as { state?: Record<string, unknown> }).state ?? (sVal as Record<string, unknown>)
+                const byUser = bmInner?.byUser as Record<string, { bookmarks?: string[]; updatedAt?: number }> | undefined
+                if (byUser) {
+                  for (const [targetUid, entry] of Object.entries(byUser)) {
+                    if (!targetUid || targetUid === 'default' || targetUid === 'anon' || !entry || !Array.isArray(entry.bookmarks)) continue
+                    const uKey = `edutech-bookmarks_${slug}_${targetUid}`
+                    const norm = normalizeVaultJsonForStore(uKey, JSON.stringify({ state: entry, version: 1 }), localStorage.getItem(uKey), file.path)
+                    localStorage.setItem(uKey, norm)
+                    changed = true
+                  }
+                }
+                continue
+              }
               const sKey = sBase.endsWith(`_${slug}`) ? sBase : `${sBase}_${slug}`
               const norm = normalizeVaultJsonForStore(sKey, JSON.stringify(sVal), localStorage.getItem(sKey), file.path)
               localStorage.setItem(sKey, norm)

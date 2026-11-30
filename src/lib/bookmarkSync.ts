@@ -9,7 +9,10 @@ import {
   writeBookmarksToVaultFolder,
 } from './vault/vault'
 import { normalizeBookmarkPath } from './navCatalog'
-import { registerBookmarkPersistHook } from './bookmarkBridge'
+import {
+  registerBookmarkPersistHook,
+  registerBookmarkLifecycleHooks,
+} from './bookmarkBridge'
 import { useAppStore } from '@/store/appStore'
 
 export type BookmarkSyncState = 'idle' | 'syncing' | 'synced' | 'local_only'
@@ -21,6 +24,8 @@ let syncState: BookmarkSyncState = 'idle'
 const listeners = new Set<(state: BookmarkSyncState) => void>()
 let dbSyncTimer: ReturnType<typeof setTimeout> | null = null
 let activeFlushInFlight: Promise<boolean> | null = null
+let activeBookmarkContextKey: string | null = null
+let pendingQueuedSync: { ctx: BookmarkContext; bookmarks: string[]; updatedAt: number } | null = null
 
 function emitSyncState(next: BookmarkSyncState): void {
   syncState = next
@@ -63,7 +68,19 @@ function resolveActiveUserId(): string {
       (typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_user') : null)
     if (rawUser) {
       const parsed = JSON.parse(rawUser)
-      if (parsed?.id && typeof parsed.id === 'string') return parsed.id
+      const userIdent = parsed?.email || parsed?.id
+      if (typeof userIdent === 'string' && userIdent.trim() && userIdent !== 'default') {
+        return userIdent.trim()
+      }
+    }
+    const offlineRaw =
+      typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_offline_session') : null
+    if (offlineRaw) {
+      const parsed = JSON.parse(offlineRaw)
+      const offlineIdent = parsed?.user?.email || parsed?.user?.id
+      if (typeof offlineIdent === 'string' && offlineIdent.trim() && offlineIdent !== 'default') {
+        return offlineIdent.trim()
+      }
     }
   } catch {
     /* ignore */
@@ -156,15 +173,16 @@ export async function saveBookmarksToLocalPc(
 }
 
 /**
- * Push current bookmarks to the Institution Database (`schools.bookmarks_data`),
- * falling back to offline pending queue if connectivity is temporarily lost.
+ * Push current bookmarks to Provider Cloud (`schools.bookmarks_data` / `super_admin_bookmarks`),
+ * falling back to an offline pending queue if connectivity is temporarily lost.
  */
 export async function saveBookmarksToInstitutionDb(
   bookmarks: string[],
   updatedAt: number,
-  explicitSlug?: string | null
+  explicitSlug?: string | null,
+  explicitCtx?: BookmarkContext
 ): Promise<boolean> {
-  const ctx = getBookmarkContext(explicitSlug)
+  const ctx = explicitCtx ?? getBookmarkContext(explicitSlug)
   if (!ctx.userId || ctx.userId === 'default') return false
 
   const clean = dedupeNormalized(bookmarks)
@@ -177,8 +195,22 @@ export async function saveBookmarksToInstitutionDb(
 
   emitSyncState('syncing')
   try {
-    await schoolsApi.saveBookmarks(ctx.slug, clean, updatedAt)
+    const res = await schoolsApi.saveBookmarks(ctx.slug, clean, updatedAt)
     markPendingDbSync(ctx.pendingKey, false)
+    if (
+      res &&
+      Array.isArray(res.bookmarks) &&
+      typeof res.updatedAt === 'number' &&
+      res.updatedAt > updatedAt &&
+      getBookmarkContext(ctx.slug).contextKey === ctx.contextKey
+    ) {
+      const serverClean = dedupeNormalized(res.bookmarks)
+      useAppStore.getState().setBookmarks(serverClean, res.updatedAt, {
+        skipServerSync: true,
+        skipLocalSync: true,
+      })
+      void saveBookmarksToLocalPc(serverClean, res.updatedAt, ctx.slug)
+    }
     emitSyncState('synced')
     return true
   } catch {
@@ -189,7 +221,7 @@ export async function saveBookmarksToInstitutionDb(
 }
 
 /**
- * Persist bookmarks to BOTH Local PC storage and Institution Database per account.
+ * Persist bookmarks to BOTH Local PC Storage and Provider Cloud per account.
  */
 export function persistBookmarksDual(
   bookmarks: string[],
@@ -198,28 +230,42 @@ export function persistBookmarksDual(
 ): void {
   const ctx = getBookmarkContext(options?.slug)
   if (!ctx.userId || ctx.userId === 'default') return
+  activeBookmarkContextKey = ctx.contextKey
 
   const clean = dedupeNormalized(bookmarks)
-  void saveBookmarksToLocalPc(clean, updatedAt, options?.slug)
+  void saveBookmarksToLocalPc(clean, updatedAt, ctx.slug)
 
   if (options?.skipServer) return
 
   markPendingDbSync(ctx.pendingKey, true)
+  pendingQueuedSync = { ctx, bookmarks: clean, updatedAt }
 
   if (dbSyncTimer) clearTimeout(dbSyncTimer)
   dbSyncTimer = setTimeout(() => {
     dbSyncTimer = null
-    void saveBookmarksToInstitutionDb(clean, updatedAt, options?.slug)
+    const queued = pendingQueuedSync
+    pendingQueuedSync = null
+    if (queued) {
+      void saveBookmarksToInstitutionDb(queued.bookmarks, queued.updatedAt, queued.ctx.slug, queued.ctx)
+    } else {
+      void saveBookmarksToInstitutionDb(clean, updatedAt, ctx.slug, ctx)
+    }
   }, 150)
 }
 
 /**
- * Reconcile bookmarks across account-scoped Local PC Storage and Institution DB.
+ * Reconcile bookmarks across account-scoped Local PC Storage and Provider Cloud.
  */
 export async function syncBookmarksWithServerAndLocal(explicitSlug?: string | null): Promise<void> {
   const ctx = getBookmarkContext(explicitSlug)
   if (!ctx.userId || ctx.userId === 'default') return
   const uid = ctx.userId
+
+  // Never let stale in-memory bookmarks from a previous account/institution overwrite the active context
+  if (activeBookmarkContextKey && activeBookmarkContextKey !== ctx.contextKey) {
+    useAppStore.getState().setBookmarks([], 0, { skipServerSync: true, skipLocalSync: true })
+  }
+  activeBookmarkContextKey = ctx.contextKey
 
   // 1. Gather best local snapshot across store, localStorage mirror, IndexedDB, and connected PC folder
   const appState = useAppStore.getState()
@@ -233,7 +279,10 @@ export async function syncBookmarksWithServerAndLocal(explicitSlug?: string | nu
         const parsed = JSON.parse(mirrorRaw)
         const mState = parsed?.state ?? parsed
         const mTs = typeof mState?.updatedAt === 'number' ? mState.updatedAt : 0
-        if (Array.isArray(mState?.bookmarks) && (mTs > bestLocalUpdatedAt || bestLocalBookmarks.length === 0)) {
+        if (
+          Array.isArray(mState?.bookmarks) &&
+          (mTs > bestLocalUpdatedAt || (bestLocalUpdatedAt === 0 && bestLocalBookmarks.length === 0 && mState.bookmarks.length > 0))
+        ) {
           bestLocalBookmarks = dedupeNormalized(mState.bookmarks)
           bestLocalUpdatedAt = mTs
         }
@@ -244,13 +293,19 @@ export async function syncBookmarksWithServerAndLocal(explicitSlug?: string | nu
   }
 
   const idbRecord = getPermanentBookmarksSync(ctx.contextKey)
-  if (idbRecord && (idbRecord.updatedAt > bestLocalUpdatedAt || bestLocalBookmarks.length === 0)) {
+  if (
+    idbRecord &&
+    (idbRecord.updatedAt > bestLocalUpdatedAt || (bestLocalUpdatedAt === 0 && bestLocalBookmarks.length === 0 && idbRecord.bookmarks.length > 0))
+  ) {
     bestLocalBookmarks = dedupeNormalized(idbRecord.bookmarks)
     bestLocalUpdatedAt = idbRecord.updatedAt
   }
 
   const vaultRecord = await readBookmarksFromVaultFolder(ctx.slug, uid).catch(() => null)
-  if (vaultRecord && (vaultRecord.updatedAt > bestLocalUpdatedAt || bestLocalBookmarks.length === 0)) {
+  if (
+    vaultRecord &&
+    (vaultRecord.updatedAt > bestLocalUpdatedAt || (bestLocalUpdatedAt === 0 && bestLocalBookmarks.length === 0 && vaultRecord.bookmarks.length > 0))
+  ) {
     bestLocalBookmarks = dedupeNormalized(vaultRecord.bookmarks)
     bestLocalUpdatedAt = vaultRecord.updatedAt
   }
@@ -266,12 +321,12 @@ export async function syncBookmarksWithServerAndLocal(explicitSlug?: string | nu
     })
   }
 
-  // Always ensure Local PC layers hold the consolidated local copy
+  // Always ensure all Local PC layers hold the consolidated local copy
   if (bestLocalBookmarks.length > 0 || bestLocalUpdatedAt > 0) {
     void saveBookmarksToLocalPc(bestLocalBookmarks, bestLocalUpdatedAt, ctx.slug)
   }
 
-  // 2. Reconcile with Institution Database when online
+  // 2. Reconcile with Provider Cloud when online
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     emitSyncState('local_only')
     return
@@ -286,15 +341,15 @@ export async function syncBookmarksWithServerAndLocal(explicitSlug?: string | nu
 
     if (
       (pendingUpload || bestLocalUpdatedAt > serverUpdatedAt) &&
-      (bestLocalBookmarks.length > 0 || pendingUpload)
+      (bestLocalBookmarks.length > 0 || pendingUpload || bestLocalUpdatedAt > 0)
     ) {
-      // Local PC changes are newer or queued while offline → push to Institution DB
-      await saveBookmarksToInstitutionDb(bestLocalBookmarks, bestLocalUpdatedAt || Date.now(), ctx.slug)
+      // Local PC changes are newer or queued while offline → push to Provider Cloud
+      await saveBookmarksToInstitutionDb(bestLocalBookmarks, bestLocalUpdatedAt || Date.now(), ctx.slug, ctx)
     } else if (
       serverUpdatedAt > bestLocalUpdatedAt ||
-      (bestLocalBookmarks.length === 0 && serverBookmarks.length > 0)
+      (bestLocalUpdatedAt === 0 && bestLocalBookmarks.length === 0 && serverBookmarks.length > 0)
     ) {
-      // Institution DB is newer → hydrate live store & Local PC storage
+      // Provider Cloud is newer → hydrate live store & all Local PC Storage layers
       const finalTs = serverUpdatedAt || Date.now()
       useAppStore.getState().setBookmarks(serverBookmarks, finalTs, {
         skipServerSync: true,
@@ -310,14 +365,22 @@ export async function syncBookmarksWithServerAndLocal(explicitSlug?: string | nu
   }
 }
 
-/** Flush queued local bookmark edits to Institution DB once online connectivity returns. */
+/** Flush queued local bookmark edits to Provider Cloud once online or before page exit/logout. */
 export async function flushPendingBookmarkSync(): Promise<boolean> {
+  if (dbSyncTimer && pendingQueuedSync) {
+    clearTimeout(dbSyncTimer)
+    dbSyncTimer = null
+    const queued = pendingQueuedSync
+    pendingQueuedSync = null
+    return saveBookmarksToInstitutionDb(queued.bookmarks, queued.updatedAt, queued.ctx.slug, queued.ctx)
+  }
   if (activeFlushInFlight) return activeFlushInFlight
+  const ctx = getBookmarkContext()
+  if (!ctx.userId || ctx.userId === 'default' || !hasPendingDbSync(ctx.pendingKey)) return true
+
   activeFlushInFlight = (async () => {
-    const ctx = getBookmarkContext()
-    if (!ctx.userId || ctx.userId === 'default' || !hasPendingDbSync(ctx.pendingKey)) return true
     const state = useAppStore.getState()
-    return saveBookmarksToInstitutionDb(state.bookmarks, state.bookmarksUpdatedAt || Date.now(), ctx.slug)
+    return saveBookmarksToInstitutionDb(state.bookmarks, state.bookmarksUpdatedAt || Date.now(), ctx.slug, ctx)
   })().finally(() => {
     activeFlushInFlight = null
   })
@@ -325,9 +388,35 @@ export async function flushPendingBookmarkSync(): Promise<boolean> {
 }
 
 registerBookmarkPersistHook(persistBookmarksDual)
+registerBookmarkLifecycleHooks({
+  onReset: () => {
+    if (dbSyncTimer && pendingQueuedSync) {
+      clearTimeout(dbSyncTimer)
+      dbSyncTimer = null
+      const queued = pendingQueuedSync
+      pendingQueuedSync = null
+      void saveBookmarksToInstitutionDb(queued.bookmarks, queued.updatedAt, queued.ctx.slug, queued.ctx)
+    }
+    activeBookmarkContextKey = null
+  },
+  onLoad: () => {
+    const ctx = getBookmarkContext()
+    activeBookmarkContextKey = ctx.userId && ctx.userId !== 'default' ? ctx.contextKey : null
+  },
+})
 
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     void flushPendingBookmarkSync()
   })
+  window.addEventListener('pagehide', () => {
+    void flushPendingBookmarkSync()
+  })
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        void flushPendingBookmarkSync()
+      }
+    })
+  }
 }

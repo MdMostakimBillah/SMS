@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useAppStore } from '@/store/appStore'
 import { schoolsApi } from './api'
 import * as vault from './vault/vault'
+import { setUserId } from './storage'
 import {
+  getBookmarkContext,
   saveBookmarksToLocalPc,
   saveBookmarksToInstitutionDb,
   syncBookmarksWithServerAndLocal,
@@ -13,6 +15,7 @@ describe('Dual Bookmark Persistence (Institution DB + Local PC Storage)', () => 
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
+    useAppStore.persist.clearStorage()
     sessionStorage.setItem('edutech_inst_slug', 'demo-school')
     sessionStorage.setItem('edutech_user_id', 'user-1')
     useAppStore.setState({ bookmarks: [], bookmarksUpdatedAt: 0 })
@@ -100,5 +103,72 @@ describe('Dual Bookmark Persistence (Institution DB + Local PC Storage)', () => 
     localStorage.removeItem('edutech_user_id')
     await saveBookmarksToLocalPc(['/i/demo-school/admin/classes'], 1800003000000, 'demo-school')
     expect(vaultSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('prevents account cross-contamination on switch and syncs newer local clears to Provider Cloud', async () => {
+    vi.spyOn(vault, 'readBookmarksFromVaultFolder').mockResolvedValue(null)
+    vi.spyOn(vault, 'writeBookmarksToVaultFolder').mockResolvedValue(true)
+
+    // Account Alpha saves bookmarks
+    setUserId('alpha@school.com')
+    useAppStore.getState().setBookmarks(['/i/demo-school/admin/classes?view=routine'], 1900001000000, {
+      skipServerSync: true,
+    })
+
+    // Switch directly to Account Beta on the same institution slug
+    const getSpy = vi.spyOn(schoolsApi, 'getBookmarks').mockResolvedValue({
+      bookmarks: ['/i/demo-school/teacher/attendance'],
+      updatedAt: 1900002000000,
+    })
+    setUserId('beta@school.com')
+    await syncBookmarksWithServerAndLocal('demo-school')
+
+    expect(getSpy).toHaveBeenCalledWith('demo-school')
+    expect(useAppStore.getState().bookmarks).toEqual(['/i/demo-school/teacher/attendance'])
+    const betaMirror = JSON.parse(localStorage.getItem('edutech-bookmarks_demo-school_beta@school.com') || '{}')
+    expect(betaMirror.state.bookmarks).toEqual(['/i/demo-school/teacher/attendance'])
+
+    // Account Beta explicitly clears all bookmarks at a newer timestamp — Provider Cloud receives [] cleanly
+    const saveSpy = vi.spyOn(schoolsApi, 'saveBookmarks').mockResolvedValue({
+      success: true,
+      bookmarks: [],
+      updatedAt: 1900003000000,
+    })
+    getSpy.mockResolvedValue({
+      bookmarks: ['/i/demo-school/teacher/attendance'],
+      updatedAt: 1900002000000,
+    })
+    localStorage.setItem(
+      'edutech-bookmarks_demo-school_beta@school.com',
+      JSON.stringify({ state: { bookmarks: [], updatedAt: 1900003000000 }, version: 1 })
+    )
+    useAppStore.setState({ bookmarks: [], bookmarksUpdatedAt: 1900003000000 })
+
+    await syncBookmarksWithServerAndLocal('demo-school')
+    expect(saveSpy).toHaveBeenCalledWith('demo-school', [], 1900003000000)
+    expect(useAppStore.getState().bookmarks).toEqual([])
+  })
+
+  it('resolves account context from offline session fallback when sessionStorage is empty', () => {
+    sessionStorage.clear()
+    localStorage.clear()
+    localStorage.setItem(
+      'edutech_offline_session',
+      JSON.stringify({
+        user: {
+          id: 'u-offline-1',
+          email: 'principal@demo.edu.bd',
+          role: 'school_admin',
+          schoolId: 'school-1',
+        },
+        savedAt: Date.now(),
+        slug: 'demo',
+      })
+    )
+    sessionStorage.setItem('edutech_inst_slug', 'demo')
+
+    const ctx = getBookmarkContext('demo')
+    expect(ctx.userId).toBe('principal@demo.edu.bd')
+    expect(ctx.mirrorKey).toBe('edutech-bookmarks_demo_principal@demo.edu.bd')
   })
 })

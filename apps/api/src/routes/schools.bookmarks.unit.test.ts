@@ -211,4 +211,44 @@ describe('Institution Bookmarks Database Endpoints', () => {
     expect(getRes.body.bookmarks).toHaveLength(3)
     expect(getRes.body.updatedAt).toBe(1700000009000)
   })
+
+  it('does not leak another user timestamp onto a fresh account and ignores stale outdated PUTs', async () => {
+    const adminAuth = makeCookieHeader('sess-admin')
+    const teacherAuth = makeCookieHeader('sess-teacher')
+
+    await request(app)
+      .put('/api/schools/demo-academy/bookmarks')
+      .set('Cookie', adminAuth.cookie)
+      .set(CSRF_HEADER, adminAuth.csrf)
+      .send({ bookmarks: ['/i/demo-academy/admin/classes'], updatedAt: 1700000050000 })
+
+    // Fresh user with no saved bookmarks must see updatedAt: 0 (not admin's timestamp)
+    const teacherGet = await request(app)
+      .get('/api/schools/demo-academy/bookmarks')
+      .set('Cookie', teacherAuth.cookie)
+    expect(teacherGet.status).toBe(200)
+    expect(teacherGet.body.bookmarks).toEqual([])
+    expect(teacherGet.body.updatedAt).toBe(0)
+
+    // Stale PUT with older explicit updatedAt does not overwrite newer bookmarks in Provider Cloud
+    const stalePut = await request(app)
+      .put('/api/schools/demo-academy/bookmarks')
+      .set('Cookie', adminAuth.cookie)
+      .set(CSRF_HEADER, adminAuth.csrf)
+      .send({ bookmarks: ['/i/demo-academy/admin/stale'], updatedAt: 1700000010000 })
+
+    expect(stalePut.status).toBe(200)
+    expect(stalePut.body.bookmarks).toEqual(['/i/demo-academy/admin/classes'])
+    expect(stalePut.body.updatedAt).toBe(1700000050000)
+
+    // Newer explicit clear overwrites cleanly
+    const newerClear = await request(app)
+      .put('/api/schools/demo-academy/bookmarks')
+      .set('Cookie', adminAuth.cookie)
+      .set(CSRF_HEADER, adminAuth.csrf)
+      .send({ bookmarks: [], updatedAt: 1700000060000 })
+    expect(newerClear.status).toBe(200)
+    expect(newerClear.body.bookmarks).toEqual([])
+    expect(newerClear.body.updatedAt).toBe(1700000060000)
+  })
 })

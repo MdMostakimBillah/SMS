@@ -6,6 +6,7 @@ import {
   registerStoreReset,
   registerStoreLoad,
   getStorageKey,
+  getSlug,
 } from '@/lib/storage'
 import {
   parseLicenseKey,
@@ -16,12 +17,17 @@ import {
 } from '@/lib/license'
 import { registerWriteGuard } from '@/lib/writeGuard'
 import { markExplicitUserDelete } from '@/lib/vault/bridge'
-import { notifyBookmarksChanged } from '@/lib/bookmarkBridge'
+import {
+  notifyBookmarksChanged,
+  notifyBookmarkContextReset,
+  notifyBookmarkContextLoaded,
+} from '@/lib/bookmarkBridge'
 import { normalizeBookmarkPath } from '@/lib/navCatalog'
 import {
   savePermanentTelegramConfig,
   savePermanentStorageMode,
   applyPermanentConfigToStores,
+  getPermanentBookmarksSync,
 } from '@/lib/permanentConfig'
 
 interface PageVisit {
@@ -413,6 +419,7 @@ function validateLicenseState(key: string): void {
 registerStoreReset(() => {
   useAppStore.setState({ sidebarOpen: false, bookmarks: [], bookmarksUpdatedAt: 0 })
   applyPermanentConfigToStores()
+  notifyBookmarkContextReset()
 })
 
 registerStoreLoad(() => {
@@ -422,7 +429,7 @@ registerStoreLoad(() => {
     let raw = localStorage.getItem(key)
     // Migration: try old key without userId if new key has no data (strip bookmarks so accounts stay isolated)
     if (!raw) {
-      const slug = sessionStorage.getItem('edutech_inst_slug')
+      const slug = getSlug()
       if (slug) {
         const oldKey = `edutech-settings_${slug}`
         const legacyRaw = localStorage.getItem(oldKey)
@@ -446,8 +453,52 @@ registerStoreLoad(() => {
       const parsed = JSON.parse(raw)
       if (parsed.state) useAppStore.setState(parsed.state)
     }
+
+    // Reconcile account-scoped Local PC bookmark layers (localStorage mirror + IndexedDB)
+    const bmKey = getStorageKey('edutech-bookmarks')
+    const slug = getSlug()
+    if (slug && bmKey !== 'edutech-bookmarks' && bmKey !== `edutech-bookmarks_${slug}`) {
+      const uid = bmKey.slice(`edutech-bookmarks_${slug}_`.length)
+      if (uid && uid !== 'default') {
+        const curState = useAppStore.getState()
+        let bestBookmarks = curState.bookmarks || []
+        let bestTs = curState.bookmarksUpdatedAt || 0
+
+        const mirrorRaw = localStorage.getItem(bmKey)
+        if (mirrorRaw) {
+          try {
+            const mParsed = JSON.parse(mirrorRaw)
+            const mState = mParsed?.state ?? mParsed
+            const mTs = typeof mState?.updatedAt === 'number' ? mState.updatedAt : 0
+            if (
+              Array.isArray(mState?.bookmarks) &&
+              (mTs > bestTs || (bestTs === 0 && bestBookmarks.length === 0 && mState.bookmarks.length > 0))
+            ) {
+              bestBookmarks = mState.bookmarks
+              bestTs = mTs
+            }
+          } catch { /* ignore */ }
+        }
+
+        const perm = getPermanentBookmarksSync(`${slug}_${uid}`)
+        if (
+          perm &&
+          Array.isArray(perm.bookmarks) &&
+          (perm.updatedAt > bestTs || (bestTs === 0 && bestBookmarks.length === 0 && perm.bookmarks.length > 0))
+        ) {
+          bestBookmarks = perm.bookmarks
+          bestTs = perm.updatedAt
+        }
+
+        if (bestTs !== (curState.bookmarksUpdatedAt || 0) || bestBookmarks !== curState.bookmarks) {
+          useAppStore.setState({ bookmarks: bestBookmarks, bookmarksUpdatedAt: bestTs })
+        }
+      }
+    }
+
     applyPermanentConfigToStores()
   } catch { /* ignore */ }
+  notifyBookmarkContextLoaded()
 })
 
 // Block localStorage writes once the license expires past its grace period.

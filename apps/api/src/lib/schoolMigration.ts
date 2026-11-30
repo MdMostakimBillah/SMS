@@ -702,6 +702,53 @@ export async function importSnapshotToCloud(
     delete pureAttendancePayload.faceEntries
     delete pureAttendancePayload.mobileDevices
 
+    const existingSchoolBookmarks = await tx.school.findUnique({
+      where: { id: schoolId },
+      select: { bookmarksData: true },
+    })
+    const existingBookmarksParsed = safeParseJson<{
+      byUser?: Record<string, { bookmarks?: string[]; updatedAt?: number }>
+      updatedAt?: number
+    }>(existingSchoolBookmarks?.bookmarksData, { byUser: {} })
+
+    const emailToUserId = new Map<string, string>()
+    if (typeof (tx as unknown as { user?: { findMany?: unknown } }).user?.findMany === 'function') {
+      const schoolUsers = await tx.user.findMany({
+        where: { schoolId },
+        select: { id: true, email: true },
+      })
+      for (const u of schoolUsers) {
+        if (u.email && u.id) emailToUserId.set(u.email.toLowerCase(), u.id)
+      }
+    }
+
+    const mergedByUser: Record<string, { bookmarks: string[]; updatedAt: number }> = {
+      ...(existingBookmarksParsed.byUser
+        ? Object.fromEntries(
+            Object.entries(existingBookmarksParsed.byUser)
+              .filter(([, v]) => v && Array.isArray(v.bookmarks))
+              .map(([k, v]) => [k, { bookmarks: v.bookmarks as string[], updatedAt: Number(v.updatedAt) || 0 }])
+          )
+        : {}),
+    }
+
+    const incomingByUser = (bookmarksState.byUser as Record<string, { bookmarks?: string[]; updatedAt?: number }> | undefined) || {}
+    let mergedLatestTs = Number(existingBookmarksParsed.updatedAt) || 0
+    for (const [rawKey, entry] of Object.entries(incomingByUser)) {
+      if (!rawKey || rawKey === 'default' || rawKey === 'anon' || !entry || !Array.isArray(entry.bookmarks)) continue
+      const targetKey = emailToUserId.get(rawKey.toLowerCase()) || rawKey
+      const entryTs = Number(entry.updatedAt) || 0
+      const existingEntry = mergedByUser[targetKey]
+      if (!existingEntry || entryTs >= existingEntry.updatedAt) {
+        mergedByUser[targetKey] = { bookmarks: entry.bookmarks, updatedAt: entryTs }
+      }
+      if (entryTs > mergedLatestTs) mergedLatestTs = entryTs
+    }
+    const mergedBookmarksPayload =
+      Object.keys(mergedByUser).length > 0
+        ? { byUser: mergedByUser, updatedAt: mergedLatestTs || Date.now() }
+        : (bookmarksState || {})
+
     await tx.school.update({
       where: { id: schoolId },
       data: {
@@ -730,7 +777,7 @@ export async function importSnapshotToCloud(
         notificationsData: JSON.stringify(
           Array.isArray(notificationsState.notifications) ? notificationsState.notifications : []
         ),
-        bookmarksData: JSON.stringify(bookmarksState || {}),
+        bookmarksData: JSON.stringify(mergedBookmarksPayload),
       },
     })
   })
@@ -818,7 +865,6 @@ export async function purgeSchoolCloudData(
         devicesData: '{}',
         libraryData: '{}',
         notificationsData: finalNotifications,
-        bookmarksData: '{}',
       },
     })
   })

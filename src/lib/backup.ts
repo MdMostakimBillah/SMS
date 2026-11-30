@@ -2,6 +2,7 @@ import { backupApi } from './api'
 import { telegramGetMe, sendBundleToTelegram } from './vault/telegram'
 import { createBackupZip, extractBackupFromZip } from './vault/zipHelper'
 import { isLocalComputerMode } from './storageMode'
+import { getPermanentConfigSync, savePermanentBookmarks } from './permanentConfig'
 import { useAppStore } from '@/store/appStore'
 
 export interface BackupMetadata {
@@ -102,6 +103,45 @@ export function collectLocalStores(targetSlug?: string): BackupBundle {
         // Skip unparseable keys
       }
     }
+  }
+
+  // Collect per-account bookmarks for this institution from Local PC Storage layers
+  const bmByUser: Record<string, { bookmarks: string[]; updatedAt: number }> = {}
+  const bmPrefix = `edutech-bookmarks_${slug}_`
+  let latestBmTs = 0
+  if (typeof localStorage !== 'undefined') {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (!k || !k.startsWith(bmPrefix)) continue
+      const uid = k.slice(bmPrefix.length)
+      if (!uid || uid === 'default' || uid === 'anon') continue
+      try {
+        const parsed = JSON.parse(localStorage.getItem(k) || '{}')
+        const inner = parsed?.state ?? parsed
+        if (Array.isArray(inner?.bookmarks)) {
+          const ts = typeof inner.updatedAt === 'number' ? inner.updatedAt : 0
+          bmByUser[uid] = { bookmarks: inner.bookmarks, updatedAt: ts }
+          if (ts > latestBmTs) latestBmTs = ts
+        }
+      } catch {
+        // Ignore malformed entry
+      }
+    }
+  }
+  const permByContext = getPermanentConfigSync()?.bookmarksByContext || {}
+  const ctxPrefix = `${slug}_`
+  for (const [ctxKey, rec] of Object.entries(permByContext)) {
+    if (!ctxKey.startsWith(ctxPrefix) || !rec || !Array.isArray(rec.bookmarks)) continue
+    const uid = ctxKey.slice(ctxPrefix.length)
+    if (!uid || uid === 'default' || uid === 'anon') continue
+    const ts = typeof rec.updatedAt === 'number' ? rec.updatedAt : 0
+    if (!bmByUser[uid] || ts > bmByUser[uid].updatedAt) {
+      bmByUser[uid] = { bookmarks: [...rec.bookmarks], updatedAt: ts }
+      if (ts > latestBmTs) latestBmTs = ts
+    }
+  }
+  if (Object.keys(bmByUser).length > 0) {
+    stores['edutech-bookmarks'] = { state: { byUser: bmByUser, updatedAt: latestBmTs }, version: 1 }
   }
 
   const metadata: BackupMetadata = {
@@ -239,6 +279,24 @@ export function restoreLocalStores(bundle: BackupBundle, targetSlug?: string): v
   const slug = targetSlug || sessionStorage.getItem('edutech_inst_slug') || bundle.metadata.slug || 'edutech'
 
   for (const [baseKey, storeValue] of Object.entries(bundle.stores)) {
+    if (baseKey === 'edutech-bookmarks' && storeValue && typeof storeValue === 'object') {
+      const bmState = (storeValue as { state?: Record<string, unknown> }).state ?? (storeValue as Record<string, unknown>)
+      const byUser = bmState?.byUser as Record<string, { bookmarks?: string[]; updatedAt?: number }> | undefined
+      if (byUser) {
+        for (const [targetUid, entry] of Object.entries(byUser)) {
+          if (!targetUid || targetUid === 'default' || targetUid === 'anon' || !entry || !Array.isArray(entry.bookmarks)) {
+            continue
+          }
+          const ts = typeof entry.updatedAt === 'number' ? entry.updatedAt : 0
+          localStorage.setItem(
+            `edutech-bookmarks_${slug}_${targetUid}`,
+            JSON.stringify({ state: { bookmarks: entry.bookmarks, updatedAt: ts }, version: 1 })
+          )
+          void savePermanentBookmarks(`${slug}_${targetUid}`, entry.bookmarks, ts)
+        }
+      }
+      continue
+    }
     const keyWithSlug = `${baseKey}_${slug}`
     const serialized = typeof storeValue === 'string' ? storeValue : JSON.stringify(storeValue)
     localStorage.setItem(keyWithSlug, serialized)
