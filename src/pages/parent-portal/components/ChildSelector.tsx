@@ -86,7 +86,7 @@ export const ChildSelector = React.memo(function ChildSelector({
                   type="button"
                   onClick={() => setDropdownOpen(true)}
                   aria-label={isBn ? 'সন্তান পরিবর্তন করুন' : 'Switch Child'}
-                  className="inline-flex items-center gap-1.5 text-left cursor-pointer group bg-transparent border-none p-0 max-w-full"
+                  className="inline-flex items-center gap-2 text-left cursor-pointer group bg-transparent border-none px-2 py-1 -mx-2 -my-1 rounded-xl hover:bg-slate-100/70 dark:hover:bg-white/[0.05] transition-colors max-w-full"
                 >
                   <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] group-hover:text-[var(--brand)] transition-colors truncate">
                     {displayName}
@@ -144,16 +144,16 @@ export const ChildSelector = React.memo(function ChildSelector({
         </div>
 
         {/* Right: Clean Action Toolbar */}
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap sm:flex-nowrap shrink-0">
           {isAdminMode && childrenList.length > 0 && (
             <button
               type="button"
               onClick={() => setDropdownOpen(true)}
               aria-label={isBn ? 'শিক্ষার্থী খুঁজুন' : 'Search Student'}
-              className="h-8.5 flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-medium border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors cursor-pointer shadow-2xs"
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-[0.8125rem] font-medium border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-all cursor-pointer shadow-2xs min-h-[2.25rem]"
               title={isBn ? 'অন্যান্য শিক্ষার্থী অনুসন্ধান বা নির্বাচন করুন' : 'Search and select another student'}
             >
-              <Search size={13} className="shrink-0 text-[var(--text-muted)]" />
+              <Search size={15} className="shrink-0 text-[var(--text-muted)]" />
               <span>{isBn ? 'শিক্ষার্থী খুঁজুন' : 'Search Student'}</span>
             </button>
           )}
@@ -162,10 +162,10 @@ export const ChildSelector = React.memo(function ChildSelector({
             type="button"
             onClick={handleIdCardClick}
             aria-label={isBn ? 'আইডি কার্ড' : 'ID Card'}
-            className="h-8.5 flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-medium border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors cursor-pointer shadow-2xs"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-[0.8125rem] font-medium border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-all cursor-pointer shadow-2xs min-h-[2.25rem]"
             title={isBn ? 'শিক্ষার্থীর ডিজিটাল আইডি কার্ড দেখুন' : 'View Student Digital ID Card'}
           >
-            <FileText size={13} className="shrink-0 text-[var(--text-muted)]" />
+            <FileText size={15} className="shrink-0 text-[var(--text-muted)]" />
             <span>{isBn ? 'আইডি কার্ড' : 'ID Card'}</span>
           </button>
 
@@ -173,10 +173,10 @@ export const ChildSelector = React.memo(function ChildSelector({
             type="button"
             onClick={handleContactClick}
             aria-label={isBn ? 'শিক্ষক পরিচিতি' : 'Teachers'}
-            className="h-8.5 flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-medium border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors cursor-pointer shadow-2xs"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-[0.8125rem] font-medium border border-[var(--border)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-all cursor-pointer shadow-2xs min-h-[2.25rem]"
             title={isBn ? 'শ্রেণি ও বিষয়ভিত্তিক শিক্ষকদের তালিকা ও যোগাযোগ' : 'Class & Subject Teachers Directory'}
           >
-            <UserCheck size={13} className="shrink-0 text-[var(--text-muted)]" />
+            <UserCheck size={15} className="shrink-0 text-[var(--text-muted)]" />
             <span>{isBn ? 'শিক্ষক পরিচিতি' : 'Teachers'}</span>
           </button>
 
@@ -185,9 +185,9 @@ export const ChildSelector = React.memo(function ChildSelector({
               type="button"
               onClick={onOpenPayModal}
               aria-label={isBn ? 'ফি পরিশোধ' : 'Pay Online'}
-              className="h-8.5 flex items-center justify-center gap-1.5 px-3.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors cursor-pointer border-none shadow-xs"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 sm:px-4.5 sm:py-2 rounded-xl text-xs sm:text-[0.8125rem] font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-all cursor-pointer border-none shadow-xs min-h-[2.25rem]"
             >
-              <CreditCard size={13} className="shrink-0" />
+              <CreditCard size={15} className="shrink-0" />
               <span>{isBn ? 'ফি পরিশোধ' : 'Pay Online'}</span>
             </button>
           )}

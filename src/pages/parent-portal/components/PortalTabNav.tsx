@@ -92,7 +92,7 @@ export const PortalTabNav = React.memo(function PortalTabNav({
               }}
               type="button"
               onClick={() => onSelectTab(tab.id)}
-              className={`relative z-10 min-w-max flex items-center gap-1.5 py-3 px-3 border-none bg-transparent cursor-pointer text-xs sm:text-[0.8125rem] font-[inherit] transition-colors whitespace-nowrap ${
+              className={`relative z-10 min-w-max flex items-center gap-2 py-3 px-3.5 sm:px-4 border-none bg-transparent cursor-pointer text-xs sm:text-[0.8125rem] font-[inherit] transition-colors whitespace-nowrap ${
                 isActive
                   ? 'text-[var(--text-primary)] font-semibold'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
