@@ -361,4 +361,16 @@ describe('StudentPortalPage', () => {
     expect(screen.getByText(/Local PC Storage/i)).toBeInTheDocument()
     expect(screen.getByText(/Secure Local Vault/i)).toBeInTheDocument()
   })
+
+  it('uses full width container matching ParentPortalPage without restrictive max-w-7xl', () => {
+    const { container } = render(
+      <TestWrapper>
+        <StudentPortalPage />
+      </TestWrapper>
+    )
+
+    const rootWrapper = container.firstElementChild
+    expect(rootWrapper).toHaveClass('w-full')
+    expect(rootWrapper).not.toHaveClass('max-w-7xl')
+  })
 })

@@ -200,14 +200,14 @@ export default function StudentPortalPage() {
 
   if (studentsList.length === 0 || !activeStudent) {
     return (
-      <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <div className="w-full">
         <StudentPortalEmptyState isBn={isBn} isLocalPC={isLocalPC} />
       </div>
     )
   }
 
   return (
-    <div className="p-3 sm:p-6 max-w-7xl mx-auto min-h-screen">
+    <div className="w-full pb-12">
       {/* Student Portal Header */}
       <StudentPortalHeader
         student={activeStudent}

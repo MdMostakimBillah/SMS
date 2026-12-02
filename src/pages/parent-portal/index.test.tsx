@@ -937,4 +937,19 @@ describe('ParentPortalPage', () => {
     const resolved = resolvePortalChildrenForUser(allChildren, parentUser, true)
     expect(resolved.map((c) => c.id)).toEqual(['c1', 'c2'])
   })
+
+  it('renders overview KPI cards with hero numeric focus and subtle secondary labels', () => {
+    const { container } = render(
+      <TestWrapper>
+        <ParentPortalPage />
+      </TestWrapper>
+    )
+
+    const feeDueHero = screen.getByText('৳1,500')
+    expect(feeDueHero).toHaveClass('font-extrabold', 'tabular-nums')
+
+    const labelEl = screen.getByText(/Fees & Dues|ফি ও বকেয়া/i)
+    expect(labelEl).toHaveClass('text-[0.6875rem]', 'font-medium')
+    expect(container.firstElementChild).toHaveClass('w-full')
+  })
 })

@@ -161,75 +161,34 @@ export const OverviewKpiCards = React.memo(function OverviewKpiCards({
   ]
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
       {cards.map((c) => (
         <div
           key={c.key}
           onClick={c.onClick}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.75rem',
-            padding: '0.875rem 1rem',
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: '0.625rem',
-            boxShadow: 'var(--shadow-xs)',
-            cursor: 'pointer',
-            transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)'
-            e.currentTarget.style.boxShadow = 'var(--shadow-sm)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'none'
-            e.currentTarget.style.boxShadow = 'var(--shadow-xs)'
-          }}
+          className="group flex flex-col justify-between p-4 sm:p-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-2xs hover:-translate-y-0.5 hover:shadow-sm hover:border-[var(--brand)]/40 transition-all cursor-pointer"
         >
-          <div
-            style={{
-              width: '2.25rem',
-              height: '2.25rem',
-              borderRadius: '0.5rem',
-              background: 'var(--bg-secondary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: c.color,
-              flexShrink: 0,
-            }}
-          >
-            {c.icon}
+          {/* Top row: subtle label & compact icon */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[0.6875rem] font-medium text-[var(--text-muted)] truncate">
+              {isBn ? c.labelBn : c.labelEn}
+            </span>
+            <div
+              className="w-7 h-7 rounded-lg bg-[var(--bg-secondary)] flex items-center justify-center shrink-0 opacity-85 group-hover:opacity-100 transition-opacity"
+              style={{ color: c.color }}
+            >
+              {c.icon}
+            </div>
           </div>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div
-              style={{
-                fontSize: '1.25rem',
-                fontWeight: 700,
-                color: 'var(--text-primary)',
-                lineHeight: 1.2,
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
-              {c.value}
-            </div>
-            <div
-              style={{
-                fontSize: '0.6875rem',
-                color: 'var(--text-secondary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.375rem',
-                marginTop: '0.1875rem',
-              }}
-            >
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {isBn ? c.labelBn : c.labelEn}
-              </span>
-              <div style={{ flexShrink: 0 }}>{c.sub}</div>
-            </div>
+
+          {/* Center: Hero Number */}
+          <div className="my-2.5 text-[1.875rem] sm:text-[2.125rem] font-extrabold tracking-tight leading-none text-[var(--text-primary)] tabular-nums">
+            {c.value}
+          </div>
+
+          {/* Bottom row: quiet secondary context */}
+          <div className="flex items-center justify-between gap-2 pt-0.5 opacity-85">
+            {c.sub}
           </div>
         </div>
       ))}
