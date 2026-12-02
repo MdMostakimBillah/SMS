@@ -53,6 +53,8 @@ export function prefetchAllRoutes(): void {
     () => import('@/pages/messages'),
     () => import('@/pages/notice'),
     () => import('@/pages/notifications'),
+    () => import('@/pages/analytics'),
+    () => import('@/pages/reports'),
     () => import('@/pages/settings'),
   ]
 
