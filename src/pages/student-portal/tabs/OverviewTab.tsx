@@ -71,7 +71,7 @@ export const OverviewTab = React.memo(function OverviewTab({
       {/* Main Grid: Today's Routine + Pending Homework */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Today's Schedule Card */}
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-2xs">
+        <div className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-2xs">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] mb-3">
             <div className="flex items-center gap-2">
               <Clock size={16} className="text-[var(--brand)]" />
@@ -129,7 +129,7 @@ export const OverviewTab = React.memo(function OverviewTab({
         </div>
 
         {/* Pending Homework Card */}
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-2xs">
+        <div className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-2xs">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] mb-3">
             <div className="flex items-center gap-2">
               <BookOpen size={16} className="text-amber-500" />

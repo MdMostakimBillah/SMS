@@ -44,7 +44,7 @@ export const StudentPortalTabNav = React.memo(function StudentPortalTabNav({
   useTabSlider({ activeTab, tabRefs, sliderRef })
 
   return (
-    <div className="relative glass rounded-xl mb-3 w-full overflow-hidden">
+    <div className="relative glass rounded-xl border border-[var(--border)] shadow-2xs w-full overflow-hidden">
       <div
         ref={stripRef}
         className="relative flex gap-[0.375rem] p-[0.3125rem] rounded-[inherit] overflow-x-auto scrollbar-hide w-full touch-pan-x scroll-smooth"
@@ -53,10 +53,9 @@ export const StudentPortalTabNav = React.memo(function StudentPortalTabNav({
         {/* Sliding indicator */}
         <div
           ref={sliderRef}
-          className="absolute top-[0.3125rem] bottom-[0.3125rem] rounded-[0.5625rem] [transition:width_300ms_ease-out,transform_300ms_ease-out,background-color_300ms_ease-out] z-0"
+          className="pointer-events-none absolute top-[0.3125rem] bottom-[0.3125rem] rounded-[0.5625rem] bg-[var(--brand)] [transition:width_300ms_ease-out,transform_300ms_ease-out] z-0"
           style={{
-            background: 'var(--brand)',
-            boxShadow: 'var(--shadow-sm)',
+            boxShadow: '0 2px 8px rgba(99,102,241,0.3)',
           }}
         />
 
@@ -74,11 +73,12 @@ export const StudentPortalTabNav = React.memo(function StudentPortalTabNav({
               onClick={() => onSelectTab(tab.id)}
               className={`relative z-10 flex-1 min-w-max flex items-center justify-center gap-[0.375rem] py-2 px-3 sm:px-4 rounded-[0.5625rem] border-none cursor-pointer text-[0.8125rem] font-medium font-[inherit] transition-colors duration-200 whitespace-nowrap ${
                 isActive
-                  ? 'text-white'
+                  ? 'text-white font-semibold'
                   : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
+              style={{ background: 'transparent' }}
             >
-              <Icon size={16} />
+              <Icon size={15} className={`shrink-0 ${isActive ? 'text-white' : 'text-[var(--text-muted)]'}`} />
               <span>{isBn ? tab.labelBn : tab.labelEn}</span>
             </button>
           )

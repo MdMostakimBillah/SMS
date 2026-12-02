@@ -74,7 +74,7 @@ export const StudentPortalHeader = React.memo(function StudentPortalHeader({
   }, [studentsList, selectedClassFilter, searchQuery])
 
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs mb-3">
+    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Left: Avatar + Details */}
         <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">

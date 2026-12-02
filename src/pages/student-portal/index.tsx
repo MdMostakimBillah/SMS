@@ -207,7 +207,7 @@ export default function StudentPortalPage() {
   }
 
   return (
-    <div className="w-full pb-12">
+    <div className="w-full space-y-6 pb-12">
       {/* Student Portal Header */}
       <StudentPortalHeader
         student={activeStudent}
@@ -224,7 +224,7 @@ export default function StudentPortalPage() {
       <StudentPortalTabNav activeTab={activeTab} onSelectTab={setActiveTab} isBn={isBn} />
 
       {/* Tab Panels */}
-      <main className="mt-4">
+      <div>
         {activeTab === 'overview' && (
           <OverviewTab
             routine={weeklyRoutine}
@@ -279,7 +279,7 @@ export default function StudentPortalPage() {
             isBn={isBn}
           />
         )}
-      </main>
+      </div>
 
       {/* Modals Container */}
       <StudentPortalModals

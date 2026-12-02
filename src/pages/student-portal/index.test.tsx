@@ -370,7 +370,7 @@ describe('StudentPortalPage', () => {
     )
 
     const rootWrapper = container.firstElementChild
-    expect(rootWrapper).toHaveClass('w-full')
+    expect(rootWrapper).toHaveClass('w-full', 'space-y-6', 'pb-12')
     expect(rootWrapper).not.toHaveClass('max-w-7xl')
   })
 })
