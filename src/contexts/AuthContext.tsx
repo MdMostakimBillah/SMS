@@ -134,6 +134,7 @@ function serverUserToUser(u: SessionUser): User {
     avatar: u.avatar,
     subdomain: u.schoolDomain || null,
     schoolDomain: u.schoolDomain || null,
+    staffId: u.staffId || undefined,
     school: u.school || null,
     photo: u.avatar,
   }
@@ -232,6 +233,100 @@ export function syncUserSchool(school: any, u: SessionUser | User): void {
         ...(school.status ? { status: school.status } : {}),
       })
     }
+  }
+}
+
+function resolveActiveInstitutionSlug(): string | undefined {
+  if (typeof window !== 'undefined' && window.location?.pathname) {
+    const match = window.location.pathname.match(/^\/i\/([^/]+)/)
+    if (match?.[1] && match[1] !== 'super-admin') {
+      return match[1]
+    }
+  }
+  return (
+    getSlug() ||
+    (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_inst_slug') : null) ||
+    (typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_inst_slug') : null) ||
+    undefined
+  )
+}
+
+function hydrateLocalAccountStores(activeSlug?: string): void {
+  if (activeSlug) {
+    setSlug(activeSlug)
+  }
+
+  if (typeof localStorage === 'undefined') return
+
+  const instMatch = activeSlug
+    ? useSuperAdminStore
+        .getState()
+        .institutions.find((i) => i.slug === activeSlug || i.subdomain === activeSlug || i.id === activeSlug)
+    : undefined
+
+  // Fallback recovery if userAccounts or teachers were saved under schoolId, slug, or base key
+  if (useUserAccountStore.getState().accounts.length === 0) {
+    const accKeys = [
+      activeSlug ? `edutech-user-accounts_${activeSlug}` : null,
+      instMatch?.id ? `edutech-user-accounts_${instMatch.id}` : null,
+      'edutech-user-accounts',
+    ].filter(Boolean) as string[]
+    for (const k of accKeys) {
+      try {
+        const raw = localStorage.getItem(k)
+        if (!raw) continue
+        const parsed = JSON.parse(raw)
+        const st = parsed?.state || parsed
+        if (Array.isArray(st?.accounts) && st.accounts.length > 0) {
+          useUserAccountStore.setState({
+            accounts: st.accounts,
+            ...(typeof st.defaultEmployeePassword === 'string' && st.defaultEmployeePassword
+              ? { defaultEmployeePassword: st.defaultEmployeePassword }
+              : {}),
+          })
+          break
+        }
+      } catch { /* ignore */ }
+    }
+  }
+
+  if (useTeacherStore.getState().teachers.length === 0) {
+    const teacherKeys = [
+      activeSlug ? `edutech-teachers_${activeSlug}` : null,
+      instMatch?.id ? `edutech-teachers_${instMatch.id}` : null,
+      'edutech-teachers',
+    ].filter(Boolean) as string[]
+    for (const k of teacherKeys) {
+      try {
+        const raw = localStorage.getItem(k)
+        if (!raw) continue
+        const parsed = JSON.parse(raw)
+        const st = parsed?.state || parsed
+        if (Array.isArray(st?.teachers) && st.teachers.length > 0) {
+          useTeacherStore.setState({
+            teachers: st.teachers,
+            ...(Array.isArray(st.departments) ? { departments: st.departments } : {}),
+            ...(Array.isArray(st.subjects) ? { subjects: st.subjects } : {}),
+            ...(Array.isArray(st.designations) ? { designations: st.designations } : {}),
+          })
+          break
+        }
+      } catch { /* ignore */ }
+    }
+  }
+
+  const teacherState = useTeacherStore.getState()
+  const inst = useClassStore.getState().institution
+  if (teacherState.teachers.length > 0) {
+    useUserAccountStore.getState().syncFromTeachers(
+      teacherState.teachers,
+      {
+        id: activeSlug || instMatch?.id || inst?.eiin || 'default',
+        name: instMatch?.name || inst?.name || 'Institution',
+        slug: activeSlug,
+      },
+      teacherState.departments
+    )
   }
 }
 
@@ -488,16 +583,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string, securityPin?: string, verificationToken?: string) => {
     setError(null)
+    const activeSlug = resolveActiveInstitutionSlug()
 
     if (isCurrentlyLockedOut()) {
+      const rem = getLockoutRemaining()
       setIsLockedOut(true)
-      setLockoutRemaining(getLockoutRemaining())
-      setError(`Too many failed attempts. Try again in ${Math.ceil(getLockoutRemaining() / 60000)} minutes.`)
-      return
+      setLockoutRemaining(rem)
+      const lockMsg = `Too many failed attempts. Try again in ${Math.ceil(rem / 60000)} minutes.`
+      setError(lockMsg)
+      throw new Error(lockMsg)
     }
 
     try {
-      const res = await authApi.login(email, password, securityPin, verificationToken)
+      const res = await authApi.login(email, password, securityPin, verificationToken, activeSlug)
 
       if (res.requiresVerification) {
         return {
@@ -544,18 +642,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return userObj
     } catch (err) {
       // Local/offline credential fallback for employee (teacher/staff), student & parent accounts
-      const activeSlug = getSlug() || undefined
-      const teacherState = useTeacherStore.getState()
+      hydrateLocalAccountStores(activeSlug)
       const inst = useClassStore.getState().institution
-      if (teacherState.teachers.length > 0) {
-        useUserAccountStore.getState().syncFromTeachers(
-          teacherState.teachers,
-          { id: activeSlug || inst?.eiin || 'default', name: inst?.name || 'Institution', slug: activeSlug },
-          teacherState.departments
-        )
-      }
 
-      const matchedAccount = useUserAccountStore.getState().findAccount(email, activeSlug)
+      const matchedAccount =
+        useUserAccountStore.getState().findAccount(email, activeSlug) ||
+        useUserAccountStore.getState().findAccount(email)
       if (matchedAccount && matchedAccount.password === password) {
         if (matchedAccount.status === 'locked') {
           const lockMsg = 'This account has been locked. Please contact your institution.'
@@ -592,6 +684,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           sessionStorage.setItem('edutech_user_role', userObj.role)
         }
         clearLoginAttempts()
+        setIsLockedOut(false)
+        setLockoutRemaining(0)
         saveOfflineSession({
           user: userObj,
           savedAt: Date.now(),

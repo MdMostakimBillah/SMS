@@ -136,6 +136,7 @@ export interface SessionUser {
   schoolId: string | null
   schoolName: string | null
   schoolDomain?: string | null
+  staffId?: string | null
   avatar: string | null
   school?: any
 }
@@ -255,10 +256,16 @@ export interface AccountInfo {
 }
 
 export const authApi = {
-  login: (email: string, password: string, securityPin?: string, verificationToken?: string) =>
+  login: (email: string, password: string, securityPin?: string, verificationToken?: string, institution?: string) =>
     apiRequest<LoginAuthResponse>('/api/auth/login', {
       method: 'POST',
-      body: { email, password, securityPin, verificationToken },
+      body: { email, password, securityPin, verificationToken, ...(institution ? { institution } : {}) },
+    }),
+
+  setStaffPassword: (data: { staffId: string; password: string; name?: string; email?: string }) =>
+    apiRequest<{ success: boolean }>('/api/auth/staff-password', {
+      method: 'POST',
+      body: data,
     }),
 
   sendLoginOtp: (email: string) =>

@@ -236,18 +236,23 @@ export function loadAllStores(): void {
 // vault JSON file changed on disk (see src/lib/vault/vault.ts).
 registerReloadRequester(loadAllStores)
 
+let loadedSlug: string | null = null
+
 export function setSlug(slug: string): void {
   const current = getSlug()
-  if (current === slug) return
+  const needsReload = loadedSlug !== slug
   try {
     sessionStorage.setItem('edutech_inst_slug', slug)
     localStorage.setItem('edutech_inst_slug', slug)
   } catch { /* ignore */ }
+  if (current === slug && !needsReload) return
+  loadedSlug = slug
   slugListeners.forEach((cb) => cb(slug))
   loadAllStores()
 }
 
 export function clearSlug(): void {
+  loadedSlug = null
   try {
     sessionStorage.removeItem('edutech_inst_slug')
     localStorage.removeItem('edutech_inst_slug')

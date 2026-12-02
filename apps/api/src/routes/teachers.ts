@@ -8,6 +8,7 @@ function isUniqueViolation(err: unknown): boolean {
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js'
 import { requireRole, requireSchool, resolveTenantReadScope } from '../middleware/rbac.js'
 import { audit } from '../audit.js'
+import { ensureEmployeeAuthUser } from '../lib/employeeAuth.js'
 
 const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -304,6 +305,7 @@ export function teacherRouter(prisma: PrismaClient, jwtSecret: string) {
           applySalaryRule: body.applySalaryRule ?? false,
         },
       })
+      await ensureEmployeeAuthUser(prisma, teacher, '123456')
       audit({ action: 'teacher.create', actorId: req.userId, actorRole: req.userRole, schoolId, resourceId: teacher.id, outcome: 'success' })
       res.status(201).json(teacher)
     } catch (err) {

@@ -1,0 +1,141 @@
+import type { PrismaClient, School, Teacher, User } from '@prisma/client'
+import { hash } from '@node-rs/argon2'
+
+export const EMPLOYEE_ARGON2_OPTIONS = {
+  algorithm: 2,
+  memoryCost: 64 * 1024,
+  timeCost: 3,
+  parallelism: 1,
+} as const
+
+export function buildEmployeeAuthEmail(teacherId: string, schoolId: string): string {
+  return `emp_${teacherId.trim().toLowerCase()}@${schoolId}.internal`
+}
+
+export function extractTeacherIdFromAuthEmail(email: string): string | undefined {
+  const m = email.trim().match(/^emp_([^@]+)@[^@]+\.internal$/i)
+  return m?.[1]?.toUpperCase()
+}
+
+export async function resolveStaffIdForUser(
+  prisma: PrismaClient,
+  user: Pick<User, 'role' | 'email' | 'schoolId'>
+): Promise<string | undefined> {
+  if (user.role !== 'teacher') return undefined
+  const fromSynthetic = extractTeacherIdFromAuthEmail(user.email)
+  if (fromSynthetic) {
+    if (user.schoolId) {
+      const exact = await prisma.teacher.findFirst({
+        where: { schoolId: user.schoolId, id: { equals: fromSynthetic, mode: 'insensitive' } },
+        select: { id: true },
+      })
+      if (exact) return exact.id
+    }
+    return fromSynthetic
+  }
+  if (user.schoolId) {
+    const byEmail = await prisma.teacher.findFirst({
+      where: { schoolId: user.schoolId, email: { equals: user.email, mode: 'insensitive' } },
+      select: { id: true },
+    })
+    if (byEmail) return byEmail.id
+  }
+  return undefined
+}
+
+export async function ensureEmployeeAuthUser(
+  prisma: PrismaClient,
+  teacher: Pick<Teacher, 'id' | 'schoolId' | 'email' | 'nameEn' | 'nameBn' | 'status'>,
+  defaultPassword = '123456'
+): Promise<(User & { school: School | null }) | null> {
+  const syntheticEmail = buildEmployeeAuthEmail(teacher.id, teacher.schoolId)
+  const existingSynthetic = await prisma.user.findUnique({
+    where: { email: syntheticEmail },
+    include: { school: true },
+  })
+  if (existingSynthetic) return existingSynthetic
+
+  const cleanEmail = teacher.email?.trim().toLowerCase()
+  if (cleanEmail) {
+    const existingByEmail = await prisma.user.findUnique({
+      where: { email: cleanEmail },
+      include: { school: true },
+    })
+    if (existingByEmail && existingByEmail.schoolId === teacher.schoolId && existingByEmail.role === 'teacher') {
+      return existingByEmail
+    }
+  }
+
+  let targetEmail = syntheticEmail
+  if (cleanEmail) {
+    const taken = await prisma.user.findUnique({ where: { email: cleanEmail }, select: { id: true } })
+    if (!taken) targetEmail = cleanEmail
+  }
+
+  try {
+    const pwHash = await hash(defaultPassword, EMPLOYEE_ARGON2_OPTIONS)
+    return await prisma.user.create({
+      data: {
+        email: targetEmail,
+        passwordHash: pwHash,
+        name: teacher.nameEn || teacher.nameBn || teacher.id,
+        role: 'teacher',
+        schoolId: teacher.schoolId,
+        isActive: teacher.status !== 'inactive',
+      },
+      include: { school: true },
+    })
+  } catch {
+    return null
+  }
+}
+
+export async function findLoginUserWithEmployeeFallback(
+  prisma: PrismaClient,
+  rawIdentifier: string,
+  institutionSlug?: string
+): Promise<(User & { school: School | null }) | null> {
+  const clean = rawIdentifier.trim()
+  const cleanLower = clean.toLowerCase()
+  if (!cleanLower) return null
+
+  const directUser = await prisma.user.findUnique({
+    where: { email: cleanLower },
+    include: { school: true },
+  })
+  if (directUser) return directUser
+
+  const schoolScope = institutionSlug
+    ? { school: { OR: [{ domain: institutionSlug }, { id: institutionSlug }] } }
+    : {}
+
+  const matchedTeacher = await prisma.teacher.findFirst({
+    where: {
+      ...schoolScope,
+      OR: [
+        { id: { equals: clean, mode: 'insensitive' } },
+        { email: { equals: cleanLower, mode: 'insensitive' } },
+        { phone: { equals: clean } },
+      ],
+    },
+    include: { school: true },
+  })
+
+  if (!matchedTeacher) return null
+
+  const syntheticEmail = buildEmployeeAuthEmail(matchedTeacher.id, matchedTeacher.schoolId)
+  const candidates = [syntheticEmail, matchedTeacher.email?.trim().toLowerCase()].filter(Boolean) as string[]
+
+  const existingEmpUser = await prisma.user.findFirst({
+    where: {
+      schoolId: matchedTeacher.schoolId,
+      role: 'teacher',
+      email: { in: candidates },
+    },
+    include: { school: true },
+  })
+  if (existingEmpUser) return existingEmpUser
+
+  // Provision initial default account ('123456') for existing DB teacher on first ID login
+  return ensureEmployeeAuthUser(prisma, matchedTeacher, '123456')
+}

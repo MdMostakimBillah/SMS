@@ -23,12 +23,19 @@ import { sendOtpEmail } from '../lib/mailer.js'
 import { timingSafeStringEqual } from '../lib/secretCrypto.js'
 import { RESERVED_LOGIN_PATHS, sealLoginPath, unsealLoginPath } from '../lib/loginPathCrypto.js'
 import { EnvIntegrityError, readEnvLoginPath, syncLoginPathToEnv } from '../lib/envLoginPathSync.js'
+import {
+  buildEmployeeAuthEmail,
+  ensureEmployeeAuthUser,
+  findLoginUserWithEmployeeFallback,
+  resolveStaffIdForUser,
+} from '../lib/employeeAuth.js'
 
 const loginSchema = z.object({
-  email: z.string().email().max(254),
+  email: z.string().min(1).max(254),
   password: z.string().min(1).max(128),
   securityPin: z.string().max(32).optional(),
   verificationToken: z.string().optional(),
+  institution: z.string().max(150).optional(),
 })
 
 const superAdminLockoutMap = new Map<string, { failedAttempts: number; lockedUntil: number }>()
@@ -112,7 +119,7 @@ const superAdminUpdateSchema = z.object({
 
 const updateCredentialsSchema = z.object({
   email: z.string().email().max(254).optional(),
-  password: z.string().min(8).max(128).optional(),
+  password: z.string().min(6).max(128).optional(),
   currentPassword: z.string().min(1).max(128).optional(),
   emailVerified: z.boolean().optional(),
 })
@@ -222,11 +229,12 @@ export interface PublicUser {
   schoolStatus?: string | null
   schoolPlan?: string | null
   schoolExpiresAt?: Date | null
+  staffId?: string | null
   avatar: string | null
   school?: any
 }
 
-function toPublicUser(user: User & { school?: any }): PublicUser {
+function toPublicUser(user: User & { school?: any }, staffId?: string): PublicUser {
   return {
     id: user.id,
     email: user.email,
@@ -238,6 +246,7 @@ function toPublicUser(user: User & { school?: any }): PublicUser {
     schoolStatus: user.school?.status ?? null,
     schoolPlan: user.school?.plan ?? null,
     schoolExpiresAt: user.school?.expiresAt ?? null,
+    ...(staffId ? { staffId } : {}),
     avatar: user.avatar,
     school: user.school ?? null,
   }
@@ -333,10 +342,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       }
       const email = parsed.data.email.trim().toLowerCase()
 
-      const user = await prisma.user.findUnique({
-        where: { email },
-        include: { school: true },
-      })
+      const user = await findLoginUserWithEmployeeFallback(prisma, parsed.data.email, parsed.data.institution)
 
       // Always run a verification to avoid a timing side channel on account existence
       const passwordValid = await verify(user?.passwordHash ?? DUMMY_PASSWORD_HASH, parsed.data.password)
@@ -597,7 +603,8 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         ;(user.school as any).mediaCount = usage?._count?.id || 0
       }
 
-      res.json({ user: toPublicUser(user) })
+      const staffId = await resolveStaffIdForUser(prisma, user)
+      res.json({ user: toPublicUser(user, staffId) })
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({ error: 'Validation failed', details: err.errors })
@@ -670,7 +677,8 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         await issueSession(res, user)
       }
 
-      res.json({ user: toPublicUser(user) })
+      const staffId = await resolveStaffIdForUser(prisma, user)
+      res.json({ user: toPublicUser(user, staffId) })
     } catch {
       res.status(500).json({ error: 'Internal server error' })
     }
@@ -1706,6 +1714,92 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       res.status(500).json({ error: 'Authentication failed' })
     }
   })
+
+  /**
+   * Set/reset an employee account password by staffId (school_admin, hr_admin, or super_admin).
+   */
+  router.post(
+    '/staff-password',
+    requireAuth(prisma, jwtSecret),
+    requireRole('school_admin', 'hr_admin', 'super_admin'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const schema = z.object({
+          staffId: z.string().min(1).max(100),
+          password: z.string().min(4).max(128),
+          name: z.string().max(200).optional(),
+          email: z.string().max(254).optional(),
+        })
+        const parsed = schema.safeParse(req.body)
+        if (!parsed.success) {
+          return res.status(400).json({ error: 'Validation failed', details: parsed.error.errors })
+        }
+        const cleanStaffId = parsed.data.staffId.trim()
+        const newPasswordHash = await hash(parsed.data.password.trim(), ARGON2_OPTIONS)
+
+        const schoolId = req.userRole === 'super_admin'
+          ? (req.headers['x-school-id'] as string) || req.schoolId || ''
+          : req.schoolId || ''
+
+        const teacher = await prisma.teacher.findFirst({
+          where: {
+            ...(schoolId ? { schoolId } : {}),
+            id: { equals: cleanStaffId, mode: 'insensitive' },
+          },
+        })
+
+        const targetSchoolId = teacher?.schoolId || schoolId
+        if (!targetSchoolId) {
+          return res.status(404).json({ error: 'Employee or school not found' })
+        }
+
+        const empId = teacher?.id || cleanStaffId
+        const syntheticEmail = buildEmployeeAuthEmail(empId, targetSchoolId)
+        const candidateEmails = [syntheticEmail, teacher?.email?.trim().toLowerCase(), parsed.data.email?.trim().toLowerCase()].filter(Boolean) as string[]
+
+        const existingUser = await prisma.user.findFirst({
+          where: {
+            schoolId: targetSchoolId,
+            role: 'teacher',
+            email: { in: candidateEmails },
+          },
+        })
+
+        if (existingUser) {
+          await prisma.$transaction(async (tx) => {
+            await tx.user.update({
+              where: { id: existingUser.id },
+              data: { passwordHash: newPasswordHash },
+            })
+            await tx.session.updateMany({
+              where: { userId: existingUser.id },
+              data: { revokedAt: new Date() },
+            })
+          })
+        } else if (teacher) {
+          await ensureEmployeeAuthUser(prisma, teacher, parsed.data.password.trim())
+        } else {
+          await prisma.user.upsert({
+            where: { email: syntheticEmail },
+            update: { passwordHash: newPasswordHash },
+            create: {
+              email: syntheticEmail,
+              passwordHash: newPasswordHash,
+              name: parsed.data.name || empId,
+              role: 'teacher',
+              schoolId: targetSchoolId,
+              isActive: true,
+            },
+          })
+        }
+
+        res.json({ success: true })
+      } catch (err) {
+        console.error('[auth] staff-password failed:', err instanceof Error ? err.message : err)
+        res.status(500).json({ error: 'Internal server error' })
+      }
+    }
+  )
 
   return router
 }

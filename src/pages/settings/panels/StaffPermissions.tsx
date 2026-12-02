@@ -20,6 +20,8 @@ import { useTeacherStore } from '@/store/teacherStore'
 import { useUserAccountStore } from '@/store/userAccountStore'
 import { useClassStore } from '@/store/classStore'
 import { getSlug } from '@/lib/storage'
+import { isLocalComputerMode } from '@/lib/storageMode'
+import { authApi } from '@/lib/api'
 import { usePermission } from '@/hooks/usePermission'
 import { StaffPermissionMatrix } from './StaffPermissionMatrix'
 
@@ -108,10 +110,24 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
   const getEmployeeAccount = (staffId: string) =>
     accounts.find((a) => a.staffId === staffId || a.studentId === staffId || a.id === `acc-tch-${staffId}`)
 
+  const syncServerStaffPassword = (staffId: string, pw: string, name?: string, email?: string) => {
+    if (!isLocalComputerMode()) {
+      void authApi.setStaffPassword({ staffId, password: pw, name, email }).catch(() => {})
+    }
+  }
+
   const handleSaveDefaultPassword = () => {
     const clean = defaultPwInput.trim()
     if (!clean) return
     setDefaultEmployeePassword(clean, applyToExistingUnchanged)
+    if (applyToExistingUnchanged) {
+      teachers.forEach((t) => {
+        const acc = getEmployeeAccount(t.id)
+        if (!acc?.passwordChangedByUser) {
+          syncServerStaffPassword(t.id, clean, t.nameEn, t.email)
+        }
+      })
+    }
     setDefaultPwSaved(true)
     setTimeout(() => setDefaultPwSaved(false), 2500)
   }
@@ -122,6 +138,7 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
     if (!teacher) return
     const slug = getSlug() || 'default'
     syncFromTeachers([teacher], { id: slug, name: institution?.name || 'Institution', slug }, departments)
+    const defPw = defaultEmployeePassword || '123456'
 
     const id = addStaff({
       staffId: teacher.id,
@@ -129,8 +146,9 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
       staffNameBn: teacher.nameBn,
       roleId: newRoleId,
       email: teacher.email,
-      defaultPassword: defaultEmployeePassword || '123456',
+      defaultPassword: defPw,
     })
+    syncServerStaffPassword(teacher.id, defPw, teacher.nameEn, teacher.email)
     setNewTeacherId('')
     setNewRoleId('')
     setShowAdd(false)
@@ -153,6 +171,8 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
     if (!clean) return
     setStaffPassword(staffPermId, clean)
     setEmployeePasswordByStaffId(staffId, clean, true)
+    const teacher = teachers.find((t) => t.id === staffId)
+    syncServerStaffPassword(staffId, clean, teacher?.nameEn, teacher?.email)
     setEditingPwFor(null)
     setCustomPwValue('')
   }
@@ -161,6 +181,8 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
     const def = defaultEmployeePassword || '123456'
     setStaffPassword(staffPermId, def)
     setEmployeePasswordByStaffId(staffId, def, true)
+    const teacher = teachers.find((t) => t.id === staffId)
+    syncServerStaffPassword(staffId, def, teacher?.nameEn, teacher?.email)
   }
 
   const selectedMember = staffPermissions.find((s) => s.id === selectedStaff)

@@ -3,6 +3,9 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { AuthProvider, useAuth } from './AuthContext'
 import { authApi, ApiError, type SessionUser } from '@/lib/api'
 import { saveOfflineSession, OFFLINE_SESSION_KEY } from '@/lib/offlineSession'
+import { clearSlug, setSlug } from '@/lib/storage'
+import { useTeacherStore } from '@/store/teacherStore'
+import { useUserAccountStore } from '@/store/userAccountStore'
 
 /**
  * Phase 7 — server-authoritative session restore & Offline-First local PC execution:
@@ -188,5 +191,61 @@ describe('AuthContext — Phase 7 server restore & Offline-First', () => {
     await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('anonymous'))
     expect(mockedAuthApi.logout).toHaveBeenCalledTimes(1)
     expect(localStorage.getItem(OFFLINE_SESSION_KEY)).toBeNull()
+  })
+
+  it('signs in employee by Employee ID after admin logout reset stores in memory', async () => {
+    // 1. Seed a teacher saved in localStorage under the school namespace
+    setSlug('demo-inst')
+    useTeacherStore.setState({
+      teachers: [
+        {
+          id: 'ET0001',
+          nameEn: 'Farhan Ahmed',
+          nameBn: 'ফারহান আহমেদ',
+          email: 'farhan@demo.bd',
+          phone: '01711000001',
+          designation: 'Lecturer',
+          departmentId: 'dept-1',
+          status: 'active',
+          joiningDate: '2026-01-01',
+        } as any,
+      ],
+    })
+    useUserAccountStore.getState().syncFromTeachers(
+      useTeacherStore.getState().teachers,
+      { id: 'demo-inst', name: 'Demo Inst', slug: 'demo-inst' }
+    )
+
+    // 2. Admin logs out -> clearSlug() wipes in-memory stores & session slug
+    clearSlug()
+    expect(useTeacherStore.getState().teachers).toHaveLength(0)
+    expect(useUserAccountStore.getState().accounts).toHaveLength(0)
+
+    // 3. Employee visits /i/demo-inst/login and signs in with ID + default password '123456'
+    window.history.pushState({}, '', '/i/demo-inst/login')
+    mockedAuthApi.me.mockRejectedValue(new ApiError('Unauthorized', 401))
+    mockedAuthApi.login.mockRejectedValue(new ApiError('Validation failed', 400))
+
+    function LoginHarness() {
+      const { user, login } = useAuth()
+      return (
+        <div>
+          <div data-testid="emp-user">{user ? `${user.role}|${user.staffId}|${user.subdomain}` : 'none'}</div>
+          <button onClick={() => { void login('ET0001', '123456') }}>sign-in-emp</button>
+        </div>
+      )
+    }
+
+    render(
+      <AuthProvider>
+        <LoginHarness />
+      </AuthProvider>
+    )
+
+    fireEvent.click(await screen.findByText('sign-in-emp'))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('emp-user')).toHaveTextContent('teacher|ET0001|demo-inst')
+    })
   })
 })
