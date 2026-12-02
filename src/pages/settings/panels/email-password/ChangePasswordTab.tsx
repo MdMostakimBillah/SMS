@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react'
+import type { SessionSource, User } from '@/contexts/AuthContext'
+import { useUserAccountStore } from '@/store/userAccountStore'
 import {
   Lock,
   Eye,
@@ -20,12 +22,16 @@ interface Props {
   isBn: boolean
   currentEmail: string
   isSuperAdmin: boolean
+  currentUser?: User | null
+  sessionSource?: SessionSource
 }
 
 export const ChangePasswordTab = React.memo(function ChangePasswordTab({
   isBn,
   currentEmail,
   isSuperAdmin,
+  currentUser: user,
+  sessionSource,
 }: Props) {
   const [method, setMethod] = useState<'previous_password' | 'email_otp'>('previous_password')
   const [currentPassword, setCurrentPassword] = useState('')
@@ -141,7 +147,30 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
       const emailVerified = method === 'email_otp' ? isOtpVerified : false
       const passCurrent = method === 'previous_password' ? currentPassword : (currentPassword || undefined)
 
-      if (isSuperAdmin) {
+      const accountStore = useUserAccountStore.getState()
+      const localAcc = user
+        ? accountStore.accounts.find(
+            (a) =>
+              a.id === user.id ||
+              (user.staffId && (a.staffId === user.staffId || a.studentId === user.staffId)) ||
+              (user.studentId && a.studentId === user.studentId) ||
+              (user.email && a.email && a.email.toLowerCase() === user.email.toLowerCase())
+          )
+        : undefined
+
+      if (localAcc) {
+        if (method === 'previous_password' && localAcc.password !== currentPassword) {
+          throw new Error(isBn ? 'পূর্বের পাসওয়ার্ড সঠিক নয়' : 'Previous password is incorrect')
+        }
+        accountStore.updatePassword(localAcc.id, newPassword, true)
+        if (sessionSource === 'server') {
+          await authApi.updateCredentials({
+            password: newPassword,
+            currentPassword: passCurrent,
+            emailVerified,
+          }).catch(() => {})
+        }
+      } else if (isSuperAdmin) {
         await authApi.updateSuperAdmin({
           password: newPassword,
           currentPassword: passCurrent,

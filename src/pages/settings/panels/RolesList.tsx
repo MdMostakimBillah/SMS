@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { SettingsPanel } from '../components/SettingsPanel'
 import { Plus, Users, Shield, Trash2 } from 'lucide-react'
 import { usePermissionStore } from '@/store/permissionStore'
@@ -13,8 +13,14 @@ interface Props {
 
 export function RolesList({ isBn, onBack, onCreateRole, onEditRole }: Props) {
   const bn = isBn
-  const { roles, staffPermissions, removeRole } = usePermissionStore()
+  const { roles, staffPermissions, removeRole, ensurePresetRoles } = usePermissionStore()
   const { canManage } = usePermission()
+
+  useEffect(() => {
+    if (roles.length === 0) {
+      ensurePresetRoles()
+    }
+  }, [roles.length, ensurePresetRoles])
 
   const roleStaffCounts = useMemo(() => {
     const counts: Record<string, number> = {}

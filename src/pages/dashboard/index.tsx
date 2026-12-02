@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { useParams } from 'react-router-dom'
 import { GraduationCap } from 'lucide-react'
 import { useBn } from '@/hooks/useBn'
 import { useAuth } from '@/contexts/AuthContext'
@@ -41,10 +42,12 @@ import { DemographicsRow } from './components/DemographicsRow'
 import { ActivityRow } from './components/ActivityRow'
 import { AcademicRow } from './components/AcademicRow'
 import { CreateTaskModal } from './modals/CreateTaskModal'
+import { EmployeeDashboard } from './employee'
 import { useDashboardStats, shiftMonthKey } from './hooks/useDashboardStats'
 
 export default function DashboardPage() {
   const isBn = useBn()
+  const { role: routeRole } = useParams<{ role?: string }>()
   const { user } = useAuth()
   const { canRead } = usePermission()
   const { isMobile, isTablet } = useWindowSize()
@@ -312,6 +315,33 @@ export default function DashboardPage() {
   )
 
   if (isLoading) return <DashboardSkeleton />
+
+  const isEmployeeView = Boolean(
+    (user && !['admin', 'school_admin', 'super_admin', 'student', 'parent', 'guardian'].includes(user.role)) ||
+    (isSuperAdminViewing && routeRole && !['admin', 'student', 'guardian'].includes(routeRole))
+  )
+
+  if (isEmployeeView && user) {
+    return (
+      <>
+        <EmployeeDashboard
+          isBn={isBn}
+          user={user}
+          storageMode={storageMode}
+          isRefreshing={isRefreshing}
+          lastSyncAt={lastSyncAt}
+          syncError={syncError}
+          schoolSlug={schoolSlug}
+          schoolName={schoolName}
+          isSuperAdminViewing={isSuperAdminViewing}
+          viewingRole={routeRole}
+          onRefresh={() => void syncDashboardData()}
+          onAddNewTask={() => setShowCreateTask(true)}
+        />
+        {showCreateTask && <CreateTaskModal onClose={() => setShowCreateTask(false)} />}
+      </>
+    )
+  }
 
   const hasAnySection =
     canRead('students') ||

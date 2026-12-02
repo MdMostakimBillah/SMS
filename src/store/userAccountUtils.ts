@@ -97,7 +97,8 @@ export function buildTeacherAccounts(
   teachers: Teacher[],
   school: { id: string; name: string; slug?: string },
   departments: Department[] | undefined,
-  existingMap: Map<string, UserAccount>
+  existingMap: Map<string, UserAccount>,
+  defaultPassword = '123456'
 ): UserAccount[] {
   const now = new Date().toISOString().split('T')[0]
   const sId = school.id || school.slug || 'INST'
@@ -111,8 +112,11 @@ export function buildTeacherAccounts(
     const tchAccId = `acc-tch-${t.id}`
     const existingTch = existingMap.get(tchAccId)
     const deptName = deptMap.get(t.departmentId) || t.departmentId || ''
-    const tchUsername = existingTch?.username || (t.phone || t.email || t.id).trim()
-    const tchPassword = existingTch?.password || '123456'
+    // Every employee account username defaults to their own Employee ID
+    const tchUsername = existingTch?.customUsername ? existingTch.username : t.id.trim()
+    const tchPassword = existingTch?.passwordChangedByUser
+      ? existingTch.password
+      : (existingTch?.password || defaultPassword || '123456')
 
     return {
       id: tchAccId,
@@ -130,6 +134,8 @@ export function buildTeacherAccounts(
       roll: '',
       username: tchUsername,
       password: tchPassword,
+      passwordChangedByUser: existingTch?.passwordChangedByUser ?? false,
+      customUsername: existingTch?.customUsername ?? false,
       phone: t.phone || '',
       email: t.email || '',
       status: existingTch?.status || (t.status === 'active' ? 'active' : 'pending'),

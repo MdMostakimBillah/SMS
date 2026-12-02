@@ -8,6 +8,9 @@ import {
 } from 'lucide-react'
 import { usePermissionStore, type PermissionAction } from '@/store/permissionStore'
 import { useTeacherStore } from '@/store/teacherStore'
+import { useUserAccountStore } from '@/store/userAccountStore'
+import { useClassStore } from '@/store/classStore'
+import { getSlug } from '@/lib/storage'
 import { usePermission } from '@/hooks/usePermission'
 import { PERMISSION_TREE, getPermissionNode, ROLE_TEMPLATES, type PermissionNode, type ActionSet, createActionSet } from '@/lib/permissionConfig'
 import type { PermissionEntry } from '@/store/permissionStore'
@@ -41,7 +44,8 @@ const MODULE_CONFIG: Record<string, LucideIcon> = {
   syllabus: BookOpen,
   assignments: FileBarChart,
   online: Video,
-  reports: BarChart2,
+  analytics: BarChart2,
+  reports: FileBarChart,
   settings: Settings,
 }
 
@@ -288,13 +292,18 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
     if (!activeRoleId) return
     const teacher = teachers.find((t) => t.id === teacherId)
     if (!teacher) return
+    const accStore = useUserAccountStore.getState()
+    const slug = getSlug() || 'default'
+    const inst = useClassStore.getState().institution
+    accStore.syncFromTeachers([teacher], { id: slug, name: inst?.name || 'Institution', slug }, departments)
+    const defaultPw = accStore.defaultEmployeePassword || '123456'
     addStaff({
       staffId: teacher.id,
       staffName: teacher.nameEn,
       staffNameBn: teacher.nameBn,
       roleId: activeRoleId,
       email: teacher.email,
-      defaultPassword: '123456',
+      defaultPassword: defaultPw,
     })
   }
 
@@ -783,14 +792,33 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
             <div className="space-y-1.5">
               {assignedStaff.map((member) => {
                 const teacher = teachers.find((t) => t.id === member.staffId)
+                const account = useUserAccountStore.getState().accounts.find(
+                  (a) => a.staffId === member.staffId || a.studentId === member.staffId
+                )
                 return (
                   <StaffMemberCard
                     key={member.id}
-                    member={member}
-                    teacher={teacher}
+                    member={{
+                      ...member,
+                      defaultPassword: account?.password || member.defaultPassword,
+                    }}
+                    username={account?.username || member.staffId}
                     bn={bn}
+                    teacher={teacher}
                     onRemove={() => removeStaff(member.id)}
-                    onPasswordChange={(pw) => setStaffPassword(member.id, pw)}
+                    onPasswordChange={(pw) => {
+                      setStaffPassword(member.id, pw)
+                      if (teacher) {
+                        const slug = getSlug() || 'default'
+                        const inst = useClassStore.getState().institution
+                        useUserAccountStore.getState().syncFromTeachers(
+                          [teacher],
+                          { id: slug, name: inst?.name || 'Institution', slug },
+                          departments
+                        )
+                      }
+                      useUserAccountStore.getState().setEmployeePasswordByStaffId(member.staffId, pw, true)
+                    }}
                   />
                 )
               })}
@@ -823,9 +851,10 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
   )
 }
 
-function StaffMemberCard({ member, teacher, bn, onRemove, onPasswordChange }: {
+function StaffMemberCard({ member, teacher, username, bn, onRemove, onPasswordChange }: {
   member: { id: string; staffId: string; staffName: string; staffNameBn: string; email: string; defaultPassword?: string }
-  teacher: { photo?: string } | undefined
+  teacher: { photo?: string; designation?: string } | undefined
+  username?: string
   bn: boolean
   onRemove: () => void
   onPasswordChange: (pw: string) => void
@@ -835,8 +864,10 @@ function StaffMemberCard({ member, teacher, bn, onRemove, onPasswordChange }: {
   const [pw, setPw] = useState(member.defaultPassword || '')
   const [copied, setCopied] = useState(false)
 
+  const loginId = username || member.staffId || member.email
+
   const handleCopy = () => {
-    navigator.clipboard.writeText(member.email + ' / ' + (member.defaultPassword || ''))
+    navigator.clipboard.writeText(`${loginId} / ${member.defaultPassword || ''}`)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -866,7 +897,7 @@ function StaffMemberCard({ member, teacher, bn, onRemove, onPasswordChange }: {
               {bn ? member.staffNameBn : member.staffName}
             </div>
             <div className="text-[0.6875rem] text-[var(--text-muted)]">
-              {bn ? 'লগইন আইডি' : 'Login ID'}: {member.email}
+              {bn ? 'ইউজারনেম (আইডি)' : 'Username (ID)'}: <span className="font-mono font-semibold text-[var(--text-primary)]">{loginId}</span>
             </div>
             <div className="flex items-center gap-1.5 mt-1">
               <Lock size={10} className="text-[var(--text-muted)]" />

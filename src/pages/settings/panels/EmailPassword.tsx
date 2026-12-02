@@ -14,10 +14,11 @@ interface Props {
 }
 
 export function EmailPasswordPanel({ isBn, onBack }: Props) {
-  const { user, updateCurrentUser } = useAuth()
+  const { user, sessionSource, updateCurrentUser } = useAuth()
   const [searchParams] = useSearchParams()
   const isSuperAdmin = user?.role === 'super_admin'
-  const initialTab = (searchParams.get('tab') === 'login-path' && isSuperAdmin) ? 'login-path' : 'email'
+  const tabParam = searchParams.get('tab')
+  const initialTab = (tabParam === 'login-path' && isSuperAdmin) ? 'login-path' : tabParam === 'password' ? 'password' : 'email'
   const [activeTab, setActiveTab] = useState<'email' | 'password' | 'login-path'>(initialTab)
   const [currentEmail, setCurrentEmail] = useState(user?.email || '')
 
@@ -97,6 +98,8 @@ export function EmailPasswordPanel({ isBn, onBack }: Props) {
             isBn={isBn}
             currentEmail={currentEmail}
             isSuperAdmin={isSuperAdmin}
+            currentUser={user}
+            sessionSource={sessionSource}
           />
         ) : (
           <ChangeLoginPathTab isBn={isBn} />

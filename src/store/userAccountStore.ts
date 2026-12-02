@@ -31,6 +31,8 @@ export interface UserAccount {
   roll: string
   username: string
   password: string
+  passwordChangedByUser?: boolean
+  customUsername?: boolean
   phone: string
   email: string
   status: AccountStatus
@@ -41,10 +43,14 @@ export interface UserAccount {
 
 interface UserAccountState {
   accounts: UserAccount[]
+  defaultEmployeePassword: string
   setAccounts: (accounts: UserAccount[]) => void
+  setDefaultEmployeePassword: (password: string, applyToUnchanged?: boolean) => void
   addOrUpdateAccount: (acc: Partial<UserAccount> & { id: string }) => void
   updateUsername: (id: string, username: string) => void
-  updatePassword: (id: string, password: string) => void
+  updatePassword: (id: string, password: string, changedByUser?: boolean) => void
+  setEmployeePasswordByStaffId: (staffId: string, password: string, resetChangedFlag?: boolean) => void
+  recordAccountLogin: (id: string) => void
   toggleAccountStatus: (id: string) => void
   setAccountStatus: (id: string, status: AccountStatus) => void
   bulkResetPasswords: (accountIds: string[], mode: 'random_pin' | 'random_pass' | 'default' | 'custom', customValue?: string) => void
@@ -58,9 +64,27 @@ export const useUserAccountStore = create<UserAccountState>()(
   persist(
     (set, get) => ({
       accounts: [],
+      defaultEmployeePassword: '123456',
 
       setAccounts: (accounts) => {
         set({ accounts })
+        flushPendingWrites()
+      },
+
+      setDefaultEmployeePassword: (password, applyToUnchanged = true) => {
+        const clean = password.trim()
+        if (!clean) return
+        const now = new Date().toISOString().split('T')[0]
+        set((state) => ({
+          defaultEmployeePassword: clean,
+          accounts: applyToUnchanged
+            ? state.accounts.map((a) =>
+                a.role === 'teacher' && !a.passwordChangedByUser
+                  ? { ...a, password: clean, updatedAt: now }
+                  : a
+              )
+            : state.accounts,
+        }))
         flushPendingWrites()
       },
 
@@ -90,7 +114,9 @@ export const useUserAccountStore = create<UserAccountState>()(
             section: data.section || '',
             roll: data.roll || '',
             username: (data.username || data.studentId || data.staffId || '').trim(),
-            password: data.password || '123456',
+            password: data.password || (data.role === 'teacher' ? get().defaultEmployeePassword : '123456'),
+            passwordChangedByUser: data.passwordChangedByUser ?? false,
+            customUsername: data.customUsername ?? false,
             phone: data.phone || '',
             email: data.email || '',
             status: data.status || 'active',
@@ -108,19 +134,54 @@ export const useUserAccountStore = create<UserAccountState>()(
         if (!clean) return
         set((state) => ({
           accounts: state.accounts.map((a) =>
-            a.id === id ? { ...a, username: clean, updatedAt: new Date().toISOString().split('T')[0] } : a
+            a.id === id ? { ...a, username: clean, customUsername: true, updatedAt: new Date().toISOString().split('T')[0] } : a
           ),
         }))
         flushPendingWrites()
       },
 
-      updatePassword: (id, password) => {
+      updatePassword: (id, password, changedByUser = true) => {
         const clean = password.trim()
         if (!clean) return
         set((state) => ({
           accounts: state.accounts.map((a) =>
-            a.id === id ? { ...a, password: clean, updatedAt: new Date().toISOString().split('T')[0] } : a
+            a.id === id
+              ? {
+                  ...a,
+                  password: clean,
+                  passwordChangedByUser: changedByUser,
+                  updatedAt: new Date().toISOString().split('T')[0],
+                }
+              : a
           ),
+        }))
+        flushPendingWrites()
+      },
+
+      setEmployeePasswordByStaffId: (staffId, password, resetChangedFlag = true) => {
+        const clean = password.trim()
+        if (!clean || !staffId) return
+        const now = new Date().toISOString().split('T')[0]
+        set((state) => ({
+          accounts: state.accounts.map((a) => {
+            if (a.staffId === staffId || a.studentId === staffId || a.username === staffId || a.id === `acc-tch-${staffId}`) {
+              return {
+                ...a,
+                password: clean,
+                passwordChangedByUser: resetChangedFlag ? false : a.passwordChangedByUser,
+                updatedAt: now,
+              }
+            }
+            return a
+          }),
+        }))
+        flushPendingWrites()
+      },
+
+      recordAccountLogin: (id) => {
+        const now = new Date().toISOString()
+        set((state) => ({
+          accounts: state.accounts.map((a) => (a.id === id ? { ...a, lastLogin: now } : a)),
         }))
         flushPendingWrites()
       },
@@ -148,14 +209,15 @@ export const useUserAccountStore = create<UserAccountState>()(
       bulkResetPasswords: (accountIds, mode, customValue) => {
         const idSet = new Set(accountIds)
         const now = new Date().toISOString().split('T')[0]
+        const empDefault = get().defaultEmployeePassword || '123456'
         set((state) => ({
           accounts: state.accounts.map((a) => {
             if (!idSet.has(a.id)) return a
-            let newPass = '123456'
+            let newPass = a.role === 'teacher' ? empDefault : '123456'
             if (mode === 'random_pin') newPass = generateRandomPin(6)
             else if (mode === 'random_pass') newPass = generateRandomPassword()
             else if (mode === 'custom' && customValue) newPass = customValue.trim()
-            return { ...a, password: newPass, updatedAt: now }
+            return { ...a, password: newPass, passwordChangedByUser: false, updatedAt: now }
           }),
         }))
         flushPendingWrites()
@@ -186,10 +248,11 @@ export const useUserAccountStore = create<UserAccountState>()(
 
       syncFromTeachers: (teachers, school, departments) => {
         if (!teachers || teachers.length === 0) return
+        const defaultPw = get().defaultEmployeePassword || '123456'
         set((state) => {
           const map = new Map<string, UserAccount>()
           state.accounts.forEach((acc) => map.set(acc.id, acc))
-          const generated = buildTeacherAccounts(teachers, school, departments, map)
+          const generated = buildTeacherAccounts(teachers, school, departments, map, defaultPw)
           generated.forEach((g) => map.set(g.id, g))
           return { accounts: Array.from(map.values()) }
         })
@@ -200,16 +263,18 @@ export const useUserAccountStore = create<UserAccountState>()(
         const clean = identifier.trim().toLowerCase()
         if (!clean) return undefined
         const { accounts } = get()
-        return accounts.find((a) => {
-          if (schoolId && a.schoolId && a.schoolId !== schoolId) return false
-          return (
-            a.username.toLowerCase() === clean ||
-            a.studentId.toLowerCase() === clean ||
-            (a.staffId && a.staffId.toLowerCase() === clean) ||
-            (a.phone && a.phone.trim() === clean) ||
-            (a.email && a.email.toLowerCase() === clean)
-          )
-        })
+        const matchFields = (a: UserAccount) =>
+          a.username.toLowerCase() === clean ||
+          a.studentId.toLowerCase() === clean ||
+          (Boolean(a.staffId) && a.staffId!.toLowerCase() === clean) ||
+          (Boolean(a.phone) && a.phone.trim().toLowerCase() === clean) ||
+          (Boolean(a.email) && a.email.toLowerCase() === clean)
+
+        if (schoolId) {
+          const scoped = accounts.find((a) => (!a.schoolId || a.schoolId === schoolId) && matchFields(a))
+          if (scoped) return scoped
+        }
+        return accounts.find(matchFields)
       },
     }),
     {
@@ -220,7 +285,7 @@ export const useUserAccountStore = create<UserAccountState>()(
 )
 
 registerStoreReset(() => {
-  useUserAccountStore.setState({ accounts: [] })
+  useUserAccountStore.setState({ accounts: [], defaultEmployeePassword: '123456' })
 })
 
 registerStoreLoad(() => {
@@ -232,7 +297,12 @@ registerStoreLoad(() => {
       const parsed = JSON.parse(raw)
       const st = parsed?.state || parsed
       if (Array.isArray(st?.accounts)) {
-        useUserAccountStore.setState({ accounts: st.accounts })
+        useUserAccountStore.setState({
+          accounts: st.accounts,
+          ...(typeof st?.defaultEmployeePassword === 'string' && st.defaultEmployeePassword
+            ? { defaultEmployeePassword: st.defaultEmployeePassword }
+            : {}),
+        })
       }
     }
   } catch {

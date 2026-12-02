@@ -19,6 +19,7 @@ export interface OfflineSessionData {
   savedAt: number
   slug?: string | null
   role?: string
+  accountSource?: 'server' | 'local_account'
 }
 
 export const OFFLINE_SESSION_KEY = 'edutech_offline_session'

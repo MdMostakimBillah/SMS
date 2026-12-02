@@ -30,6 +30,8 @@ const ROUTE_TO_PERMISSION: Record<string, string> = {
   messages: 'messages',
   notice: 'notice',
   notifications: 'notifications',
+  analytics: 'analytics',
+  reports: 'reports',
   settings: 'settings',
 }
 
@@ -97,14 +99,25 @@ export function ProtectedRoute() {
       }
 
       // Permission check for institution pages (skip for super_admin viewing)
-      // Dashboard is always accessible — it conditionally renders sections by permission
+      // Dashboard and Settings are always accessible — dashboard renders the employee's own
+      // dashboard/authorized sections, and settings allows personal password/theme management.
       if (!isAdmin && user.role !== 'super_admin') {
         const pathParts = location.pathname.split('/')
         // URL structure: /i/{slug}/{role}/{page}/...
         const pageSegment = pathParts[4] || ''
-        const permKey = ROUTE_TO_PERMISSION[pageSegment]
-        if (permKey && permKey !== 'dashboard' && !canRead(permKey)) {
-          return <Navigate to={getInstitutionHome(user, slug)} replace />
+        if (pageSegment === 'parent-portal') {
+          if (user.role !== 'parent' && user.role !== 'guardian' && !canRead('students')) {
+            return <Navigate to={getInstitutionHome(user, slug)} replace />
+          }
+        } else if (pageSegment === 'student-portal') {
+          if (user.role !== 'student' && !canRead('students')) {
+            return <Navigate to={getInstitutionHome(user, slug)} replace />
+          }
+        } else {
+          const permKey = ROUTE_TO_PERMISSION[pageSegment]
+          if (permKey && permKey !== 'dashboard' && permKey !== 'settings' && !canRead(permKey)) {
+            return <Navigate to={getInstitutionHome(user, slug)} replace />
+          }
         }
       }
     }

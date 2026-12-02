@@ -133,6 +133,7 @@ interface PermissionState {
   removeRole: (id: string) => void
   duplicateRole: (id: string, newName: string, newNameBn: string) => string | null
   applyPreset: (roleId: string, templateKey: string) => void
+  ensurePresetRoles: () => void
 
   // Staff CRUD
   addStaff: (data: Omit<StaffPerm, 'id' | 'overrides'>) => string
@@ -144,6 +145,8 @@ interface PermissionState {
   setRolePermAll: (roleId: string, key: string, value: boolean) => void
   setRoleAllActions: (roleId: string, key: string, value: boolean) => void
   setOverride: (staffId: string, key: string, actions: ActionSet) => void
+  toggleOverrideAction: (staffId: string, key: string, action: PermissionAction, value: boolean) => void
+  setOverrideAll: (staffId: string, key: string, value: boolean) => void
   removeOverride: (staffId: string, key: string) => void
   clearOverrides: (staffId: string) => void
 
@@ -276,6 +279,25 @@ export const usePermissionStore = create<PermissionState>()(
         }))
       },
 
+      ensurePresetRoles: () => {
+        const current = get().roles
+        if (current.length > 0) return
+        const now = new Date().toISOString()
+        const seeded: RolePerm[] = Object.entries(ROLE_TEMPLATES).map(([key, tpl]) => ({
+          id: `role-${key}`,
+          name: tpl.label,
+          nameBn: tpl.labelBn,
+          description: tpl.description,
+          descriptionBn: tpl.descriptionBn,
+          isSystemRole: true,
+          permissions: buildRolePermissions(key),
+          dataScope: tpl.dataScope,
+          createdAt: now,
+          updatedAt: now,
+        }))
+        set({ roles: seeded })
+      },
+
       // ─── Staff CRUD ───────────────────────────────────────
 
       addStaff: (data) => {
@@ -381,6 +403,32 @@ export const usePermissionStore = create<PermissionState>()(
             return { ...s, overrides: [...s.overrides, { key, actions }] }
           }),
         })),
+
+      toggleOverrideAction: (staffId, key, action, value) => {
+        const currentEffective = get().getEffectivePerm(staffId, key)
+        const nextActions: ActionSet = { ...currentEffective, [action]: value }
+        get().setOverride(staffId, key, nextActions)
+      },
+
+      setOverrideAll: (staffId, key, value) => {
+        const collectLeafKeys = (prefixKey: string): string[] => {
+          const node = findNode(prefixKey)
+          if (!node || !node.children || node.children.length === 0) return [prefixKey]
+          return node.children.flatMap((c) => collectLeafKeys(`${prefixKey}.${c.key}`))
+        }
+        const leafKeys = collectLeafKeys(key)
+        for (const lk of leafKeys) {
+          const leafNode = findNode(lk)
+          const allowedActions = leafNode?.actions || ALL_ACTIONS_FALLBACK
+          const nextActions = createActionSet(value ? allowedActions : [])
+          get().setOverride(staffId, lk, nextActions)
+        }
+        // Also update the parent key itself if it has children (so view/manage reflect cleanly)
+        const parentNode = findNode(key)
+        if (parentNode?.children?.length) {
+          get().setOverride(staffId, key, createActionSet(value ? parentNode.actions : []))
+        }
+      },
 
       removeOverride: (staffId, key) =>
         set((state) => ({
@@ -492,11 +540,9 @@ export const usePermissionStore = create<PermissionState>()(
         const permAction = actionMap[action] || 'view'
         const staff = get().staffPermissions.find((s) => s.id === staffId)
         if (!staff) return
-        const role = get().roles.find((r) => r.id === staff.roleId)
-        const currentVal = (role?.permissions || []).find((p) => p.key === key)?.actions[permAction] || false
-        if (value === currentVal && !(staff.overrides || []).find((o) => o.key === key)) return
-        const overrideActions = createActionSet()
-        overrideActions[permAction] = value
+        const currentEffective = get().getEffectivePerm(staffId, key)
+        if (value === currentEffective[permAction]) return
+        const overrideActions = { ...currentEffective, [permAction]: value }
         get().setOverride(staffId, key, overrideActions)
       },
 
@@ -507,8 +553,8 @@ export const usePermissionStore = create<PermissionState>()(
         if (!page) return
         const childKeys = collectKeys(pageKey)
         for (const k of childKeys) {
-          const overrideActions = createActionSet()
-          overrideActions[permAction] = value
+          const currentEffective = get().getEffectivePerm(staffId, k)
+          const overrideActions = { ...currentEffective, [permAction]: value }
           get().setOverride(staffId, k, overrideActions)
         }
       },
@@ -560,6 +606,8 @@ export const usePermissionStore = create<PermissionState>()(
 )
 
 // Helpers
+const ALL_ACTIONS_FALLBACK: PermissionAction[] = ['view', 'create', 'edit', 'delete']
+
 function findNode(key: string): PermissionNode | undefined {
   return getPermissionNode(key)
 }

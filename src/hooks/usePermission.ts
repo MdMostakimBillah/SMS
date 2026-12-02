@@ -17,10 +17,15 @@ export function usePermission() {
   const isAdmin = user?.role === 'admin' || user?.role === 'school_admin' || user?.role === 'super_admin'
 
   const myStaff = useMemo(() => {
-    return !isAdmin
-      ? staffPermissions.find((s) => s.staffId === user?.staffId || s.staffId === user?.id)
-      : undefined
-  }, [isAdmin, staffPermissions, user?.staffId, user?.id])
+    if (isAdmin) return undefined
+    return staffPermissions.find(
+      (s) =>
+        (user?.staffId && s.staffId === user.staffId) ||
+        (user?.studentId && s.staffId === user.studentId) ||
+        s.staffId === user?.id ||
+        (user?.email && s.email && s.email.toLowerCase() === user.email.toLowerCase())
+    )
+  }, [isAdmin, staffPermissions, user?.staffId, user?.studentId, user?.id, user?.email])
 
   const myRole = useMemo(() => {
     return myStaff ? roles.find((r) => r.id === myStaff.roleId) : undefined
@@ -71,22 +76,29 @@ export function usePermission() {
     return can(moduleKey, 'view')
   }, [isAdmin, myStaff, can])
 
-  const getModulePermissions = useCallback((moduleKey: string): PermissionEntry[] => {
+  const getModulePermissions = useCallback((moduleKey: string): { key: string; actions: ActionSet }[] => {
     if (!myStaff) return []
     const rolePerms = myRole?.permissions || []
     const overrides = myStaff.overrides ?? []
-    const result: { key: string; actions: ActionSet }[] = []
+    const keys = new Set<string>()
     for (const entry of rolePerms) {
-      if (entry.key === moduleKey || entry.key.startsWith(moduleKey + '.')) {
-        const overrideEntry = overrides.find((o) => o.key === entry.key)
-        const merged = { ...entry.actions }
-        if (overrideEntry) {
-          for (const a of Object.keys(overrideEntry.actions) as PermissionAction[]) {
-            if (overrideEntry.actions[a]) merged[a] = true
-          }
+      if (entry.key === moduleKey || entry.key.startsWith(moduleKey + '.')) keys.add(entry.key)
+    }
+    for (const overrideEntry of overrides) {
+      if (overrideEntry.key === moduleKey || overrideEntry.key.startsWith(moduleKey + '.')) keys.add(overrideEntry.key)
+    }
+    const result: { key: string; actions: ActionSet }[] = []
+    for (const key of keys) {
+      const roleEntry = rolePerms.find((e) => e.key === key)
+      const overrideEntry = overrides.find((o) => o.key === key)
+      const merged = { ...(roleEntry?.actions || ALL_FALSE) }
+      if (overrideEntry) {
+        for (const a of Object.keys(overrideEntry.actions) as PermissionAction[]) {
+          if (a in overrideEntry.actions && !overrideEntry.actions[a]) merged[a] = false
+          else if (overrideEntry.actions[a]) merged[a] = true
         }
-        result.push({ key: entry.key, actions: merged })
       }
+      result.push({ key, actions: merged })
     }
     return result
   }, [myStaff, myRole])
@@ -199,9 +211,4 @@ export function usePermission() {
     canUpdate,
     getTabPerm,
   ])
-}
-
-interface PermissionEntry {
-  key: string
-  actions: ActionSet
 }

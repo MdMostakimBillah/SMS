@@ -216,6 +216,7 @@ export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }
     nav_messages: 'messages',
     nav_notice: 'notice',
     nav_notifications: 'notifications',
+    nav_analytics: 'analytics',
     nav_reports: 'reports',
     nav_settings: 'settings',
   }
@@ -300,15 +301,21 @@ export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }
       .map((group) => ({
         ...group,
         items: group.items.filter((item) => {
-          if (item.key === 'nav_settings') return true
+          if (item.key === 'nav_dashboard' || item.key === 'nav_settings') return true
           if (item.key === 'nav_superadmin' || item.key === 'nav_superadmin_back') return true
+          if (item.key === 'nav_parent') {
+            return isSuperAdmin || user?.role === 'admin' || user?.role === 'school_admin' || user?.role === 'parent' || user?.role === 'guardian' || canRead('students')
+          }
+          if (item.key === 'nav_student_portal') {
+            return isSuperAdmin || user?.role === 'admin' || user?.role === 'school_admin' || user?.role === 'student' || canRead('students')
+          }
           const pageKey = SIDEBAR_TO_PAGE[item.key]
           if (!pageKey) return true
           return canRead(pageKey)
         }),
       }))
       .filter((group) => group.items.length > 0)
-  }, [isSuperAdmin, isViewing, navBase, canRead])
+  }, [isSuperAdmin, isViewing, navBase, canRead, user?.role])
 
   // Apply custom sidebar order
   type NavItem = { key: string; page: string }

@@ -1,12 +1,13 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
 import { authApi, ApiError, type SessionUser } from '@/lib/api'
-import { nsRemove, setUserId, clearUserId, clearSlug, setSlug } from '@/lib/storage'
+import { nsRemove, setUserId, clearUserId, clearSlug, setSlug, getSlug } from '@/lib/storage'
 import { flushPendingBookmarkSync } from '@/lib/bookmarkSync'
 import { useClassStore, mapSchoolToInstitutionSettings, generateLightColors, generateDarkColors } from '@/store/classStore'
 import { useAppStore } from '@/store/appStore'
 import { applyThemeColors } from '@/hooks/useThemeColors'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { useUserAccountStore } from '@/store/userAccountStore'
+import { useTeacherStore } from '@/store/teacherStore'
 import { isLocalComputerMode } from '@/lib/storageMode'
 import {
   saveOfflineSession,
@@ -347,6 +348,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
+        const offline = getOfflineSession()
+        if (offline && offline.accountSource === 'local_account' && isOfflineSessionValid(offline)) {
+          const acc = useUserAccountStore
+            .getState()
+            .findAccount(offline.user.staffId || offline.user.studentId || offline.user.email)
+          if (!acc || acc.status !== 'locked') {
+            setUser(offline.user)
+            setSessionSource('offline_cache')
+            loginTimestampRef.current = offline.savedAt
+            setUserId(offline.user.email)
+            if (typeof sessionStorage !== 'undefined') {
+              sessionStorage.setItem('edutech_user_role', offline.user.role)
+            }
+            if (offline.slug) {
+              setSlug(offline.slug)
+            }
+            if (offline.user.school) {
+              syncUserSchool(offline.user.school, offline.user)
+            }
+            setRestoreFailed(false)
+            return
+          }
+        }
         clearOfflineSession()
         if (typeof window !== 'undefined') {
           setUser(null)
@@ -426,6 +450,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Background re-verification when device reconnects online
   useEffect(() => {
     const handleOnline = () => {
+      if (getOfflineSession()?.accountSource === 'local_account') return
       authApi
         .me()
         .then((res) => {
@@ -518,14 +543,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return userObj
     } catch (err) {
-      // Local/offline credential fallback for student & parent accounts
-      const matchedAccount = useUserAccountStore.getState().findAccount(email)
+      // Local/offline credential fallback for employee (teacher/staff), student & parent accounts
+      const activeSlug = getSlug() || undefined
+      const teacherState = useTeacherStore.getState()
+      const inst = useClassStore.getState().institution
+      if (teacherState.teachers.length > 0) {
+        useUserAccountStore.getState().syncFromTeachers(
+          teacherState.teachers,
+          { id: activeSlug || inst?.eiin || 'default', name: inst?.name || 'Institution', slug: activeSlug },
+          teacherState.departments
+        )
+      }
+
+      const matchedAccount = useUserAccountStore.getState().findAccount(email, activeSlug)
       if (matchedAccount && matchedAccount.password === password) {
         if (matchedAccount.status === 'locked') {
           const lockMsg = 'This account has been locked. Please contact your institution.'
           setError(lockMsg)
           throw new Error(lockMsg)
         }
+        const resolvedSlug = activeSlug || matchedAccount.schoolId || 'default'
+        useUserAccountStore.getState().recordAccountLogin(matchedAccount.id)
         const userObj: User = {
           id: matchedAccount.id,
           email: matchedAccount.email || `${matchedAccount.username}@portal.local`,
@@ -535,11 +573,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               : matchedAccount.guardianName || 'Guardian',
           role: matchedAccount.role,
           schoolId: matchedAccount.schoolId,
-          schoolName: matchedAccount.schoolName,
+          schoolName: matchedAccount.schoolName || inst?.name || null,
           avatar: null,
-          subdomain: matchedAccount.schoolId,
-          schoolDomain: matchedAccount.schoolId,
-          staffId: matchedAccount.staffId,
+          subdomain: resolvedSlug,
+          schoolDomain: resolvedSlug,
+          staffId: matchedAccount.staffId || (matchedAccount.role === 'teacher' ? matchedAccount.studentId : undefined),
           photo: null,
           studentId: matchedAccount.studentId,
         }
@@ -547,6 +585,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSessionSource('offline_cache')
         loginTimestampRef.current = Date.now()
         setUserId(userObj.email)
+        if (resolvedSlug) {
+          setSlug(resolvedSlug)
+        }
         if (typeof sessionStorage !== 'undefined') {
           sessionStorage.setItem('edutech_user_role', userObj.role)
         }
@@ -554,8 +595,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         saveOfflineSession({
           user: userObj,
           savedAt: Date.now(),
-          slug: matchedAccount.schoolId,
+          slug: resolvedSlug,
           role: userObj.role,
+          accountSource: 'local_account',
         })
         return userObj
       }

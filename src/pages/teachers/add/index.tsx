@@ -12,7 +12,9 @@ import type { Teacher, TeacherStatus } from '@/pages/teachers/types'
 import { teachersApi } from '@/lib/api'
 import { isLocalComputerMode } from '@/lib/storageMode'
 import { teacherToPayload, serverTeacherToTeacher, apiErrorMessage, generateSimpleTeacherId } from '@/lib/teacherMappers'
-import { flushPendingWrites } from '@/lib/storage'
+import { flushPendingWrites, getSlug } from '@/lib/storage'
+import { useUserAccountStore } from '@/store/userAccountStore'
+import { useClassStore } from '@/store/classStore'
 import { flushVaultWrites } from '@/lib/vault/vault'
 import { BLOOD_GROUPS, TEACHER_CATEGORIES, MAX_IMAGE_SIZE_KB } from '@/lib/constants'
 import { FormField } from '@/components/ui/FormField'
@@ -245,6 +247,16 @@ export default function AddTeacherPage() {
 
       // Always update local PC storage (Zustand + Vault) immediately
       upsertServerTeacher(localTeacher)
+      const inst = useClassStore.getState().institution
+      const slug = getSlug() || 'default'
+      const syncEmployeeAccount = (teacherRow: Teacher) => {
+        useUserAccountStore.getState().syncFromTeachers(
+          [teacherRow],
+          { id: slug, name: inst?.name || 'Institution', slug },
+          departments
+        )
+      }
+      syncEmployeeAccount(localTeacher)
       flushPendingWrites()
       await flushVaultWrites()
 
@@ -261,7 +273,9 @@ export default function AddTeacherPage() {
           if (created.id !== localId) {
             useTeacherStore.getState().removeServerTeacher(localId)
           }
-          upsertServerTeacher(serverTeacherToTeacher(created))
+          const createdTeacher = serverTeacherToTeacher(created)
+          upsertServerTeacher(createdTeacher)
+          syncEmployeeAccount(createdTeacher)
           flushPendingWrites()
           await flushVaultWrites()
           setDoneId(created.id)
