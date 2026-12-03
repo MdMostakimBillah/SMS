@@ -25,6 +25,8 @@ interface Props {
   schoolName: string
   onRefresh: () => void
   onAddNewTask: () => void
+  showAdminActions?: boolean
+  disableFadeUp?: boolean
 }
 
 export const DashboardHeader: React.FC<Props> = ({
@@ -39,6 +41,8 @@ export const DashboardHeader: React.FC<Props> = ({
   schoolName,
   onRefresh,
   onAddNewTask,
+  showAdminActions = true,
+  disableFadeUp = false,
 }) => {
   const [showExportMenu, setShowExportMenu] = useState(false)
   const [exportNotice, setExportNotice] = useState<string | null>(null)
@@ -111,7 +115,7 @@ export const DashboardHeader: React.FC<Props> = ({
 
   return (
     <div
-      className="gsap-fade-up"
+      className={disableFadeUp ? undefined : 'gsap-fade-up'}
       style={{
         display: 'flex',
         alignItems: 'flex-start',
@@ -259,115 +263,119 @@ export const DashboardHeader: React.FC<Props> = ({
           )}
         </button>
 
-        {/* Export Dropdown */}
-        <div ref={exportMenuRef} style={{ position: 'relative' }}>
-          <button
-            type="button"
-            onClick={() => setShowExportMenu(!showExportMenu)}
-            className="btn-minimal"
-            style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', cursor: 'pointer' }}
-          >
-            <Download size={13} />
-            {!isMobile && <span>{isBn ? 'এক্সপোর্ট' : 'Export'}</span>}
-            <ChevronDown size={11} />
-          </button>
-
-          {showExportMenu && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '100%',
-                right: 0,
-                marginTop: '0.375rem',
-                zIndex: 40,
-                minWidth: '13.5rem',
-                background: 'var(--surface)',
-                border: '1px solid var(--border)',
-                borderRadius: '0.625rem',
-                boxShadow: 'var(--shadow-md)',
-                padding: '0.375rem',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.25rem',
-              }}
-            >
+        {/* Export Dropdown & Add Task (Admin only) */}
+        {showAdminActions && (
+          <>
+            <div ref={exportMenuRef} style={{ position: 'relative' }}>
               <button
                 type="button"
-                onClick={handleDownloadLocalBackup}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  padding: '0.5rem 0.625rem',
-                  fontSize: '0.75rem',
-                  color: 'var(--text-primary)',
-                  background: 'transparent',
-                  border: 'none',
-                  borderRadius: '0.375rem',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  transition: 'background 0.15s',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-secondary)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                onClick={() => setShowExportMenu(!showExportMenu)}
+                className="btn-minimal"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', cursor: 'pointer' }}
               >
-                <FileArchive size={14} style={{ color: 'var(--brand)' }} />
-                <div>
-                  <div style={{ fontWeight: 500 }}>
-                    {isBn ? 'লোকাল পিসি ব্যাকআপ (.zip)' : 'Local PC Backup (.zip)'}
-                  </div>
-                  <div style={{ fontSize: '0.625rem', color: 'var(--text-muted)' }}>
-                    {isBn ? 'কম্পিউটারে সম্পূর্ণ ব্যাকআপ ফাইল সেভ করুন' : 'Save full local bundle to your PC'}
-                  </div>
-                </div>
+                <Download size={13} />
+                {!isMobile && <span>{isBn ? 'এক্সপোর্ট' : 'Export'}</span>}
+                <ChevronDown size={11} />
               </button>
 
-              {storageMode !== 'local_computer' && (
-                <button
-                  type="button"
-                  onClick={handleServerExport}
+              {showExportMenu && (
+                <div
                   style={{
+                    position: 'absolute',
+                    top: '100%',
+                    right: 0,
+                    marginTop: '0.375rem',
+                    zIndex: 40,
+                    minWidth: '13.5rem',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '0.625rem',
+                    boxShadow: 'var(--shadow-md)',
+                    padding: '0.375rem',
                     display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    padding: '0.5rem 0.625rem',
-                    fontSize: '0.75rem',
-                    color: 'var(--text-primary)',
-                    background: 'transparent',
-                    border: 'none',
-                    borderRadius: '0.375rem',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'background 0.15s',
+                    flexDirection: 'column',
+                    gap: '0.25rem',
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-secondary)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 >
-                  <Database size={14} style={{ color: 'var(--green)' }} />
-                  <div>
-                    <div style={{ fontWeight: 500 }}>
-                      {isBn ? 'সার্ভার ডাটাবেজ ব্যাকআপ' : 'Server Database Backup'}
+                  <button
+                    type="button"
+                    onClick={handleDownloadLocalBackup}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      padding: '0.5rem 0.625rem',
+                      fontSize: '0.75rem',
+                      color: 'var(--text-primary)',
+                      background: 'transparent',
+                      border: 'none',
+                      borderRadius: '0.375rem',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'background 0.15s',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-secondary)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <FileArchive size={14} style={{ color: 'var(--brand)' }} />
+                    <div>
+                      <div style={{ fontWeight: 500 }}>
+                        {isBn ? 'লোকাল পিসি ব্যাকআপ (.zip)' : 'Local PC Backup (.zip)'}
+                      </div>
+                      <div style={{ fontSize: '0.625rem', color: 'var(--text-muted)' }}>
+                        {isBn ? 'কম্পিউটারে সম্পূর্ণ ব্যাকআপ ফাইল সেভ করুন' : 'Save full local bundle to your PC'}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '0.625rem', color: 'var(--text-muted)' }}>
-                      {isBn ? 'ক্লাউড ডাটাবেজ থেকে সম্পূর্ণ এক্সপোর্ট' : 'Full export from cloud server'}
-                    </div>
-                  </div>
-                </button>
+                  </button>
+
+                  {storageMode !== 'local_computer' && (
+                    <button
+                      type="button"
+                      onClick={handleServerExport}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.5rem',
+                        padding: '0.5rem 0.625rem',
+                        fontSize: '0.75rem',
+                        color: 'var(--text-primary)',
+                        background: 'transparent',
+                        border: 'none',
+                        borderRadius: '0.375rem',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        transition: 'background 0.15s',
+                      }}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-secondary)')}
+                      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                    >
+                      <Database size={14} style={{ color: 'var(--green)' }} />
+                      <div>
+                        <div style={{ fontWeight: 500 }}>
+                          {isBn ? 'সার্ভার ডাটাবেজ ব্যাকআপ' : 'Server Database Backup'}
+                        </div>
+                        <div style={{ fontSize: '0.625rem', color: 'var(--text-muted)' }}>
+                          {isBn ? 'ক্লাউড ডাটাবেজ থেকে সম্পূর্ণ এক্সপোর্ট' : 'Full export from cloud server'}
+                        </div>
+                      </div>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
 
-        {/* Add New Task Button */}
-        <button
-          type="button"
-          className="btn-minimal btn-brand"
-          onClick={onAddNewTask}
-          style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', cursor: 'pointer' }}
-        >
-          <Plus size={14} />
-          <span>{isBn ? 'নতুন কাজ' : 'Add Task'}</span>
-        </button>
+            {/* Add New Task Button */}
+            <button
+              type="button"
+              className="btn-minimal btn-brand"
+              onClick={onAddNewTask}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', cursor: 'pointer' }}
+            >
+              <Plus size={14} />
+              <span>{isBn ? 'নতুন কাজ' : 'Add Task'}</span>
+            </button>
+          </>
+        )}
       </div>
     </div>
   )

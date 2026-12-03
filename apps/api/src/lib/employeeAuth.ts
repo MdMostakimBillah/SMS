@@ -17,35 +17,64 @@ export function extractTeacherIdFromAuthEmail(email: string): string | undefined
   return m?.[1]?.toUpperCase()
 }
 
-export async function resolveStaffIdForUser(
+export interface EmployeeUserMeta {
+  staffId: string
+  photo: string | null
+  nameEn: string | null
+  nameBn: string | null
+}
+
+export async function resolveEmployeeMetaForUser(
   prisma: PrismaClient,
   user: Pick<User, 'role' | 'email' | 'schoolId'>
-): Promise<string | undefined> {
+): Promise<EmployeeUserMeta | undefined> {
   if (user.role !== 'teacher') return undefined
   const fromSynthetic = extractTeacherIdFromAuthEmail(user.email)
   if (fromSynthetic) {
     if (user.schoolId) {
       const exact = await prisma.teacher.findFirst({
         where: { schoolId: user.schoolId, id: { equals: fromSynthetic, mode: 'insensitive' } },
-        select: { id: true },
+        select: { id: true, photo: true, nameEn: true, nameBn: true },
       })
-      if (exact) return exact.id
+      if (exact) {
+        return {
+          staffId: exact.id,
+          photo: exact.photo ?? null,
+          nameEn: exact.nameEn ?? null,
+          nameBn: exact.nameBn ?? null,
+        }
+      }
     }
-    return fromSynthetic
+    return { staffId: fromSynthetic, photo: null, nameEn: null, nameBn: null }
   }
   if (user.schoolId) {
     const byEmail = await prisma.teacher.findFirst({
       where: { schoolId: user.schoolId, email: { equals: user.email, mode: 'insensitive' } },
-      select: { id: true },
+      select: { id: true, photo: true, nameEn: true, nameBn: true },
     })
-    if (byEmail) return byEmail.id
+    if (byEmail) {
+      return {
+        staffId: byEmail.id,
+        photo: byEmail.photo ?? null,
+        nameEn: byEmail.nameEn ?? null,
+        nameBn: byEmail.nameBn ?? null,
+      }
+    }
   }
   return undefined
 }
 
+export async function resolveStaffIdForUser(
+  prisma: PrismaClient,
+  user: Pick<User, 'role' | 'email' | 'schoolId'>
+): Promise<string | undefined> {
+  const meta = await resolveEmployeeMetaForUser(prisma, user)
+  return meta?.staffId
+}
+
 export async function ensureEmployeeAuthUser(
   prisma: PrismaClient,
-  teacher: Pick<Teacher, 'id' | 'schoolId' | 'email' | 'nameEn' | 'nameBn' | 'status'>,
+  teacher: Pick<Teacher, 'id' | 'schoolId' | 'email' | 'nameEn' | 'nameBn' | 'status'> & { photo?: string | null },
   defaultPassword = '123456'
 ): Promise<(User & { school: School | null }) | null> {
   const syntheticEmail = buildEmployeeAuthEmail(teacher.id, teacher.schoolId)
@@ -81,6 +110,7 @@ export async function ensureEmployeeAuthUser(
         name: teacher.nameEn || teacher.nameBn || teacher.id,
         role: 'teacher',
         schoolId: teacher.schoolId,
+        avatar: teacher.photo ?? null,
         isActive: teacher.status !== 'inactive',
       },
       include: { school: true },

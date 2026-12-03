@@ -27,7 +27,8 @@ import {
   buildEmployeeAuthEmail,
   ensureEmployeeAuthUser,
   findLoginUserWithEmployeeFallback,
-  resolveStaffIdForUser,
+  resolveEmployeeMetaForUser,
+  type EmployeeUserMeta,
 } from '../lib/employeeAuth.js'
 
 const loginSchema = z.object({
@@ -234,11 +235,15 @@ export interface PublicUser {
   school?: any
 }
 
-function toPublicUser(user: User & { school?: any }, staffId?: string): PublicUser {
+function toPublicUser(user: User & { school?: any }, employeeMeta?: EmployeeUserMeta | string): PublicUser {
+  const meta: EmployeeUserMeta | undefined =
+    typeof employeeMeta === 'string'
+      ? { staffId: employeeMeta, photo: null, nameEn: null, nameBn: null }
+      : employeeMeta
   return {
     id: user.id,
     email: user.email,
-    name: user.name,
+    name: meta?.nameEn || user.name,
     role: user.role,
     schoolId: user.schoolId,
     schoolName: user.school?.name ?? null,
@@ -246,8 +251,8 @@ function toPublicUser(user: User & { school?: any }, staffId?: string): PublicUs
     schoolStatus: user.school?.status ?? null,
     schoolPlan: user.school?.plan ?? null,
     schoolExpiresAt: user.school?.expiresAt ?? null,
-    ...(staffId ? { staffId } : {}),
-    avatar: user.avatar,
+    ...(meta?.staffId ? { staffId: meta.staffId } : {}),
+    avatar: user.avatar || meta?.photo || null,
     school: user.school ?? null,
   }
 }
@@ -603,8 +608,8 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         ;(user.school as any).mediaCount = usage?._count?.id || 0
       }
 
-      const staffId = await resolveStaffIdForUser(prisma, user)
-      res.json({ user: toPublicUser(user, staffId) })
+      const employeeMeta = await resolveEmployeeMetaForUser(prisma, user)
+      res.json({ user: toPublicUser(user, employeeMeta) })
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({ error: 'Validation failed', details: err.errors })
@@ -677,8 +682,8 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         await issueSession(res, user)
       }
 
-      const staffId = await resolveStaffIdForUser(prisma, user)
-      res.json({ user: toPublicUser(user, staffId) })
+      const employeeMeta = await resolveEmployeeMetaForUser(prisma, user)
+      res.json({ user: toPublicUser(user, employeeMeta) })
     } catch {
       res.status(500).json({ error: 'Internal server error' })
     }

@@ -87,59 +87,59 @@ export const EmployeeProfileCard = React.memo(function EmployeeProfileCard({
   return (
     <aside
       aria-label={isBn ? 'কর্মচারী প্রোফাইল কার্ড' : 'Employee Profile Card'}
-      className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 shadow-xs space-y-4 lg:sticky lg:top-4"
+      className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)] space-y-3.5 lg:sticky lg:top-4"
     >
       {/* Top Banner + Avatar */}
-      <div className="flex flex-col items-center text-center pb-4 border-b border-[var(--border)]/70">
-        <div className="relative mb-3">
+      <div className="flex flex-col items-center text-center pb-3.5 border-b border-[var(--border)]">
+        <div className="relative mb-2.5">
           {teacher?.photo ? (
             <img
               src={teacher.photo}
               alt={displayName}
-              className="w-20 h-20 rounded-2xl object-cover border-2 border-[var(--brand)]/25 bg-[var(--bg-secondary)] shadow-sm"
+              className="w-16 h-16 rounded-[0.625rem] object-cover border border-[var(--border)] bg-[var(--bg-secondary)]"
             />
           ) : (
             <StaffAvatar
               name={teacher?.nameEn || displayName}
               id={employeeId}
               gender={teacher?.gender}
-              sizeCls="w-20 h-20"
-              roundedCls="rounded-2xl"
-              className="border-2 border-[var(--brand)]/25 shadow-sm"
+              sizeCls="w-16 h-16"
+              roundedCls="rounded-[0.625rem]"
+              className="border border-[var(--border)]"
             />
           )}
           <span
-            className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-[var(--surface)] ${statusMeta.dot}`}
+            className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-[var(--surface)] ${statusMeta.dot}`}
           />
         </div>
 
-        <h2 className="text-[1.0625rem] font-bold text-[var(--text-primary)] leading-snug">
+        <h2 className="text-[0.9375rem] font-semibold text-[var(--text-primary)] leading-snug">
           {displayName}
         </h2>
 
         {/* Position & Status */}
         <div className="mt-1.5 flex items-center justify-center gap-1.5 flex-wrap">
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--brand)]/12 text-[var(--brand)] text-[0.75rem] font-semibold">
-            <Briefcase size={12} />
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[0.375rem] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--brand)] text-[0.6875rem] font-semibold">
+            <Briefcase size={11} />
             <span>{positionName}</span>
           </span>
-          <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[0.6875rem] font-medium ${statusMeta.badge}`}>
+          <span className={`inline-flex items-center px-2 py-0.5 rounded-[0.375rem] border text-[0.6875rem] font-medium ${statusMeta.badge}`}>
             {statusMeta.label}
           </span>
         </div>
 
         {/* Username / Employee ID pill */}
-        <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border)] text-[0.75rem]">
-          <IdCard size={13} className="text-[var(--brand)]" />
+        <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[0.375rem] bg-[var(--bg-secondary)] border border-[var(--border)] text-[0.6875rem]">
+          <IdCard size={12} className="text-[var(--brand)]" />
           <span className="text-[var(--text-muted)]">{isBn ? 'আইডি / ইউজারনেম:' : 'ID / Username:'}</span>
-          <code className="font-mono font-bold text-[var(--text-primary)]">{employeeId}</code>
+          <code className="font-mono font-semibold text-[var(--text-primary)]">{employeeId}</code>
         </div>
       </div>
 
       {/* Default password reminder */}
       {isDefaultPassword && (
-        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-2.5">
-          <AlertCircle size={15} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+        <div className="p-2.5 rounded-[0.625rem] bg-amber-500/8 border border-amber-500/25 flex items-start gap-2">
+          <AlertCircle size={14} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
             <div className="text-[0.75rem] font-semibold text-amber-800 dark:text-amber-300">
               {isBn ? 'ডিফল্ট পাসওয়ার্ড সক্রিয়' : 'Default Password Active'}
@@ -152,7 +152,7 @@ export const EmployeeProfileCard = React.memo(function EmployeeProfileCard({
             <button
               type="button"
               onClick={onChangePassword}
-              className="mt-2 text-[0.6875rem] font-semibold text-amber-800 dark:text-amber-200 underline bg-transparent border-none p-0 cursor-pointer"
+              className="mt-1.5 text-[0.6875rem] font-semibold text-amber-800 dark:text-amber-200 underline bg-transparent border-none p-0 cursor-pointer"
             >
               {isBn ? 'এখনই পাসওয়ার্ড পরিবর্তন করুন →' : 'Change Password Now →'}
             </button>
@@ -251,7 +251,7 @@ export const EmployeeProfileCard = React.memo(function EmployeeProfileCard({
 
       {/* Subjects */}
       {teacherSubjects.length > 0 && (
-        <div className="pt-3 border-t border-[var(--border)]/70">
+        <div className="pt-3 border-t border-[var(--border)]">
           <div className="text-[0.6875rem] font-semibold text-[var(--text-muted)] mb-2 flex items-center gap-1.5">
             <BookOpen size={12} />
             <span>{isBn ? 'নির্ধারিত বিষয়সমূহ' : 'Assigned Subjects'}</span>
@@ -260,7 +260,7 @@ export const EmployeeProfileCard = React.memo(function EmployeeProfileCard({
             {teacherSubjects.map((sub) => (
               <span
                 key={sub.id}
-                className="px-2 py-0.5 rounded-full text-[0.6875rem] font-medium bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-secondary)]"
+                className="px-2 py-0.5 rounded-[0.375rem] text-[0.6875rem] font-medium bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-secondary)]"
               >
                 {isBn ? sub.nameBn || sub.name : sub.name}
               </span>
@@ -270,21 +270,21 @@ export const EmployeeProfileCard = React.memo(function EmployeeProfileCard({
       )}
 
       {/* Action Buttons */}
-      <div className="pt-3 border-t border-[var(--border)]/70 flex flex-col gap-2">
+      <div className="pt-3 border-t border-[var(--border)] flex flex-col gap-2">
         <button
           type="button"
           onClick={onChangePassword}
-          className="w-full h-9 rounded-xl bg-[var(--brand)] text-white text-[0.75rem] font-semibold border-none cursor-pointer hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5"
+          className="w-full h-8 rounded-[0.5rem] bg-[var(--brand)] text-white text-[0.75rem] font-semibold border-none cursor-pointer hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5"
         >
-          <KeyRound size={14} />
+          <KeyRound size={13} />
           <span>{isBn ? 'আমার পাসওয়ার্ড পরিবর্তন' : 'Change My Password'}</span>
         </button>
         <button
           type="button"
           onClick={onOpenSettings}
-          className="w-full h-9 rounded-xl bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.75rem] font-medium border border-[var(--border)] cursor-pointer hover:border-[var(--brand)]/40 transition-colors flex items-center justify-center gap-1.5"
+          className="w-full h-8 rounded-[0.5rem] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.75rem] font-medium border border-[var(--border)] cursor-pointer hover:border-[var(--brand)]/40 transition-colors flex items-center justify-center gap-1.5"
         >
-          <Settings size={14} />
+          <Settings size={13} />
           <span>{isBn ? 'অ্যাকাউন্ট সেটিংস' : 'Account Settings'}</span>
         </button>
       </div>

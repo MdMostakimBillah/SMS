@@ -39,6 +39,8 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROLE_LABELS, type InstitutionRole } from '@/lib/navUtils'
 import { usePermissionStore } from '@/store/permissionStore'
+import { useTeacherStore } from '@/store/teacherStore'
+import { useUserAccountStore } from '@/store/userAccountStore'
 import { useSubdomain } from '@/hooks/useSubdomain'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { getNavBase, getSuperAdminViewNavBase, getLogoutRedirect } from '@/lib/navUtils'
@@ -146,13 +148,78 @@ export default React.memo(function Topbar() {
   const setSidebarCollapsed = useAppStore((s) => s.setSidebarCollapsed)
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen)
 
-  // Look up the actual role name from permission store
+  // Look up the actual role name and employee/account profile info for language-aware display & photo
   const staffPermissions = usePermissionStore((s) => s.staffPermissions) ?? []
   const roles = usePermissionStore((s) => s.roles) ?? []
+  const teachers = useTeacherStore((s) => s.teachers) ?? []
+  const accounts = useUserAccountStore((s) => s.accounts) ?? []
   const myStaff = user?.staffId ? staffPermissions.find((s) => s.staffId === user.staffId) : undefined
   const myRole = myStaff ? roles.find((r) => r.id === myStaff.roleId) : undefined
-  const toggleSidebar = useAppStore((s) => s.toggleSidebar)
+
+  const matchedTeacher = useMemo(() => {
+    if (!user) return undefined
+    const syntheticIdMatch = user.email?.match(/^emp_([^@]+)@[^@]+\.internal$/i)?.[1]
+    const cleanUserName = user.name?.trim()
+    return teachers.find(
+      (teacher) =>
+        (user.staffId && teacher.id.toLowerCase() === user.staffId.toLowerCase()) ||
+        (user.studentId && teacher.id.toLowerCase() === user.studentId.toLowerCase()) ||
+        (syntheticIdMatch && teacher.id.toLowerCase() === syntheticIdMatch.toLowerCase()) ||
+        teacher.id === user.id ||
+        (user.email && teacher.email && teacher.email.toLowerCase() === user.email.toLowerCase()) ||
+        (user.role !== 'admin' &&
+          user.role !== 'school_admin' &&
+          user.role !== 'super_admin' &&
+          cleanUserName &&
+          (teacher.nameEn === cleanUserName || teacher.nameBn === cleanUserName))
+    )
+  }, [teachers, user])
+
+  const matchedAccount = useMemo(() => {
+    if (!user) return undefined
+    return accounts.find(
+      (acc) =>
+        acc.id === user.id ||
+        (user.staffId && (acc.staffId === user.staffId || acc.studentId === user.staffId || acc.username === user.staffId)) ||
+        (user.studentId && (acc.studentId === user.studentId || acc.username === user.studentId))
+    )
+  }, [accounts, user])
+
   const isBn = useBn()
+  const profilePhoto = matchedTeacher?.photo || user?.photo || user?.avatar || ''
+  const [avatarImgError, setAvatarImgError] = useState(false)
+  useEffect(() => {
+    setAvatarImgError(false)
+  }, [profilePhoto])
+  const showProfilePhoto = Boolean(profilePhoto && !avatarImgError)
+
+  const profileDisplayName =
+    (matchedTeacher
+      ? isBn
+        ? matchedTeacher.nameBn || matchedTeacher.nameEn
+        : matchedTeacher.nameEn || matchedTeacher.nameBn
+      : matchedAccount
+        ? matchedAccount.role === 'parent'
+          ? matchedAccount.guardianName || user?.name
+          : isBn
+            ? matchedAccount.studentNameBn || matchedAccount.studentNameEn || user?.name
+            : matchedAccount.studentNameEn || matchedAccount.studentNameBn || user?.name
+        : user?.name) || (isBn ? 'ব্যবহারকারী' : 'User')
+
+  const profileRoleLabel =
+    user?.role === 'super_admin'
+      ? isBn ? 'সুপার অ্যাডমিন' : 'Super Admin'
+      : user?.role === 'admin' || user?.role === 'school_admin'
+        ? isBn ? 'প্রশাসক' : 'Admin'
+        : myRole
+          ? isBn ? myRole.nameBn || myRole.name : myRole.name
+          : matchedTeacher?.designation
+            ? matchedTeacher.designation
+            : ROLE_LABELS[user?.role as InstitutionRole]
+              ? isBn ? ROLE_LABELS[user?.role as InstitutionRole].bn : ROLE_LABELS[user?.role as InstitutionRole].en
+              : isBn ? 'শিক্ষক/স্টাফ' : 'Teacher/Staff'
+
+  const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const { isMobile } = useWindowSize()
   const searchDivRef = useRef<HTMLDivElement>(null)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -890,7 +957,7 @@ export default React.memo(function Topbar() {
                 width: '1.625rem',
                 height: '1.625rem',
                 borderRadius: '0.375rem',
-                background: user?.photo ? 'transparent' : 'var(--brand)',
+                background: showProfilePhoto ? 'transparent' : 'var(--brand)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -900,10 +967,16 @@ export default React.memo(function Topbar() {
                 overflow: 'hidden',
               }}
             >
-              {user?.photo ? (
-                <img src={user.photo} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none' }} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {showProfilePhoto ? (
+                <img
+                  src={profilePhoto}
+                  alt={profileDisplayName}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarImgError(true)}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
               ) : (
-                (user?.name || 'U').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()
+                profileDisplayName.split(' ').filter(Boolean).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() || 'U'
               )}
             </div>
         {!isMobile && (
@@ -916,7 +989,7 @@ export default React.memo(function Topbar() {
                     lineHeight: 1,
                   }}
                 >
-                  {user?.name || (isBn ? 'ব্যবহারকারী' : 'User')}
+                  {profileDisplayName}
                 </div>
                 <div
                   style={{
@@ -925,7 +998,7 @@ export default React.memo(function Topbar() {
                     marginTop: '0.0625rem',
                   }}
                 >
-                  {user?.role === 'super_admin' ? (isBn ? 'সুপার অ্যাডমিন' : 'Super Admin') : (user?.role === 'admin' || user?.role === 'school_admin') ? (isBn ? 'প্রশাসক' : 'Admin') : myRole ? (isBn ? (myRole.nameBn || myRole.name) : myRole.name) : ROLE_LABELS[user?.role as InstitutionRole] ? (isBn ? ROLE_LABELS[user?.role as InstitutionRole].bn : ROLE_LABELS[user?.role as InstitutionRole].en) : (isBn ? 'শিক্ষক/স্টাফ' : 'Teacher/Staff')}
+                  {profileRoleLabel}
                 </div>
               </div>
             )}
@@ -949,7 +1022,7 @@ export default React.memo(function Topbar() {
                     width: '2.375rem',
                     height: '2.375rem',
                     borderRadius: '0.625rem',
-                    background: user?.photo ? 'transparent' : 'var(--brand)',
+                    background: showProfilePhoto ? 'transparent' : 'var(--brand)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -960,10 +1033,16 @@ export default React.memo(function Topbar() {
                     overflow: 'hidden',
                   }}
                 >
-                  {user?.photo ? (
-                    <img src={user.photo} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none' }} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  {showProfilePhoto ? (
+                    <img
+                      src={profilePhoto}
+                      alt={profileDisplayName}
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarImgError(true)}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
                   ) : (
-                    (user?.name || 'U').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()
+                    profileDisplayName.split(' ').filter(Boolean).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() || 'U'
                   )}
                 </div>
                 <div>
@@ -974,10 +1053,10 @@ export default React.memo(function Topbar() {
                       color: 'var(--text-primary)',
                     }}
                   >
-                    {user?.name || (isBn ? 'ব্যবহারকারী' : 'User')}
+                    {profileDisplayName}
                   </div>
                   <div style={{ fontSize: '0.625rem', color: 'var(--text-muted)' }}>
-                  {user?.role === 'super_admin' ? (isBn ? 'সুপার অ্যাডমিন' : 'Super Admin') : (user?.role === 'admin' || user?.role === 'school_admin') ? (isBn ? 'প্রশাসক' : 'Admin') : myRole ? (isBn ? (myRole.nameBn || myRole.name) : myRole.name) : ROLE_LABELS[user?.role as InstitutionRole] ? (isBn ? ROLE_LABELS[user?.role as InstitutionRole].bn : ROLE_LABELS[user?.role as InstitutionRole].en) : (isBn ? 'শিক্ষক/স্টাফ' : 'Teacher/Staff')}
+                    {profileRoleLabel}
                   </div>
                 </div>
               </div>

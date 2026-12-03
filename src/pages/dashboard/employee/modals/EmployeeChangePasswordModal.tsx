@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Lock, Eye, EyeOff, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useUserAccountStore } from '@/store/userAccountStore'
@@ -88,15 +89,15 @@ export const EmployeeChangePasswordModal = React.memo(function EmployeeChangePas
     }
   }
 
-  return (
+  const modalContent = (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 shadow-xl space-y-4">
+      <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-5 shadow-xl space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[var(--brand)]/10 text-[var(--brand)] flex items-center justify-center">
-              <Lock size={16} />
+            <div className="w-8 h-8 rounded-[0.5rem] bg-[var(--brand)]/10 text-[var(--brand)] flex items-center justify-center">
+              <Lock size={15} />
             </div>
-            <h3 className="text-[1rem] font-bold text-[var(--text-primary)] m-0">
+            <h3 className="text-[0.9375rem] font-semibold text-[var(--text-primary)] m-0">
               {isBn ? 'পাসওয়ার্ড পরিবর্তন করুন' : 'Change Account Password'}
             </h3>
           </div>
@@ -104,7 +105,7 @@ export const EmployeeChangePasswordModal = React.memo(function EmployeeChangePas
             type="button"
             onClick={onClose}
             aria-label={isBn ? 'বন্ধ করুন' : 'Close'}
-            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none cursor-pointer"
+            className="p-1.5 rounded-[0.375rem] text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-transparent border-none cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -118,10 +119,11 @@ export const EmployeeChangePasswordModal = React.memo(function EmployeeChangePas
             <div className="relative">
               <input
                 type={showCurrent ? 'text' : 'password'}
+                autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => { setCurrentPassword(e.target.value); setError('') }}
                 placeholder={isBn ? 'বর্তমান পাসওয়ার্ড' : 'Enter current password'}
-                className="w-full h-10 px-3 pr-10 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
+                className="w-full h-9 px-3 pr-10 rounded-[0.5rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
                 required
               />
               <button
@@ -141,10 +143,11 @@ export const EmployeeChangePasswordModal = React.memo(function EmployeeChangePas
             <div className="relative">
               <input
                 type={showNew ? 'text' : 'password'}
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => { setNewPassword(e.target.value); setError('') }}
                 placeholder={isBn ? 'কমপক্ষে ৬ অক্ষর' : 'Min 6 characters'}
-                className="w-full h-10 px-3 pr-10 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
+                className="w-full h-9 px-3 pr-10 rounded-[0.5rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
                 required
               />
               <button
@@ -163,23 +166,24 @@ export const EmployeeChangePasswordModal = React.memo(function EmployeeChangePas
             </label>
             <input
               type="password"
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => { setConfirmPassword(e.target.value); setError('') }}
               placeholder={isBn ? 'পুনরায় লিখুন' : 'Re-enter new password'}
-              className="w-full h-10 px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
+              className="w-full h-9 px-3 rounded-[0.5rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
               required
             />
           </div>
 
           {error && (
-            <div className="px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/20 text-[0.75rem] text-[var(--red)] flex items-center gap-2">
+            <div className="px-3 py-2 rounded-[0.5rem] bg-red-500/10 border border-red-500/20 text-[0.75rem] text-[var(--red)] flex items-center gap-2">
               <AlertTriangle size={14} className="shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[0.75rem] text-emerald-600 flex items-center gap-2">
+            <div className="px-3 py-2 rounded-[0.5rem] bg-emerald-500/10 border border-emerald-500/20 text-[0.75rem] text-emerald-600 flex items-center gap-2">
               <CheckCircle2 size={14} className="shrink-0" />
               <span>{isBn ? 'পাসওয়ার্ড সফলভাবে পরিবর্তিত হয়েছে!' : 'Password updated successfully!'}</span>
             </div>
@@ -189,14 +193,14 @@ export const EmployeeChangePasswordModal = React.memo(function EmployeeChangePas
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 h-9 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-medium cursor-pointer"
+              className="flex-1 h-9 rounded-[0.5rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] text-[0.8125rem] font-medium cursor-pointer"
             >
               {isBn ? 'বাতিল' : 'Cancel'}
             </button>
             <button
               type="submit"
               disabled={saving || success}
-              className="flex-1 h-9 rounded-xl bg-[var(--brand)] text-white text-[0.8125rem] font-semibold border-none cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+              className="flex-1 h-9 rounded-[0.5rem] bg-[var(--brand)] text-white text-[0.8125rem] font-semibold border-none cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
               {saving && <Loader2 size={14} className="animate-spin" />}
               <span>{isBn ? 'সংরক্ষণ করুন' : 'Update Password'}</span>
@@ -206,4 +210,6 @@ export const EmployeeChangePasswordModal = React.memo(function EmployeeChangePas
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent
 })

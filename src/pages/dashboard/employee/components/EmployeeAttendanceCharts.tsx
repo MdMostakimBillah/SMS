@@ -38,26 +38,26 @@ export const EmployeeAttendanceCharts = React.memo(function EmployeeAttendanceCh
   const num = (v: number | string) => (isBn ? toBnNum(v) : String(v))
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       {/* Row 1: Daily Attendance Bar Graph + Status Breakdown Donut */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-3.5">
         {/* Daily Attendance Chart */}
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 shadow-xs">
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)]">
           <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
             <div className="flex items-center gap-2">
-              <div className="w-[0.1875rem] h-3.5 rounded-sm bg-[var(--brand)]" />
-              <h3 className="text-[0.875rem] font-semibold text-[var(--text-primary)] m-0">
+              <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[var(--brand)] shrink-0" />
+              <h3 className="text-[0.8125rem] font-semibold text-[var(--text-primary)] m-0">
                 {isBn ? 'আমার দৈনিক উপস্থিতি গ্রাফ' : 'My Daily Attendance Trend'}
               </h3>
             </div>
 
-            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border)]">
+            <div className="flex items-center gap-1 p-0.5 rounded-[0.5rem] bg-[var(--bg-secondary)] border border-[var(--border)]">
               {PERIOD_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => onPeriodChange(opt.id)}
-                  className={`px-2 py-1 rounded-md text-[0.6875rem] font-medium border-none cursor-pointer transition-colors ${
+                  className={`px-2 py-1 rounded-[0.375rem] text-[0.6875rem] font-medium border-none cursor-pointer transition-colors ${
                     period === opt.id
                       ? 'bg-[var(--brand)] text-white'
                       : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -114,10 +114,10 @@ export const EmployeeAttendanceCharts = React.memo(function EmployeeAttendanceCh
         </div>
 
         {/* Status Distribution Donut */}
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 shadow-xs flex flex-col">
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)] flex flex-col">
           <div className="flex items-center gap-2 mb-3">
-            <div className="w-[0.1875rem] h-3.5 rounded-sm bg-[#10b981]" />
-            <h3 className="text-[0.875rem] font-semibold text-[var(--text-primary)] m-0">
+            <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[#10b981] shrink-0" />
+            <h3 className="text-[0.8125rem] font-semibold text-[var(--text-primary)] m-0">
               {isBn ? 'উপস্থিতির সারাংশ' : 'Attendance Breakdown'}
             </h3>
           </div>
@@ -147,7 +147,7 @@ export const EmployeeAttendanceCharts = React.memo(function EmployeeAttendanceCh
               </div>
               <div className="grid grid-cols-2 gap-1.5 text-[0.6875rem]">
                 {metrics.statusBreakdown.map((item) => (
-                  <div key={item.name} className="flex items-center justify-between px-2 py-1 rounded-lg bg-[var(--bg-secondary)]">
+                  <div key={item.name} className="flex items-center justify-between px-2 py-1 rounded-[0.375rem] bg-[var(--bg-secondary)]">
                     <span className="flex items-center gap-1.5 text-[var(--text-secondary)] truncate">
                       <span className="w-2 h-2 rounded-full shrink-0" style={{ background: item.color }} />
                       <span className="truncate">{item.name}</span>
@@ -167,13 +167,13 @@ export const EmployeeAttendanceCharts = React.memo(function EmployeeAttendanceCh
       </div>
 
       {/* Row 2: 6-Month Attendance Rate Graph + Recent Punch Log */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
         {/* 6-Month Attendance % Chart */}
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 shadow-xs">
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)]">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <div className="w-[0.1875rem] h-3.5 rounded-sm bg-[#6366f1]" />
-              <h3 className="text-[0.875rem] font-semibold text-[var(--text-primary)] m-0">
+              <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[#6366f1] shrink-0" />
+              <h3 className="text-[0.8125rem] font-semibold text-[var(--text-primary)] m-0">
                 {isBn ? '৬ মাসের উপস্থিতির হার (%)' : '6-Month Attendance Rate (%)'}
               </h3>
             </div>
@@ -200,10 +200,10 @@ export const EmployeeAttendanceCharts = React.memo(function EmployeeAttendanceCh
         </div>
 
         {/* Recent Punch / Attendance Log */}
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 shadow-xs">
+        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)]">
           <div className="flex items-center gap-2 mb-3">
-            <div className="w-[0.1875rem] h-3.5 rounded-sm bg-[#06b6d4]" />
-            <h3 className="text-[0.875rem] font-semibold text-[var(--text-primary)] m-0">
+            <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[#06b6d4] shrink-0" />
+            <h3 className="text-[0.8125rem] font-semibold text-[var(--text-primary)] m-0">
               {isBn ? 'সাম্প্রতিক উপস্থিতি ও পাঞ্চ লগ' : 'Recent Attendance & Punch Log'}
             </h3>
           </div>

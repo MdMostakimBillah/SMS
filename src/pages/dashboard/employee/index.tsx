@@ -230,7 +230,6 @@ export const EmployeeDashboard = React.memo(function EmployeeDashboard({
       sub: isBn ? `${num(attMetrics.presentDays)}/${num(attMetrics.totalWorkingDays)} দিন` : `${attMetrics.presentDays}/${attMetrics.totalWorkingDays} days`,
       icon: CalendarCheck,
       color: 'var(--brand)',
-      bg: 'var(--brand-light)',
     },
     {
       label: isBn ? 'সময়মতো উপস্থিত' : 'On-Time Rate',
@@ -238,28 +237,25 @@ export const EmployeeDashboard = React.memo(function EmployeeDashboard({
       sub: isBn ? `${num(attMetrics.lateDays)} দিন বিলম্বে` : `${attMetrics.lateDays} late arrivals`,
       icon: CheckCircle2,
       color: 'var(--green)',
-      bg: 'var(--green-light)',
     },
     {
       label: isBn ? 'কর্মদক্ষতা স্কোর' : 'Performance Score',
       value: `${num(perfMetrics.compositeScore)}%`,
       sub: isBn ? 'সামগ্রিক মূল্যায়ন' : 'Composite index',
       icon: TrendingUp,
-      color: 'var(--purple)',
-      bg: 'var(--purple-light)',
+      color: '#8b5cf6',
     },
     {
       label: isBn ? 'সাপ্তাহিক ক্লাস' : 'Weekly Classes',
       value: num(perfMetrics.totalWeeklyClasses),
-      sub: isBn ? `${num(authorizedModules.length)} টি অনুমোদিত মডিউল` : `${authorizedModules.length} authorized modules`,
+      sub: isBn ? `${num(authorizedModules.length)} টি অনুমোদিত মডিউল` : `${authorizedModules.length} modules granted`,
       icon: BookOpen,
       color: 'var(--amber)',
-      bg: 'var(--amber-light)',
     },
   ]
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="space-y-3.5 pb-6">
       <DashboardHeader
         isBn={isBn}
         isMobile={isMobile}
@@ -272,37 +268,39 @@ export const EmployeeDashboard = React.memo(function EmployeeDashboard({
         schoolName={schoolName}
         onRefresh={onRefresh}
         onAddNewTask={onAddNewTask}
+        showAdminActions={false}
+        disableFadeUp
       />
 
       {/* Main 2-column Employee Layout: Dashboard Data (Left) + Profile Card (Right Side) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_21rem] gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-3.5 items-start">
         {/* Left Main Column */}
-        <div className="min-w-0 space-y-4">
-          {/* 4 Hero KPI Cards */}
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="min-w-0 space-y-3.5">
+          {/* 4 Minimal KPI Cards matching Admin Dashboard StatsRow */}
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
             {kpiCards.map((card) => {
               const Icon = card.icon
               return (
                 <div
                   key={card.label}
-                  className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-3.5 sm:p-4 shadow-xs flex items-center justify-between gap-2"
+                  className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.625rem] px-3.5 py-3 sm:px-4 sm:py-[0.875rem] shadow-[var(--shadow-xs)] flex items-center gap-3"
                 >
+                  <div
+                    className="w-8 h-8 rounded-[0.375rem] flex items-center justify-center shrink-0"
+                    style={{ background: 'transparent', color: card.color }}
+                  >
+                    <Icon size={14} />
+                  </div>
                   <div className="min-w-0">
-                    <div className="text-[0.6875rem] font-medium text-[var(--text-muted)] truncate">
-                      {card.label}
-                    </div>
-                    <div className="text-[1.375rem] sm:text-[1.5rem] font-bold text-[var(--text-primary)] leading-tight mt-0.5">
+                    <div className="text-[1rem] sm:text-[1.125rem] font-bold text-[var(--text-primary)] leading-[1.2] tabular-nums">
                       {card.value}
                     </div>
-                    <div className="text-[0.6875rem] text-[var(--text-secondary)] truncate mt-0.5">
+                    <div className="text-[0.6875rem] text-[var(--text-secondary)] leading-snug mt-0.5">
+                      {card.label}
+                    </div>
+                    <div className="text-[0.625rem] text-[var(--text-muted)] leading-snug">
                       {card.sub}
                     </div>
-                  </div>
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                    style={{ background: card.bg, color: card.color }}
-                  >
-                    <Icon size={18} />
                   </div>
                 </div>
               )

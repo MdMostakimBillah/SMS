@@ -656,21 +656,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         const resolvedSlug = activeSlug || matchedAccount.schoolId || 'default'
         useUserAccountStore.getState().recordAccountLogin(matchedAccount.id)
+        const isBnLang = useAppStore.getState().language === 'bn'
+        const matchedTeacher = useTeacherStore.getState().teachers.find(
+          (t) =>
+            (matchedAccount.staffId && t.id === matchedAccount.staffId) ||
+            (matchedAccount.studentId && t.id === matchedAccount.studentId) ||
+            t.id === matchedAccount.username ||
+            (matchedAccount.email && t.email && t.email.toLowerCase() === matchedAccount.email.toLowerCase())
+        )
+        const resolvedPhoto = matchedTeacher?.photo || null
+        const resolvedName =
+          matchedAccount.role === 'parent'
+            ? matchedAccount.guardianName || 'Guardian'
+            : matchedTeacher
+              ? isBnLang
+                ? matchedTeacher.nameBn || matchedTeacher.nameEn
+                : matchedTeacher.nameEn || matchedTeacher.nameBn
+              : isBnLang
+                ? matchedAccount.studentNameBn || matchedAccount.studentNameEn
+                : matchedAccount.studentNameEn || matchedAccount.studentNameBn
         const userObj: User = {
           id: matchedAccount.id,
           email: matchedAccount.email || `${matchedAccount.username}@portal.local`,
-          name:
-            matchedAccount.role === 'teacher' || matchedAccount.role === 'student'
-              ? matchedAccount.studentNameBn || matchedAccount.studentNameEn
-              : matchedAccount.guardianName || 'Guardian',
+          name: resolvedName,
           role: matchedAccount.role,
           schoolId: matchedAccount.schoolId,
           schoolName: matchedAccount.schoolName || inst?.name || null,
-          avatar: null,
+          avatar: resolvedPhoto,
           subdomain: resolvedSlug,
           schoolDomain: resolvedSlug,
           staffId: matchedAccount.staffId || (matchedAccount.role === 'teacher' ? matchedAccount.studentId : undefined),
-          photo: null,
+          photo: resolvedPhoto,
           studentId: matchedAccount.studentId,
         }
         setUser(userObj)
