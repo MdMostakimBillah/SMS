@@ -16,6 +16,7 @@ import {
   IdCard,
 } from 'lucide-react'
 import { StaffAvatar } from '@/components/shared/StaffAvatar'
+import { useWindowSize } from '@/hooks/useWindowSize'
 import type { Teacher, Department, Subject } from '@/pages/teachers/types'
 import type { UserAccount } from '@/store/userAccountStore'
 import type { RolePerm } from '@/store/permissionStore'
@@ -46,6 +47,7 @@ export const EmployeeProfileCard = React.memo(function EmployeeProfileCard({
   onChangePassword,
   onOpenSettings,
 }: Props) {
+  const { isDesktop } = useWindowSize()
   const displayName = teacher
     ? isBn
       ? teacher.nameBn || teacher.nameEn
@@ -87,8 +89,19 @@ export const EmployeeProfileCard = React.memo(function EmployeeProfileCard({
   return (
     <aside
       aria-label={isBn ? 'কর্মচারী প্রোফাইল কার্ড' : 'Employee Profile Card'}
-      className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)] space-y-3.5 lg:sticky lg:top-4"
+      className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)] flex flex-col justify-between gap-3.5"
+      style={
+        isDesktop
+          ? {
+              position: 'sticky',
+              top: 0,
+              height: 'calc(100vh - 6.375rem)',
+              overflowY: 'auto',
+            }
+          : undefined
+      }
     >
+      <div className="space-y-3.5">
       {/* Top Banner + Avatar */}
       <div className="flex flex-col items-center text-center pb-3.5 border-b border-[var(--border)]">
         <div className="relative mb-2.5">
@@ -269,8 +282,10 @@ export const EmployeeProfileCard = React.memo(function EmployeeProfileCard({
         </div>
       )}
 
-      {/* Action Buttons */}
-      <div className="pt-3 border-t border-[var(--border)] flex flex-col gap-2">
+      </div>
+
+      {/* Action Buttons anchored at bottom of full-height panel */}
+      <div className="pt-3 border-t border-[var(--border)] flex flex-col gap-2 shrink-0">
         <button
           type="button"
           onClick={onChangePassword}

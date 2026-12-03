@@ -227,117 +227,107 @@ export const EmployeeDashboard = React.memo(function EmployeeDashboard({
     {
       label: isBn ? 'উপস্থিতির হার' : 'Attendance Rate',
       value: `${num(attMetrics.attendanceRate)}%`,
-      sub: isBn ? `${num(attMetrics.presentDays)}/${num(attMetrics.totalWorkingDays)} দিন` : `${attMetrics.presentDays}/${attMetrics.totalWorkingDays} days`,
       icon: CalendarCheck,
       color: 'var(--brand)',
     },
     {
       label: isBn ? 'সময়মতো উপস্থিত' : 'On-Time Rate',
       value: `${num(attMetrics.punctualityRate)}%`,
-      sub: isBn ? `${num(attMetrics.lateDays)} দিন বিলম্বে` : `${attMetrics.lateDays} late arrivals`,
       icon: CheckCircle2,
       color: 'var(--green)',
     },
     {
       label: isBn ? 'কর্মদক্ষতা স্কোর' : 'Performance Score',
       value: `${num(perfMetrics.compositeScore)}%`,
-      sub: isBn ? 'সামগ্রিক মূল্যায়ন' : 'Composite index',
       icon: TrendingUp,
       color: '#8b5cf6',
     },
     {
       label: isBn ? 'সাপ্তাহিক ক্লাস' : 'Weekly Classes',
       value: num(perfMetrics.totalWeeklyClasses),
-      sub: isBn ? `${num(authorizedModules.length)} টি অনুমোদিত মডিউল` : `${authorizedModules.length} modules granted`,
       icon: BookOpen,
       color: 'var(--amber)',
     },
   ]
 
   return (
-    <div className="space-y-3.5 pb-6">
-      <DashboardHeader
-        isBn={isBn}
-        isMobile={isMobile}
-        userName={currentTeacher ? (isBn ? currentTeacher.nameBn || currentTeacher.nameEn : currentTeacher.nameEn) : (activeUser.name || '')}
-        storageMode={storageMode}
-        isRefreshing={isRefreshing}
-        lastSyncAt={lastSyncAt}
-        syncError={syncError}
-        schoolSlug={schoolSlug}
-        schoolName={schoolName}
-        onRefresh={onRefresh}
-        onAddNewTask={onAddNewTask}
-        showAdminActions={false}
-        disableFadeUp
-      />
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-3.5 items-start">
+      {/* Left Main Column */}
+      <div className="min-w-0 space-y-3.5">
+        <DashboardHeader
+          isBn={isBn}
+          isMobile={isMobile}
+          userName={currentTeacher ? (isBn ? currentTeacher.nameBn || currentTeacher.nameEn : currentTeacher.nameEn) : (activeUser.name || '')}
+          storageMode={storageMode}
+          isRefreshing={isRefreshing}
+          lastSyncAt={lastSyncAt}
+          syncError={syncError}
+          schoolSlug={schoolSlug}
+          schoolName={schoolName}
+          onRefresh={onRefresh}
+          onAddNewTask={onAddNewTask}
+          showAdminActions={false}
+          disableFadeUp
+        />
 
-      {/* Main 2-column Employee Layout: Dashboard Data (Left) + Profile Card (Right Side) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-3.5 items-start">
-        {/* Left Main Column */}
-        <div className="min-w-0 space-y-3.5">
-          {/* 4 Minimal KPI Cards matching Admin Dashboard StatsRow */}
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
-            {kpiCards.map((card) => {
-              const Icon = card.icon
-              return (
+        {/* 4 Minimal KPI Cards matching Admin Dashboard StatsRow */}
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
+          {kpiCards.map((card) => {
+            const Icon = card.icon
+            return (
+              <div
+                key={card.label}
+                className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.625rem] px-3.5 py-3 sm:px-4 sm:py-[0.875rem] shadow-[var(--shadow-xs)] flex items-center gap-3"
+              >
                 <div
-                  key={card.label}
-                  className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.625rem] px-3.5 py-3 sm:px-4 sm:py-[0.875rem] shadow-[var(--shadow-xs)] flex items-center gap-3"
+                  className="w-8 h-8 rounded-[0.375rem] flex items-center justify-center shrink-0"
+                  style={{ background: 'transparent', color: card.color }}
                 >
-                  <div
-                    className="w-8 h-8 rounded-[0.375rem] flex items-center justify-center shrink-0"
-                    style={{ background: 'transparent', color: card.color }}
-                  >
-                    <Icon size={14} />
+                  <Icon size={14} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[1rem] sm:text-[1.125rem] font-bold text-[var(--text-primary)] leading-[1.2] tabular-nums">
+                    {card.value}
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-[1rem] sm:text-[1.125rem] font-bold text-[var(--text-primary)] leading-[1.2] tabular-nums">
-                      {card.value}
-                    </div>
-                    <div className="text-[0.6875rem] text-[var(--text-secondary)] leading-snug mt-0.5">
-                      {card.label}
-                    </div>
-                    <div className="text-[0.625rem] text-[var(--text-muted)] leading-snug">
-                      {card.sub}
-                    </div>
+                  <div className="text-[0.6875rem] text-[var(--text-secondary)] leading-snug mt-0.5">
+                    {card.label}
                   </div>
                 </div>
-              )
-            })}
-          </div>
-
-          {/* Employee Attendance Graphs & Logs */}
-          <EmployeeAttendanceCharts
-            isBn={isBn}
-            period={period}
-            onPeriodChange={setPeriod}
-            metrics={attMetrics}
-          />
-
-          {/* Employee Performance Charts, Class Schedule, HR Milestones & Authorized Modules */}
-          <EmployeePerformanceSection
-            isBn={isBn}
-            navBase={navBase}
-            performance={perfMetrics}
-            authorizedModules={authorizedModules}
-          />
+              </div>
+            )
+          })}
         </div>
 
-        {/* Right Side Column: Employee Profile Card */}
-        <EmployeeProfileCard
+        {/* Employee Attendance Graphs & Logs */}
+        <EmployeeAttendanceCharts
           isBn={isBn}
-          user={activeUser}
-          teacher={currentTeacher}
-          department={department}
-          subjects={subjects}
-          account={employeeAccount}
-          role={permRole}
-          permittedModuleCount={authorizedModules.length}
-          onChangePassword={() => setShowChangePwModal(true)}
-          onOpenSettings={() => navigate(`${navBase}/settings?panel=email-password&tab=password`)}
+          period={period}
+          onPeriodChange={setPeriod}
+          metrics={attMetrics}
+        />
+
+        {/* Employee Performance Charts, Class Schedule, HR Milestones & Authorized Modules */}
+        <EmployeePerformanceSection
+          isBn={isBn}
+          navBase={navBase}
+          performance={perfMetrics}
+          authorizedModules={authorizedModules}
         />
       </div>
+
+      {/* Right Side Column: Fixed Screen-Height Employee Profile Card */}
+      <EmployeeProfileCard
+        isBn={isBn}
+        user={activeUser}
+        teacher={currentTeacher}
+        department={department}
+        subjects={subjects}
+        account={employeeAccount}
+        role={permRole}
+        permittedModuleCount={authorizedModules.length}
+        onChangePassword={() => setShowChangePwModal(true)}
+        onOpenSettings={() => navigate(`${navBase}/settings?panel=email-password&tab=password`)}
+      />
 
       {showChangePwModal && (
         <EmployeeChangePasswordModal
