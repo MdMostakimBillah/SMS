@@ -22,8 +22,15 @@ import { useClassStore } from '@/store/classStore'
 import { getSlug } from '@/lib/storage'
 import { isLocalComputerMode } from '@/lib/storageMode'
 import { authApi } from '@/lib/api'
+import { useAuth } from '@/contexts/AuthContext'
 import { usePermission } from '@/hooks/usePermission'
 import { StaffPermissionMatrix } from './StaffPermissionMatrix'
+import {
+  assignEmployeesToRoles,
+  isStaffCategory,
+  resolveActiveSchoolTarget,
+  resolveDefaultRoleIdForEmployee,
+} from '@/lib/employeeRoleSync'
 
 interface Props {
   isBn: boolean
@@ -32,6 +39,7 @@ interface Props {
 
 export function StaffPermissionsPanel({ isBn, onBack }: Props) {
   const bn = isBn
+  const { user } = useAuth()
   const teachers = useTeacherStore((s) => s.teachers)
   const departments = useTeacherStore((s) => s.departments)
   const institution = useClassStore((s) => s.institution)
@@ -57,11 +65,13 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
     syncFromTeachers,
   } = useUserAccountStore()
 
-  // Ensure standard roles, teachers, classes, and teacher login accounts exist
+  // Ensure standard roles, permissions, teachers, classes, and teacher login accounts exist
   useEffect(() => {
-    void useTeacherStore.getState().syncFromServer()
-    void useClassStore.getState().syncFromServer()
-  }, [])
+    const target = resolveActiveSchoolTarget(user?.schoolId)
+    void usePermissionStore.getState().syncFromServer(target)
+    void useTeacherStore.getState().syncFromServer(target)
+    void useClassStore.getState().syncFromServer(target)
+  }, [user?.schoolId])
 
   useEffect(() => {
     if (roles.length === 0) {
@@ -90,6 +100,7 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
   // Inline per-employee password editor
   const [editingPwFor, setEditingPwFor] = useState<string | null>(null)
   const [customPwValue, setCustomPwValue] = useState('')
+  const [quickRoleMap, setQuickRoleMap] = useState<Record<string, string>>({})
 
   useEffect(() => {
     setDefaultPwInput(defaultEmployeePassword || '123456')
@@ -158,6 +169,21 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
     setNewRoleId('')
     setShowAdd(false)
     setSelectedStaff(id)
+  }
+
+  const handleQuickAssignEmployee = (teacherId: string) => {
+    const teacher = teachers.find((t) => t.id === teacherId)
+    if (!teacher) return
+    const targetRoleId = quickRoleMap[teacherId] || resolveDefaultRoleIdForEmployee(teacher, roles)
+    if (!targetRoleId) return
+    const ids = assignEmployeesToRoles([teacher], targetRoleId)
+    if (ids[0]) setSelectedStaff(ids[0])
+  }
+
+  const handleAssignAllUnassigned = () => {
+    if (availableTeachers.length === 0) return
+    const ids = assignEmployeesToRoles(availableTeachers)
+    if (ids[0] && !selectedStaff) setSelectedStaff(ids[0])
   }
 
   const handleDelete = (id: string) => {
@@ -451,6 +477,82 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
             )
           })}
         </div>
+
+        {/* Unassigned Teachers & Staff directory so existing institution staff/teachers appear immediately */}
+        {canManageRoles && availableTeachers.length > 0 && (
+          <div className="p-3.5 rounded-xl border border-amber-500/25 bg-amber-500/5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-[0.8125rem] font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                <Users size={14} className="text-[var(--amber)]" />
+                <span>
+                  {bn
+                    ? `অনির্ধারিত শিক্ষক ও স্টাফ (${availableTeachers.length})`
+                    : `Unassigned Teachers & Staff (${availableTeachers.length})`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleAssignAllUnassigned}
+                className="h-7 px-2.5 rounded-lg bg-[var(--brand)] text-white text-[0.6875rem] font-semibold border-none cursor-pointer hover:opacity-90"
+              >
+                {bn ? `সবাইকে অ্যাক্সেস দিন (${availableTeachers.length})` : `Add All to Roles (${availableTeachers.length})`}
+              </button>
+            </div>
+            <div className="space-y-1.5 max-h-56 overflow-y-auto">
+              {availableTeachers.map((t) => {
+                const isStaff = isStaffCategory(t)
+                const roleChoice = quickRoleMap[t.id] || resolveDefaultRoleIdForEmployee(t, roles)
+                return (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between gap-2 p-2 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[0.75rem] font-medium text-[var(--text-primary)] truncate">
+                          {bn ? t.nameBn || t.nameEn : t.nameEn || t.nameBn}
+                        </span>
+                        <span
+                          className={`text-[0.5625rem] px-1.5 py-0.5 rounded font-medium ${
+                            isStaff
+                              ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
+                              : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                          }`}
+                        >
+                          {isStaff ? (bn ? 'স্টাফ' : 'Staff') : (bn ? 'শিক্ষক' : 'Teacher')}
+                        </span>
+                      </div>
+                      <div className="text-[0.625rem] text-[var(--text-muted)] font-mono">
+                        {t.id}{t.designation ? ` · ${t.designation}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <select
+                        value={roleChoice}
+                        onChange={(e) => setQuickRoleMap((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                        aria-label={`Quick role for ${t.id}`}
+                        className="h-7 px-2 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] text-[0.6875rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
+                      >
+                        {roles.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {bn ? r.nameBn || r.name : r.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickAssignEmployee(t.id)}
+                        className="h-7 px-2.5 rounded-lg bg-[var(--brand)] text-white text-[0.6875rem] font-semibold border-none cursor-pointer hover:opacity-90"
+                      >
+                        {bn ? 'যুক্ত করুন' : 'Assign'}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Add Staff */}
         {showAdd ? (

@@ -2,13 +2,14 @@ import type { ComponentProps } from 'react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { RoleEditor } from './RoleEditor'
+import { RolesList } from './RolesList'
 import { StaffPermissionsPanel } from './StaffPermissions'
 import { AuthContext, type User } from '@/contexts/AuthContext'
 import { usePermissionStore } from '@/store/permissionStore'
 import { useTeacherStore } from '@/store/teacherStore'
 import { useClassStore } from '@/store/classStore'
 import { useUserAccountStore } from '@/store/userAccountStore'
-import { authApi } from '@/lib/api'
+import { authApi, schoolsApi } from '@/lib/api'
 import type { Teacher } from '@/pages/teachers/types'
 
 type AuthValue = NonNullable<ComponentProps<typeof AuthContext.Provider>['value']>
@@ -131,6 +132,17 @@ describe('RoleEditor & StaffPermissionsPanel teacher assignment', () => {
     })
 
     vi.spyOn(authApi, 'setStaffPassword').mockResolvedValue({ success: true } as any)
+    vi.spyOn(schoolsApi, 'getPermissions').mockResolvedValue({
+      roles: [],
+      staffPermissions: [],
+      updatedAt: 0,
+    })
+    vi.spyOn(schoolsApi, 'savePermissions').mockResolvedValue({
+      success: true,
+      roles: [],
+      staffPermissions: [],
+      updatedAt: Date.now(),
+    })
   })
 
   it('syncs teachers on mount, adds a teacher with empty nameBn in Bangla mode, and renders fallback name', async () => {
@@ -244,6 +256,89 @@ describe('RoleEditor & StaffPermissionsPanel teacher assignment', () => {
       const entries = usePermissionStore.getState().staffPermissions.filter((s) => s.staffId === 'TCH-001')
       expect(entries).toHaveLength(1)
       expect(entries[0].roleId).toBe('role-class_teacher')
+    })
+  })
+
+  it('assigns multiple teachers even when they share the same contact email and saves to server in cloud mode', async () => {
+    useTeacherStore.setState({
+      teachers: [
+        makeTeacher({ id: 'TCH-A', nameEn: 'Teacher Alpha', email: 'shared@school.bd' }),
+        makeTeacher({ id: 'TCH-B', nameEn: 'Teacher Beta', email: 'shared@school.bd' }),
+      ],
+      syncFromServer: syncTeachersMock,
+    })
+
+    render(
+      <AuthContext.Provider value={makeAuth(adminUser)}>
+        <RoleEditor isBn={false} roleId="role-class_teacher" onBack={() => {}} />
+      </AuthContext.Provider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Teachers' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Teacher Alpha/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /Teacher Beta/i }))
+
+    await waitFor(() => {
+      const assigned = usePermissionStore.getState().staffPermissions.filter((s) => s.roleId === 'role-class_teacher')
+      expect(assigned.map((s) => s.staffId).sort()).toEqual(['TCH-A', 'TCH-B'])
+      expect(schoolsApi.savePermissions).toHaveBeenCalled()
+    })
+  })
+
+  it('shows unassigned teachers and staff in RolesList and supports 1-click auto-assign to matching roles', async () => {
+    useTeacherStore.setState({
+      teachers: [
+        makeTeacher({ id: 'TCH-10', nameEn: 'Rahim Teacher', category: 'teacher', designation: 'Senior Teacher' }),
+        makeTeacher({ id: 'STF-20', nameEn: 'Karim Accountant', category: 'staff', designation: 'Accountant' }),
+      ],
+      syncFromServer: syncTeachersMock,
+    })
+
+    render(
+      <AuthContext.Provider value={makeAuth(adminUser)}>
+        <RolesList isBn={false} onBack={() => {}} onCreateRole={() => {}} onEditRole={() => {}} />
+      </AuthContext.Provider>
+    )
+
+    expect(screen.getByText(/Unassigned Teachers & Staff \(2\)/i)).toBeInTheDocument()
+    expect(screen.getByText('Rahim Teacher')).toBeInTheDocument()
+    expect(screen.getByText('Karim Accountant')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Add All Teachers & Staff \(2\)/i }))
+
+    await waitFor(() => {
+      const perms = usePermissionStore.getState().staffPermissions
+      expect(perms.find((s) => s.staffId === 'TCH-10')?.roleId).toBe('role-teacher')
+      expect(perms.find((s) => s.staffId === 'STF-20')?.roleId).toBe('role-accountant')
+    })
+  })
+
+  it('filters between Teachers and Staff in RoleEditor picker and assigns both categories', async () => {
+    useTeacherStore.setState({
+      teachers: [
+        makeTeacher({ id: 'TCH-10', nameEn: 'Rahim Teacher', category: 'teacher', designation: 'Teacher' }),
+        makeTeacher({ id: 'STF-20', nameEn: 'Hasan Office Staff', category: 'staff', designation: 'Office Assistant' }),
+      ],
+      syncFromServer: syncTeachersMock,
+    })
+
+    render(
+      <AuthContext.Provider value={makeAuth(adminUser)}>
+        <RoleEditor isBn={false} roleId="role-teacher" onBack={() => {}} />
+      </AuthContext.Provider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Teachers' }))
+    expect(await screen.findByRole('button', { name: /Rahim Teacher/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Hasan Office Staff/i })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Staff' }))
+    expect(screen.queryByRole('button', { name: /Rahim Teacher/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Hasan Office Staff/i })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Add All \(1\)/i }))
+    await waitFor(() => {
+      expect(usePermissionStore.getState().staffPermissions.find((s) => s.staffId === 'STF-20')?.roleId).toBe('role-teacher')
     })
   })
 })

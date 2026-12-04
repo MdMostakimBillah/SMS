@@ -13,7 +13,9 @@ import { useClassStore } from '@/store/classStore'
 import { getSlug } from '@/lib/storage'
 import { isLocalComputerMode } from '@/lib/storageMode'
 import { authApi } from '@/lib/api'
+import { useAuth } from '@/contexts/AuthContext'
 import { usePermission } from '@/hooks/usePermission'
+import { isStaffCategory, resolveActiveSchoolTarget } from '@/lib/employeeRoleSync'
 import { PERMISSION_TREE, getPermissionNode, ROLE_TEMPLATES, DATA_SCOPE_OPTIONS, type PermissionNode, type ActionSet, createActionSet } from '@/lib/permissionConfig'
 import type { PermissionEntry } from '@/store/permissionStore'
 import { ClassTeacherAssignmentBadge } from '../components/ClassTeacherAssignmentBadge'
@@ -65,8 +67,9 @@ const PRESET_ICONS: Record<string, LucideIcon> = {
 
 export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
   const bn = isBn
+  const { user } = useAuth()
   const { roles, addRole, updateRole, setRolePerm, setRolePermAll, setRoleDataScope, applyPreset, staffPermissions, assignStaffToRole, removeStaff, setStaffPassword } = usePermissionStore()
-  const { teachers, departments } = useTeacherStore()
+  const { teachers, departments, syncing: teachersSyncing } = useTeacherStore()
   const accounts = useUserAccountStore((s) => s.accounts)
   const { canManage, canEdit, canCreate, isAdmin } = usePermission()
   const canManageRoles = isAdmin || canManage('settings.roles') || canEdit('settings.roles') || canCreate('settings.roles')
@@ -74,13 +77,21 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
   const isCreate = !roleId
 
   useEffect(() => {
-    void useTeacherStore.getState().syncFromServer()
-    void useClassStore.getState().syncFromServer()
-  }, [])
+    const target = resolveActiveSchoolTarget(user?.schoolId)
+    void usePermissionStore.getState().syncFromServer(target)
+    void useTeacherStore.getState().syncFromServer(target)
+    void useClassStore.getState().syncFromServer(target)
+  }, [user?.schoolId])
 
   const [name, setName] = useState(role?.name || '')
   const [nameBn, setNameBn] = useState(role?.nameBn || '')
   const [dataScope, setDataScope] = useState<DataScope>(role?.dataScope || 'all')
+
+  useEffect(() => {
+    if (role && !name && role.name) setName(role.name)
+    if (role && !nameBn && role.nameBn) setNameBn(role.nameBn)
+    if (role?.dataScope) setDataScope(role.dataScope)
+  }, [role?.id])
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(new Set(PERMISSION_TREE.map((n) => n.key)))
   const [showPresets, setShowPresets] = useState(false)
@@ -89,6 +100,7 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
   const [showAddStaff, setShowAddStaff] = useState(false)
   const [staffSearch, setStaffSearch] = useState('')
   const [deptFilter, setDeptFilter] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'teacher' | 'staff'>('all')
   const [pendingTeacherIds, setPendingTeacherIds] = useState<string[]>([])
 
   // Local permissions for create mode (before role is saved)
@@ -342,6 +354,11 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
       ? new Set(assignedStaff.map((s) => s.staffId))
       : new Set(pendingTeacherIds)
     let filtered = teachers.filter((t) => !assignedIds.has(t.id))
+    if (categoryFilter === 'teacher') {
+      filtered = filtered.filter((t) => !isStaffCategory(t))
+    } else if (categoryFilter === 'staff') {
+      filtered = filtered.filter((t) => isStaffCategory(t))
+    }
     if (deptFilter) {
       filtered = filtered.filter((t) => t.departmentId === deptFilter)
     }
@@ -354,7 +371,18 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
       )
     }
     return filtered
-  }, [teachers, assignedStaff, pendingTeacherIds, activeRoleId, staffSearch, deptFilter])
+  }, [teachers, assignedStaff, pendingTeacherIds, activeRoleId, staffSearch, deptFilter, categoryFilter])
+
+  const handleAssignAllListed = () => {
+    if (availableTeachers.length === 0) return
+    if (!activeRoleId) {
+      setPendingTeacherIds((prev) => Array.from(new Set([...prev, ...availableTeachers.map((t) => t.id)])))
+      return
+    }
+    for (const teacher of availableTeachers) {
+      assignTeacherToRole(teacher.id, activeRoleId)
+    }
+  }
 
   const handleAddStaffMember = (teacherId: string) => {
     if (!activeRoleId) {
@@ -798,25 +826,62 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
                     className="w-full h-9 pl-9 pr-3 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)] placeholder:text-[var(--text-muted)]"
                   />
                 </div>
-                <select
-                  value={deptFilter}
-                  onChange={(e) => setDeptFilter(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
-                >
-                  <option value="">{bn ? 'সব বিভাগ' : 'All Departments'}</option>
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>{bn ? d.nameBn || d.name : d.name}</option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <select
+                    value={deptFilter}
+                    onChange={(e) => setDeptFilter(e.target.value)}
+                    className="flex-1 min-w-[9rem] h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
+                  >
+                    <option value="">{bn ? 'সব বিভাগ' : 'All Departments'}</option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>{bn ? d.nameBn || d.name : d.name}</option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--bg-primary)] border border-[var(--border)]">
+                    {(
+                      [
+                        { id: 'all', en: 'All', bn: 'সব' },
+                        { id: 'teacher', en: 'Teachers', bn: 'শিক্ষক' },
+                        { id: 'staff', en: 'Staff', bn: 'স্টাফ' },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setCategoryFilter(tab.id)}
+                        className={`px-2 py-1 rounded-md text-[0.6875rem] font-medium border-none cursor-pointer transition-colors ${
+                          categoryFilter === tab.id
+                            ? 'bg-[var(--brand)] text-white'
+                            : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {bn ? tab.bn : tab.en}
+                      </button>
+                    ))}
+                  </div>
+                  {availableTeachers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleAssignAllListed}
+                      className="h-9 px-2.5 rounded-lg bg-[var(--brand)] text-white text-[0.6875rem] font-semibold border-none cursor-pointer hover:opacity-90 shrink-0"
+                    >
+                      {bn ? `সব যোগ করুন (${availableTeachers.length})` : `Add All (${availableTeachers.length})`}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="max-h-[280px] overflow-y-auto">
                 {availableTeachers.length === 0 ? (
                   <div className="text-center py-6">
                     <Users size={20} className="text-[var(--text-muted)] mx-auto mb-1.5 opacity-40" />
                     <div className="text-[0.75rem] text-[var(--text-muted)]">
-                      {staffSearch || deptFilter
-                        ? (bn ? 'কোনো শিক্ষক পাওয়া যায়নি' : 'No teachers found')
-                        : (bn ? 'সব শিক্ষক/স্টাফ ইতিমধ্যে নির্ধারিত' : 'All teachers/staff already assigned')}
+                      {teachersSyncing && teachers.length === 0
+                        ? (bn ? 'শিক্ষকদের তালিকা লোড হচ্ছে...' : 'Loading teachers...')
+                        : teachers.length === 0
+                          ? (bn ? 'কোনো শিক্ষক পাওয়া যায়নি — আগে শিক্ষক পাতায় শিক্ষক যোগ করুন' : 'No teachers found — please add teachers first')
+                          : staffSearch || deptFilter
+                            ? (bn ? 'কোনো শিক্ষক পাওয়া যায়নি' : 'No teachers found')
+                            : (bn ? 'সব শিক্ষক/স্টাফ ইতিমধ্যে নির্ধারিত' : 'All teachers/staff already assigned')}
                     </div>
                   </div>
                 ) : (
@@ -843,8 +908,19 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <div className="text-[0.8125rem] font-medium text-[var(--text-primary)] truncate">
-                              {displayName}
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[0.8125rem] font-medium text-[var(--text-primary)] truncate">
+                                {displayName}
+                              </span>
+                              <span
+                                className={`text-[0.5625rem] px-1.5 py-0.5 rounded font-medium ${
+                                  isStaffCategory(teacher)
+                                    ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
+                                    : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                                }`}
+                              >
+                                {isStaffCategory(teacher) ? (bn ? 'স্টাফ' : 'Staff') : (bn ? 'শিক্ষক' : 'Teacher')}
+                              </span>
                             </div>
                             <div className="text-[0.625rem] text-[var(--text-muted)] flex items-center gap-1.5">
                               <span className="font-mono">{teacher.id}</span>
@@ -929,7 +1005,7 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
                     bn={bn}
                     canManageRoles={canManageRoles}
                     teacher={teacher}
-                    showClassAssignment={(member.dataScope || role?.dataScope || dataScope) === 'own_class'}
+                    showClassAssignment={(member.dataScope || role?.dataScope || dataScope) === 'own_class' || activeRoleId === 'role-class_teacher'}
                     onRemove={() => removeStaff(member.id)}
                     onPasswordChange={(pw) => {
                       setStaffPassword(member.id, pw)

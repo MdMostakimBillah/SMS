@@ -228,7 +228,7 @@ function SettingsContent({ isBn, isInstAdmin, isSuperAdmin }: { isBn: boolean; i
       case 'login-method': return <ChangeLoginMethodPanel isBn={isBn} onBack={handleBack} />
       case 'access-modes': return <AccessModesPanel isBn={isBn} onBack={handleBack} />
       case 'session-mgmt': return <SessionManagementPanel isBn={isBn} onBack={handleBack} />
-      case 'roles-permissions': return <RolesList isBn={isBn} onBack={handleBack} onCreateRole={() => { openPanel(null); setCreatingRole(true) }} onEditRole={(id) => { openPanel(null); setEditingRoleId(id) }} />
+      case 'roles-permissions': return <RolesList isBn={isBn} onBack={handleBack} onCreateRole={() => { openPanel(null); setCreatingRole(true) }} onEditRole={(id) => { openPanel(null); setEditingRoleId(id) }} onOpenStaffAccess={() => openPanel('staff-permissions')} />
       case 'staff-permissions': return <StaffPermissionsPanel isBn={isBn} onBack={handleBack} />
       case 'subscription-payment': return <SubscriptionPaymentPanel isBn={isBn} onBack={handleBack} />
       case 'license': return <LicensePanel isBn={isBn} onBack={handleBack} />

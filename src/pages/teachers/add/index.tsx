@@ -15,6 +15,7 @@ import { teacherToPayload, serverTeacherToTeacher, apiErrorMessage, generateSimp
 import { flushPendingWrites, getSlug } from '@/lib/storage'
 import { useUserAccountStore } from '@/store/userAccountStore'
 import { useClassStore } from '@/store/classStore'
+import { assignEmployeesToRoles } from '@/lib/employeeRoleSync'
 import { flushVaultWrites } from '@/lib/vault/vault'
 import { BLOOD_GROUPS, TEACHER_CATEGORIES, MAX_IMAGE_SIZE_KB } from '@/lib/constants'
 import { FormField } from '@/components/ui/FormField'
@@ -261,6 +262,9 @@ export default function AddTeacherPage() {
       await flushVaultWrites()
 
       if (isLocalComputerMode()) {
+        assignEmployeesToRoles([localTeacher])
+        flushPendingWrites()
+        await flushVaultWrites()
         setDoneId(localId)
         setDone(true)
         return
@@ -276,16 +280,19 @@ export default function AddTeacherPage() {
           const createdTeacher = serverTeacherToTeacher(created)
           upsertServerTeacher(createdTeacher)
           syncEmployeeAccount(createdTeacher)
+          assignEmployeesToRoles([createdTeacher])
           flushPendingWrites()
           await flushVaultWrites()
           setDoneId(created.id)
         } else {
+          assignEmployeesToRoles([localTeacher])
           setDoneId(localId)
         }
         setDone(true)
       } catch (apiErr) {
         console.warn('[Teachers] Database create error (persisted to local PC storage):', apiErr)
         // Saved locally, so keep teacher in store & vault!
+        assignEmployeesToRoles([localTeacher])
         setDoneId(localId)
         setDone(true)
       }
