@@ -4,7 +4,8 @@ import { ArrowLeft, Camera, CheckCircle, GraduationCap, Save, Search, ShieldChec
 import { useBn } from '@/hooks/useBn'
 import { usePermission } from '@/hooks/usePermission'
 import { useWindowSize } from '@/hooks/useWindowSize'
-import { useAdmissionStore, useSessionStudents } from '@/store/admissionStore'
+import { useAdmissionStore } from '@/store/admissionStore'
+import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
 import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classStore'
 import { MAX_IMAGE_SIZE_KB } from '@/lib/constants'
 import type { StudentAdmission } from '@/pages/students/admission/types'
@@ -64,7 +65,7 @@ export default function UpdateStudentPage() {
   const location = useLocation()
   const { isMobile } = useWindowSize()
   const updateStudent = useAdmissionStore((s) => s.updateStudent)
-  const students = useSessionStudents()
+  const { scopedStudents: students } = useClassTeacherScope()
   const { classes } = useClassStore()
   const isBn = useBn()
   const { canEdit } = usePermission()

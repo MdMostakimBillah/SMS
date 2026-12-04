@@ -6,14 +6,15 @@ import {
   Landmark, Wallet, Briefcase, ShoppingBag, FileBarChart, Bus, Home, MessageCircle,
   Megaphone, Bell, BookOpen, Video, Settings, LayoutDashboard, Library, BarChart2,
 } from 'lucide-react'
-import { usePermissionStore, type PermissionAction } from '@/store/permissionStore'
+import { usePermissionStore, type PermissionAction, type DataScope } from '@/store/permissionStore'
 import { useTeacherStore } from '@/store/teacherStore'
 import { useUserAccountStore } from '@/store/userAccountStore'
 import { useClassStore } from '@/store/classStore'
 import { getSlug } from '@/lib/storage'
 import { usePermission } from '@/hooks/usePermission'
-import { PERMISSION_TREE, getPermissionNode, ROLE_TEMPLATES, type PermissionNode, type ActionSet, createActionSet } from '@/lib/permissionConfig'
+import { PERMISSION_TREE, getPermissionNode, ROLE_TEMPLATES, DATA_SCOPE_OPTIONS, type PermissionNode, type ActionSet, createActionSet } from '@/lib/permissionConfig'
 import type { PermissionEntry } from '@/store/permissionStore'
+import { ClassTeacherAssignmentBadge } from '../components/ClassTeacherAssignmentBadge'
 import type { LucideIcon } from 'lucide-react'
 
 interface Props {
@@ -62,7 +63,7 @@ const PRESET_ICONS: Record<string, LucideIcon> = {
 
 export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
   const bn = isBn
-  const { roles, addRole, updateRole, setRolePerm, setRolePermAll, applyPreset, staffPermissions, addStaff, removeStaff, setStaffPassword } = usePermissionStore()
+  const { roles, addRole, updateRole, setRolePerm, setRolePermAll, setRoleDataScope, applyPreset, staffPermissions, addStaff, removeStaff, setStaffPassword } = usePermissionStore()
   const { teachers, departments } = useTeacherStore()
   const { canManage } = usePermission()
   const role = roleId ? roles.find((r) => r.id === roleId) : null
@@ -70,6 +71,7 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
 
   const [name, setName] = useState(role?.name || '')
   const [nameBn, setNameBn] = useState(role?.nameBn || '')
+  const [dataScope, setDataScope] = useState<DataScope>(role?.dataScope || 'all')
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(new Set(PERMISSION_TREE.map((n) => n.key)))
   const [showPresets, setShowPresets] = useState(false)
@@ -229,8 +231,35 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
   // ─── Presets ───
 
   const handlePreset = (key: string) => {
+    const tmpl = ROLE_TEMPLATES[key]
     if (activeRoleId && role) {
       applyPreset(activeRoleId, key)
+      if (tmpl) setDataScope(tmpl.dataScope)
+    } else if (tmpl) {
+      if (!name.trim()) setName(tmpl.label)
+      if (!nameBn.trim()) setNameBn(tmpl.labelBn)
+      setDataScope(tmpl.dataScope)
+      const nextMap = new Map<string, ActionSet>()
+      const walk = (nodes: PermissionNode[], prefix = '') => {
+        for (const node of nodes) {
+          const fullKey = prefix ? `${prefix}.${node.key}` : node.key
+          const isViewOnly = tmpl.permissions.includes(fullKey)
+          const isFullAccess = tmpl.fullAccess?.includes(fullKey)
+          const isParentOfFull = tmpl.fullAccess?.some((fa) => fa.startsWith(fullKey + '.'))
+          const isChildOfFull = tmpl.fullAccess?.some((fa) => fullKey.startsWith(fa + '.'))
+          const isChildOfView = tmpl.permissions.some((p) => fullKey.startsWith(p + '.'))
+          if (isFullAccess || isParentOfFull || isChildOfFull) {
+            nextMap.set(fullKey, createActionSet(node.actions))
+          } else if (isViewOnly || isChildOfView) {
+            nextMap.set(fullKey, createActionSet(['view']))
+          } else {
+            nextMap.set(fullKey, createActionSet())
+          }
+          if (node.children) walk(node.children, fullKey)
+        }
+      }
+      walk(PERMISSION_TREE)
+      setLocalPerms(nextMap)
     }
     setShowPresets(false)
   }
@@ -252,7 +281,7 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
         description: '',
         descriptionBn: '',
         permissions,
-        dataScope: 'all',
+        dataScope,
         isSystemRole: false,
       })
       setCreatedId(newId)
@@ -260,7 +289,7 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
       setTimeout(() => setSaved(false), 2000)
       onCreated?.(newId)
     } else if (activeRoleId) {
-      updateRole(activeRoleId, { name, nameBn })
+      updateRole(activeRoleId, { name, nameBn, dataScope })
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
     }
@@ -543,7 +572,7 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
     >
       <div className="space-y-5">
         {/* Role Name */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="text-[0.6875rem] font-medium text-[var(--text-muted)] mb-1 block">
               {bn ? 'নাম (ইংরেজি)' : 'Name (EN)'}
@@ -567,6 +596,30 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
               placeholder={bn ? 'যেমন: সিনিয়র শিক্ষক' : 'যেমন: সিনিয়র শিক্ষক'}
               className="w-full h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)] placeholder:text-[var(--text-muted)]"
             />
+          </div>
+          <div>
+            <label className="text-[0.6875rem] font-medium text-[var(--text-muted)] mb-1 block">
+              {bn ? 'ডেটা অ্যাক্সেস স্কোপ' : 'Data Scope'}
+            </label>
+            <select
+              value={role?.dataScope || dataScope}
+              disabled={!canManage('settings.roles')}
+              onChange={(e) => {
+                const next = e.target.value as DataScope
+                setDataScope(next)
+                if (activeRoleId && role) {
+                  setRoleDataScope(activeRoleId, next)
+                }
+              }}
+              aria-label={bn ? 'ডেটা অ্যাক্সেস স্কোপ' : 'Data Scope'}
+              className="w-full h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
+            >
+              {DATA_SCOPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {bn ? opt.labelBn : opt.label}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -805,6 +858,7 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
                     username={account?.username || member.staffId}
                     bn={bn}
                     teacher={teacher}
+                    showClassAssignment={(member.dataScope || role?.dataScope || dataScope) === 'own_class'}
                     onRemove={() => removeStaff(member.id)}
                     onPasswordChange={(pw) => {
                       setStaffPassword(member.id, pw)
@@ -851,11 +905,12 @@ export function RoleEditor({ isBn, roleId, onBack, onCreated }: Props) {
   )
 }
 
-function StaffMemberCard({ member, teacher, username, bn, onRemove, onPasswordChange }: {
+function StaffMemberCard({ member, teacher, username, bn, showClassAssignment, onRemove, onPasswordChange }: {
   member: { id: string; staffId: string; staffName: string; staffNameBn: string; email: string; defaultPassword?: string }
   teacher: { photo?: string; designation?: string } | undefined
   username?: string
   bn: boolean
+  showClassAssignment?: boolean
   onRemove: () => void
   onPasswordChange: (pw: string) => void
 }) {
@@ -933,6 +988,13 @@ function StaffMemberCard({ member, teacher, username, bn, onRemove, onPasswordCh
                 </span>
               )}
             </div>
+            {showClassAssignment && (
+              <ClassTeacherAssignmentBadge
+                teacherId={member.staffId}
+                bn={bn}
+                canEdit={canManage('settings.roles')}
+              />
+            )}
           </div>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">

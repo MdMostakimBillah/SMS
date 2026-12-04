@@ -6,6 +6,7 @@ import { useAdmissionStore, type StudentAdmission } from '@/store/admissionStore
 import { useNavPath } from '@/hooks/useNavPath'
 import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classStore'
 import { usePermission } from '@/hooks/usePermission'
+import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
 import { isMatchingSession } from '@/lib/classStudentCount'
 import { PromotionClassSelectors } from './components/PromotionClassSelectors'
 import { PromotionHeader } from './components/PromotionHeader'
@@ -19,6 +20,7 @@ export default function ClassPromotionPage() {
   const { isMobile } = useWindowSize()
   const isBn = useBn()
   const { canCreate } = usePermission()
+  const { filterStudents } = useClassTeacherScope()
 
   const bulkAddStudents = useAdmissionStore((s) => s.bulkAddStudents)
   const allStudents = useAdmissionStore((s) => s.students)
@@ -76,8 +78,8 @@ export default function ClassPromotionPage() {
     if (fSession) {
       list = allStudents.filter((s) => isMatchingSession(s.academicYear, fSession))
     }
-    return list.filter((s) => s.status === 'approved' && s.active !== false)
-  }, [allStudents, fSession])
+    return filterStudents(list.filter((s) => s.status === 'approved' && s.active !== false))
+  }, [allStudents, fSession, filterStudents])
 
   const filtered = useMemo(() => {
     return approved.filter((s) => {

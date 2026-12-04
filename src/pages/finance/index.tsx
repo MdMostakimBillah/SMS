@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   Banknote,
   Plus,
+  CheckCircle2,
 } from 'lucide-react'
 import { useBn } from '@/hooks/useBn'
 import { useAuth } from '@/contexts/AuthContext'
@@ -18,8 +19,10 @@ import { useWindowSize } from '@/hooks/useWindowSize'
 import { useFeeStore, getNextReceiptNo } from '@/store/feeStore'
 import { useStoreStore } from '@/store/storeStore'
 import { useAppStore } from '@/store/appStore'
-import { useSessionStudents } from '@/store/admissionStore'
+import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
+import { useClassStore } from '@/store/classStore'
 import { usePermission } from '@/hooks/usePermission'
+import { computeCategoryFeeStatuses } from '@/lib/feeStatus'
 import { QuickAccessGrid } from '@/components/shared/QuickAccessGrid'
 import type { LucideIcon } from 'lucide-react'
 import gsap from 'gsap'
@@ -27,6 +30,7 @@ import { toBnNum } from '@/lib/i18n'
 import { StructuresTab } from './tabs/StructuresTab'
 import { DuesTab } from './tabs/DuesTab'
 import { PaymentsTab } from './tabs/PaymentsTab'
+import { FeeStatusTab } from './tabs/FeeStatusTab'
 import { WaiversTab } from './tabs/WaiversTab'
 import { ReportsTab } from './tabs/ReportsTab'
 import { InactiveDuesTab } from './tabs/InactiveDuesTab'
@@ -40,7 +44,7 @@ import { StudentWaiverModal } from './modals/StudentWaiverModal'
 import { PaymentReceiptModal } from './modals/PaymentReceiptModal'
 import type { FeeStructure, FeeDue, FeePayment } from '@/store/feeStore'
 
-type ActiveView = null | 'structures' | 'dues' | 'collect' | 'payments' | 'waivers' | 'reports' | 'inactive'
+type ActiveView = null | 'structures' | 'dues' | 'collect' | 'payments' | 'status' | 'waivers' | 'reports' | 'inactive'
 
 function FeeSkeleton() {
   return (
@@ -139,6 +143,18 @@ const STATIC_OPTIONS: {
     statColor: 'var(--brand)',
   },
   {
+    id: 'status',
+    view: 'status',
+    icon: CheckCircle2,
+    iconColor: 'var(--green)',
+    iconBg: 'var(--green-light)',
+    titleBn: 'ফি স্ট্যাটাস (✓ / বকেয়া)',
+    titleEn: 'Fee Status (Paid / Due)',
+    descBn: 'টাকার পরিমাণ ছাড়া পরিশোধ ও বকেয়া তালিকা।',
+    descEn: 'View Paid (✓) or Due status per category.',
+    statColor: 'var(--green)',
+  },
+  {
     id: 'waivers',
     view: 'waivers',
     icon: BadgePercent,
@@ -180,10 +196,11 @@ export default function FeeManagementPage() {
   const bn = useBn()
   const { user } = useAuth()
   const { isMobile, isTablet } = useWindowSize()
-  const { structures, payments, addStructure, updateStructure, addPayment, bulkAddStructures } = useFeeStore()
-  const students = useSessionStudents()
+  const { feeCategories: categories, structures, payments, addStructure, updateStructure, addPayment, bulkAddStructures, generateWaivers } = useFeeStore()
+  const { scopedStudents: students } = useClassTeacherScope()
+  const { classes, institution } = useClassStore()
   const { feeCardsOrder, setFeeCardsOrder, trackVisit } = useAppStore()
-  const { canRead, canCreate } = usePermission()
+  const { canRead, canCreate, isAdmin } = usePermission()
   const [searchParams, setSearchParams] = useSearchParams()
   const containerRef = useRef<HTMLDivElement>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -227,7 +244,39 @@ export default function FeeManagementPage() {
     }
   }, [setSearchParams])
 
+  const hasMonetaryAccess =
+    isAdmin ||
+    canRead('finance.fees.structures') ||
+    canRead('finance.fees.dues') ||
+    canRead('finance.fees.collect') ||
+    canRead('finance.fees.payments') ||
+    canRead('finance.fees.waivers') ||
+    canRead('finance.fees.reports') ||
+    canRead('finance.fees.inactive')
+
   const { totalCollected, totalPending, totalOverdue, totalWaived } = useFeeStore.getState().getCollectionSummary(students)
+
+  const statusOnlySummary = (() => {
+    if (hasMonetaryAccess) return { totalStudents: 0, categoryCount: 0, paidCount: 0, dueCount: 0 }
+    const activeSt = students.filter((s) => (!s.status || s.status === 'approved') && s.active !== false)
+    const waivers = generateWaivers(activeSt)
+    const { feeCategories, rows } = computeCategoryFeeStatuses({
+      students: activeSt,
+      categories,
+      structures,
+      payments,
+      waivers,
+      classes,
+      session: institution?.currentSession || '',
+      selectedMonth: new Date().getMonth(),
+    })
+    return {
+      totalStudents: rows.length,
+      categoryCount: feeCategories.length,
+      paidCount: rows.filter((r) => r.overall === 'paid').length,
+      dueCount: rows.filter((r) => r.overall === 'due').length,
+    }
+  })()
 
   const defaultCardIds = STATIC_OPTIONS.map((o) => o.id)
 
@@ -240,6 +289,7 @@ export default function FeeManagementPage() {
     if (opt.id === 'dues') return { valueBn: toBnNum(totalPending), valueEn: totalPending.toLocaleString(), statBn: `${toBnNum(totalPending)}`, statEn: `${totalPending.toLocaleString()}` }
     if (opt.id === 'collect') return { valueBn: toBnNum(totalPending), valueEn: totalPending.toLocaleString(), statBn: `${toBnNum(totalPending)} সংগ্রহযোগ্য`, statEn: `${totalPending.toLocaleString()} collectible` }
     if (opt.id === 'payments') return { valueBn: toBnNum(payments.length), valueEn: String(payments.length), statBn: `${toBnNum(payments.length)}টি`, statEn: `${payments.length} total` }
+    if (opt.id === 'status') return { valueBn: toBnNum(statusOnlySummary.totalStudents || students.length), valueEn: String(statusOnlySummary.totalStudents || students.length), statBn: `${toBnNum(statusOnlySummary.totalStudents || students.length)} জন`, statEn: `${statusOnlySummary.totalStudents || students.length} students` }
     if (opt.id === 'waivers') return { valueBn: toBnNum(totalWaived), valueEn: totalWaived.toLocaleString(), statBn: `${toBnNum(totalWaived)}`, statEn: `${totalWaived.toLocaleString()}` }
     if (opt.id === 'reports') return { valueBn: toBnNum(totalCollected), valueEn: totalCollected.toLocaleString(), statBn: `${toBnNum(totalCollected)} সংগৃহীত`, statEn: `${totalCollected.toLocaleString()} collected` }
     if (opt.id === 'inactive') return { valueBn: toBnNum(totalOverdue), valueEn: totalOverdue.toLocaleString(), statBn: `${toBnNum(totalOverdue)} বকেয়`, statEn: `${totalOverdue.toLocaleString()} overdue` }
@@ -251,44 +301,83 @@ export default function FeeManagementPage() {
     return { ...opt, ...getStatForOpt(opt) }
   }).filter(Boolean).filter((opt) => canRead(`finance.fees.${opt.id}`))
 
-  const statsData = [
-    {
-      labelBn: 'সংগৃহীত',
-      labelEn: 'Collected',
-      valueBn: `${toBnNum(totalCollected)}`,
-      valueEn: `${totalCollected.toLocaleString()}`,
-      icon: Layers,
-      color: 'var(--green)',
-      bg: 'var(--green-light)',
-    },
-    {
-      labelBn: 'বকেয়',
-      labelEn: 'Pending',
-      valueBn: `${toBnNum(totalPending)}`,
-      valueEn: `${totalPending.toLocaleString()}`,
-      icon: AlertTriangle,
-      color: 'var(--amber)',
-      bg: 'var(--amber-light)',
-    },
-    {
-      labelBn: 'বিলম্বিত',
-      labelEn: 'Overdue',
-      valueBn: `${toBnNum(totalOverdue)}`,
-      valueEn: `${totalOverdue.toLocaleString()}`,
-      icon: Ban,
-      color: 'var(--red)',
-      bg: 'var(--red-light)',
-    },
-    {
-      labelBn: 'ছাড়',
-      labelEn: 'Waived',
-      valueBn: `${toBnNum(totalWaived)}`,
-      valueEn: `${totalWaived.toLocaleString()}`,
-      icon: BadgePercent,
-      color: 'var(--purple)',
-      bg: 'var(--purple-light)',
-    },
-  ]
+  const statsData = hasMonetaryAccess
+    ? [
+        {
+          labelBn: 'সংগৃহীত',
+          labelEn: 'Collected',
+          valueBn: `${toBnNum(totalCollected)}`,
+          valueEn: `${totalCollected.toLocaleString()}`,
+          icon: Layers,
+          color: 'var(--green)',
+          bg: 'var(--green-light)',
+        },
+        {
+          labelBn: 'বকেয়',
+          labelEn: 'Pending',
+          valueBn: `${toBnNum(totalPending)}`,
+          valueEn: `${totalPending.toLocaleString()}`,
+          icon: AlertTriangle,
+          color: 'var(--amber)',
+          bg: 'var(--amber-light)',
+        },
+        {
+          labelBn: 'বিলম্বিত',
+          labelEn: 'Overdue',
+          valueBn: `${toBnNum(totalOverdue)}`,
+          valueEn: `${totalOverdue.toLocaleString()}`,
+          icon: Ban,
+          color: 'var(--red)',
+          bg: 'var(--red-light)',
+        },
+        {
+          labelBn: 'ছাড়',
+          labelEn: 'Waived',
+          valueBn: `${toBnNum(totalWaived)}`,
+          valueEn: `${totalWaived.toLocaleString()}`,
+          icon: BadgePercent,
+          color: 'var(--purple)',
+          bg: 'var(--purple-light)',
+        },
+      ]
+    : [
+        {
+          labelBn: 'মোট শিক্ষার্থী',
+          labelEn: 'Students',
+          valueBn: `${toBnNum(statusOnlySummary.totalStudents)}`,
+          valueEn: `${statusOnlySummary.totalStudents}`,
+          icon: Layers,
+          color: 'var(--brand)',
+          bg: 'var(--brand-light)',
+        },
+        {
+          labelBn: 'ফি ক্যাটাগরি',
+          labelEn: 'Categories',
+          valueBn: `${toBnNum(statusOnlySummary.categoryCount)}`,
+          valueEn: `${statusOnlySummary.categoryCount}`,
+          icon: History,
+          color: 'var(--teal)',
+          bg: 'var(--teal-light)',
+        },
+        {
+          labelBn: 'সম্পূর্ণ পরিশোধ',
+          labelEn: 'All Paid',
+          valueBn: `${toBnNum(statusOnlySummary.paidCount)}`,
+          valueEn: `${statusOnlySummary.paidCount}`,
+          icon: CheckCircle2,
+          color: 'var(--green)',
+          bg: 'var(--green-light)',
+        },
+        {
+          labelBn: 'বকেয়া আছে',
+          labelEn: 'Due',
+          valueBn: `${toBnNum(statusOnlySummary.dueCount)}`,
+          valueEn: `${statusOnlySummary.dueCount}`,
+          icon: AlertTriangle,
+          color: 'var(--red)',
+          bg: 'var(--red-light)',
+        },
+      ]
 
   const handleReorder = useCallback((from: number, to: number) => {
     const newOrder = [...orderedCardIds]
@@ -339,21 +428,31 @@ export default function FeeManagementPage() {
     return <FeeSkeleton />
   }
 
-  if (activeView) {
-    const viewOption = STATIC_OPTIONS.find((o) => o.view === activeView)
+  const effectiveView: ActiveView =
+    activeView && canRead(`finance.fees.${activeView}`)
+      ? activeView
+      : !hasMonetaryAccess && canRead('finance.fees.status')
+        ? 'status'
+        : null
+
+  if (effectiveView) {
+    const viewOption = STATIC_OPTIONS.find((o) => o.view === effectiveView)
     const ViewIcon = viewOption?.icon ?? Layers
+    const showBackButton = orderedOptions.length > 1 || hasMonetaryAccess
 
     return (
       <div ref={containerRef}>
-        <div className="gsap-fade-up flex items-center gap-2 mb-4">
-          <button
-            onClick={() => navigateToView(null)}
-            className="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <ArrowLeft size={14} />
-            {bn ? 'ফি ব্যবস্থাপনা' : 'Fee Management'}
-          </button>
-        </div>
+        {showBackButton && (
+          <div className="gsap-fade-up flex items-center gap-2 mb-4">
+            <button
+              onClick={() => navigateToView(null)}
+              className="flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <ArrowLeft size={14} />
+              {bn ? 'ফি ব্যবস্থাপনা' : 'Fee Management'}
+            </button>
+          </div>
+        )}
 
         <div className="gsap-fade-up flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
@@ -369,7 +468,7 @@ export default function FeeManagementPage() {
               </h1>
             </div>
           </div>
-          {activeView === 'structures' && canCreate('finance.fees.structures') && (
+          {effectiveView === 'structures' && canCreate('finance.fees.structures') && (
             <button onClick={() => setShowBatchCreate(true)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--brand)] text-white hover:opacity-90 transition-opacity">
               <Plus size={13} />
               {bn ? 'ফি যোগ করুন' : 'Add Fee'}
@@ -378,21 +477,22 @@ export default function FeeManagementPage() {
         </div>
 
         <div className="gsap-fade-up">
-          {activeView === 'structures' && <StructuresTab onEdit={(s) => setEditStruct(s)} onBulkAssign={() => setShowBulkAssign(true)} />}
-          {activeView === 'dues' && <DuesTab onCollect={(d) => {
+          {effectiveView === 'structures' && <StructuresTab onEdit={(s) => setEditStruct(s)} onBulkAssign={() => setShowBulkAssign(true)} />}
+          {effectiveView === 'dues' && <DuesTab onCollect={(d) => {
             setCollectFromDue({ studentId: d.studentId, feeStructureId: d.feeStructureId })
             setActiveView('collect')
             setSearchParams({ view: 'collect' })
           }} />}
-          {activeView === 'collect' && <CollectTab initialStudentId={collectFromDue?.studentId || null} initialFeeStructureId={collectFromDue?.feeStructureId || null} onClearCollectFromDue={() => setCollectFromDue(null)} onCollect={(d) => setCollectPayment(d)} />}
-          {activeView === 'payments' && <PaymentsTab onCollect={(d) => {
+          {effectiveView === 'collect' && <CollectTab initialStudentId={collectFromDue?.studentId || null} initialFeeStructureId={collectFromDue?.feeStructureId || null} onClearCollectFromDue={() => setCollectFromDue(null)} onCollect={(d) => setCollectPayment(d)} />}
+          {effectiveView === 'payments' && <PaymentsTab onCollect={(d) => {
             setCollectFromDue({ studentId: d.studentId, feeStructureId: d.feeStructureId })
             setActiveView('collect')
             setSearchParams({ view: 'collect' })
           }} />}
-          {activeView === 'waivers' && <WaiversTab onAddWaiver={(mode) => { setWaiverModalMode(mode); setShowWaiverModal(true) }} onAddStudentWaiver={() => setShowStudentWaiverModal(true)} />}
-          {activeView === 'reports' && <ReportsTab />}
-          {activeView === 'inactive' && <InactiveDuesTab />}
+          {effectiveView === 'status' && <FeeStatusTab />}
+          {effectiveView === 'waivers' && <WaiversTab onAddWaiver={(mode) => { setWaiverModalMode(mode); setShowWaiverModal(true) }} onAddStudentWaiver={() => setShowStudentWaiverModal(true)} />}
+          {effectiveView === 'reports' && <ReportsTab />}
+          {effectiveView === 'inactive' && <InactiveDuesTab />}
         </div>
 
         {(showAddModal || editStruct) && (

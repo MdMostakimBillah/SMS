@@ -148,4 +148,28 @@ describe('Employee ID login accounts & permissions', () => {
     expect(eff.view).toBe(true)
     expect(eff.create).toBe(true)
   })
+
+  it('configures class_teacher role with own_class scope, students.all view, and fee status only (no monetary finance tabs)', () => {
+    const permStore = usePermissionStore.getState()
+    permStore.ensurePresetRoles()
+
+    const classTeacherRole = usePermissionStore.getState().roles.find((r) => r.id === 'role-class_teacher')!
+    expect(classTeacherRole.dataScope).toBe('own_class')
+
+    const staffPermId = permStore.addStaff({
+      staffId: 'TCH-002',
+      staffName: 'Nusrat Jahan',
+      staffNameBn: 'নুসরাত জাহান',
+      roleId: classTeacherRole.id,
+      email: 'nusrat@school.bd',
+    })
+
+    expect(usePermissionStore.getState().getStaffDataScope(staffPermId)).toBe('own_class')
+    expect(usePermissionStore.getState().getEffectivePerm(staffPermId, 'students.all').view).toBe(true)
+    expect(usePermissionStore.getState().getEffectivePerm(staffPermId, 'finance.fees.status').view).toBe(true)
+    // Monetary finance permissions stay disabled
+    expect(usePermissionStore.getState().getEffectivePerm(staffPermId, 'finance.fees.payments').view).toBe(false)
+    expect(usePermissionStore.getState().getEffectivePerm(staffPermId, 'finance.fees.dues').view).toBe(false)
+    expect(usePermissionStore.getState().getEffectivePerm(staffPermId, 'finance.fees.collect').view).toBe(false)
+  })
 })

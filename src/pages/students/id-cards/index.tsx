@@ -13,6 +13,7 @@ import { printRawHTML } from '@/lib/pdf'
 import { escapeHtml } from '@/lib/sanitize'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
 import { usePermission } from '@/hooks/usePermission'
+import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
 import { isMatchingSession } from '@/lib/classStudentCount'
 import { SkeletonCards } from '@/components/ui/Skeleton'
 import { isLocalComputerMode } from '@/lib/storageMode'
@@ -194,6 +195,7 @@ export default function IDCardsPage() {
   const { classes, institution } = useClassStore()
   const isBn = useBn()
   const { canPrint } = usePermission()
+  const { filterStudents } = useClassTeacherScope()
 
   const currentSession = institution.currentSession
   const sessions = institution.sessions
@@ -202,9 +204,9 @@ export default function IDCardsPage() {
 
   const students = useMemo(() => {
     if (!allStudents || allStudents.length === 0) return []
-    if (!fSession) return allStudents
-    return allStudents.filter((s) => isMatchingSession(s.academicYear, fSession))
-  }, [allStudents, fSession])
+    const bySession = fSession ? allStudents.filter((s) => isMatchingSession(s.academicYear, fSession)) : allStudents
+    return filterStudents(bySession)
+  }, [allStudents, fSession, filterStudents])
 
   const approved = useMemo(() => students.filter((s) => s.status === 'approved' && s.active !== false), [students])
   const classOptions = useMemo(() => getClassOptions(classes), [classes])

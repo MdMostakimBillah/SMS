@@ -28,7 +28,8 @@ import { useWindowSize } from '@/hooks/useWindowSize'
 import { useScrollLock } from '@/hooks/useScrollLock'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useNavPath } from '@/hooks/useNavPath'
-import { useSessionStudents, useAdmissionStore } from '@/store/admissionStore'
+import { useAdmissionStore } from '@/store/admissionStore'
+import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
 import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classStore'
 import { PDFOptionsModal } from '@/components/shared/PDFOptionsModal'
 import { InactivationModal } from '@/components/shared/InactivationModal'
@@ -51,7 +52,7 @@ export default function AllStudentsPage() {
   const navigate = useNavigate()
   const nav = useNavPath()
   const { isMobile } = useWindowSize()
-  const students = useSessionStudents()
+  const { scopedStudents: students, isOwnClassScope, assignedSections } = useClassTeacherScope()
   const syncFromServer = useAdmissionStore((s) => s.syncFromServer)
   const serverSynced = useAdmissionStore((s) => s.serverSynced)
   const syncing = useAdmissionStore((s) => s.syncing)
@@ -65,13 +66,29 @@ export default function AllStudentsPage() {
   const isBn = useBn()
   const { canEdit, canExport } = usePermission()
 
-  const classOptions = useMemo(() => getClassOptions(classes), [classes])
-  const sectionsMap = useMemo(() => buildSectionsMap(classes), [classes])
+  const scopedClasses = useMemo(() => {
+    if (!isOwnClassScope) return classes
+    const map = new Map<string, (typeof classes)[number]>()
+    for (const { cls, section } of assignedSections) {
+      const existing = map.get(cls.id)
+      if (existing) {
+        if (!existing.sections.some((s) => s.id === section.id)) {
+          existing.sections.push(section)
+        }
+      } else {
+        map.set(cls.id, { ...cls, sections: [section] })
+      }
+    }
+    return Array.from(map.values())
+  }, [isOwnClassScope, classes, assignedSections])
+
+  const classOptions = useMemo(() => getClassOptions(scopedClasses), [scopedClasses])
+  const sectionsMap = useMemo(() => buildSectionsMap(scopedClasses), [scopedClasses])
   const allSections = useMemo(() => {
     const sectionSet = new Set<string>()
-    classes.forEach((cls) => cls.sections.forEach((s) => sectionSet.add(s.name)))
+    scopedClasses.forEach((cls) => cls.sections.forEach((s) => sectionSet.add(s.name)))
     return Array.from(sectionSet).sort()
-  }, [classes])
+  }, [scopedClasses])
 
   // Map class number to full class name (e.g., "1" → { en: "Class 1", bn: "শ্রেণি ১" })
   const classNameMap = useMemo(() => {
@@ -426,15 +443,26 @@ export default function AllStudentsPage() {
                   {!isMobile && (isBn ? 'আপডেট' : 'Update')}
                 </button>
               )}
-              <button
-                onClick={() => navigate(nav('/students/bulk-update'))}
-                className="flex items-center gap-[0.3125rem] px-3 py-2 rounded-[0.5625rem] bg-[var(--green-light)] border border-[var(--green)] text-[var(--green)] text-[0.8125rem] cursor-pointer font-medium"
-              >
-                <Layers size={14} />
-                {!isMobile && (isBn ? 'বাল্ক আপডেট' : 'Bulk Update')}
-              </button>
+              {canEdit('students.bulk-update') && (
+                <button
+                  onClick={() => navigate(nav('/students/bulk-update'))}
+                  className="flex items-center gap-[0.3125rem] px-3 py-2 rounded-[0.5625rem] bg-[var(--green-light)] border border-[var(--green)] text-[var(--green)] text-[0.8125rem] cursor-pointer font-medium"
+                >
+                  <Layers size={14} />
+                  {!isMobile && (isBn ? 'বাল্ক আপডেট' : 'Bulk Update')}
+                </button>
+              )}
             </div>
           </div>
+          {isOwnClassScope && (
+            <div className="mb-2 px-3 py-1.5 rounded-lg bg-[var(--brand-light)] border border-[var(--brand)]/25 text-[0.75rem] text-[var(--brand)] font-medium">
+              {assignedSections.length > 0
+                ? `${isBn ? 'শ্রেণি শিক্ষক স্কোপ:' : 'Class Teacher Scope:'} ${assignedSections.map((a) => `${isBn ? a.cls.nameBn || a.cls.name : a.cls.name} (${a.section.name})`).join(', ')}`
+                : isBn
+                  ? 'আপনার জন্য এখনো কোনো শ্রেণি নির্ধারিত হয়নি।'
+                  : 'No class/section is assigned to you yet.'}
+            </div>
+          )}
           <div className="flex items-center gap-0.5 mt-1 overflow-x-auto">
             {[
               { label: isBn ? 'মোট' : 'Total', value: stats.total, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
@@ -843,13 +871,15 @@ export default function AllStudentsPage() {
                         >
                           <Eye size={12} />
                         </button>
-                        <button
-                          onClick={() => navigate(nav('/students/update'), { state: { studentId: s.id } })}
-                          title="Edit"
-                          className="w-[1.625rem] h-[1.625rem] rounded-[0.375rem] bg-[var(--amber-light)] border-0 cursor-pointer flex items-center justify-center text-[var(--amber)]"
-                        >
-                          <Edit2 size={12} />
-                        </button>
+                        {canEdit('students.all') && (
+                          <button
+                            onClick={() => navigate(nav('/students/update'), { state: { studentId: s.id } })}
+                            title="Edit"
+                            className="w-[1.625rem] h-[1.625rem] rounded-[0.375rem] bg-[var(--amber-light)] border-0 cursor-pointer flex items-center justify-center text-[var(--amber)]"
+                          >
+                            <Edit2 size={12} />
+                          </button>
+                        )}
                         {canEdit('students.all') && (
                           <button
                             onClick={() => s.active === false ? setReactivateTarget(s) : setInactiveTarget(s)}

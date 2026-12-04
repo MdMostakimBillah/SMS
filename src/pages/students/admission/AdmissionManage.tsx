@@ -7,6 +7,7 @@ import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classS
 import { PDFOptionsModal } from '@/components/shared/PDFOptionsModal'
 import { isMale, isFemale, matchesGender } from '@/lib/gender'
 import { useTeacherStore } from '@/store/teacherStore'
+import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
 import { isMatchingSession } from '@/lib/classStudentCount'
 import type { StudentAdmission } from './types'
 import { ApproveModal } from './modals/ApproveModal'
@@ -32,11 +33,12 @@ export default function AdmissionManage() {
   const { classes, institution } = useClassStore()
   const teachers = useTeacherStore((s) => s.teachers)
   const teacherMap = useMemo(() => new Map(teachers.map((t) => [t.id, t])), [teachers])
+  const { filterStudents } = useClassTeacherScope()
   const currentSession = institution.currentSession
   const students = useMemo(() => {
     if (!allStudents || allStudents.length === 0) return []
-    return allStudents.filter((s) => isMatchingSession(s.academicYear, currentSession))
-  }, [allStudents, currentSession])
+    return filterStudents(allStudents.filter((s) => isMatchingSession(s.academicYear, currentSession)))
+  }, [allStudents, currentSession, filterStudents])
   const isBn = useBn()
   const { handleApprove, handleReject, exportExcel, handleListPDF } = useAdmissionActions()
 

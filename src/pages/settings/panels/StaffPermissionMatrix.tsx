@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { Check, ChevronDown, ChevronRight, RotateCcw, Shield } from 'lucide-react'
-import { usePermissionStore, type RolePerm, type StaffPerm } from '@/store/permissionStore'
-import { PERMISSION_TREE, getPermissionNode, type PermissionAction, type PermissionNode } from '@/lib/permissionConfig'
+import { usePermissionStore, type RolePerm, type StaffPerm, type DataScope } from '@/store/permissionStore'
+import { PERMISSION_TREE, DATA_SCOPE_OPTIONS, getPermissionNode, type PermissionAction, type PermissionNode } from '@/lib/permissionConfig'
+import { ClassTeacherAssignmentBadge } from '../components/ClassTeacherAssignmentBadge'
 
 interface Props {
   bn: boolean
@@ -42,8 +43,9 @@ export const StaffPermissionMatrix = React.memo(function StaffPermissionMatrix({
   roles,
   canManageRoles,
 }: Props) {
-  const { setStaffRole, toggleOverrideAction, setOverrideAll, clearOverrides, getEffectivePerm } = usePermissionStore()
+  const { setStaffRole, setStaffDataScope, toggleOverrideAction, setOverrideAll, clearOverrides, getEffectivePerm } = usePermissionStore()
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const effectiveDataScope: DataScope = member.dataScope || role?.dataScope || 'all'
 
   const toggleExpand = (key: string) => {
     setExpanded((prev) => {
@@ -227,32 +229,72 @@ export const StaffPermissionMatrix = React.memo(function StaffPermissionMatrix({
         )}
       </div>
 
-      {/* Role Switcher */}
-      <div>
-        <label className="text-[0.6875rem] font-medium text-[var(--text-muted)] mb-1 block">
-          {bn ? 'ভূমিকা (Role)' : 'Assigned Role'}
-        </label>
-        <select
-          value={member.roleId}
-          disabled={!canManageRoles}
-          onChange={(e) => setStaffRole(member.id, e.target.value)}
-          className="w-full h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
-        >
-          <option value="">{bn ? 'ভূমিকা নির্বাচন করুন...' : 'Select a role...'}</option>
-          {roles.map((r) => (
-            <option key={r.id} value={r.id}>
-              {bn ? r.nameBn || r.name : r.name}
+      {/* Role & Data Scope Switcher */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="text-[0.6875rem] font-medium text-[var(--text-muted)] mb-1 block">
+            {bn ? 'ভূমিকা (Role)' : 'Assigned Role'}
+          </label>
+          <select
+            value={member.roleId}
+            disabled={!canManageRoles}
+            onChange={(e) => setStaffRole(member.id, e.target.value)}
+            className="w-full h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
+          >
+            <option value="">{bn ? 'ভূমিকা নির্বাচন করুন...' : 'Select a role...'}</option>
+            {roles.map((r) => (
+              <option key={r.id} value={r.id}>
+                {bn ? r.nameBn || r.name : r.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="text-[0.6875rem] font-medium text-[var(--text-muted)] mb-1 block">
+            {bn ? 'ডেটা অ্যাক্সেস স্কোপ' : 'Data Access Scope'}
+          </label>
+          <select
+            value={member.dataScope || ''}
+            disabled={!canManageRoles}
+            onChange={(e) => setStaffDataScope(member.id, (e.target.value || undefined) as DataScope | undefined)}
+            aria-label={bn ? 'ডেটা অ্যাক্সেস স্কোপ' : 'Data Access Scope'}
+            className="w-full h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]"
+          >
+            <option value="">
+              {bn
+                ? `ভূমিকা অনুযায়ী (${DATA_SCOPE_OPTIONS.find((o) => o.value === (role?.dataScope || 'all'))?.labelBn || 'সকল তথ্য'})`
+                : `Inherit from role (${DATA_SCOPE_OPTIONS.find((o) => o.value === (role?.dataScope || 'all'))?.label || 'All Data'})`}
             </option>
-          ))}
-        </select>
-        {role && (
-          <p className="text-[0.6875rem] text-[var(--text-muted)] mt-1">
-            {bn
-              ? 'নিচের চেকবক্সে ক্লিক করে এই কর্মচারীর জন্য আলাদাভাবে পরিদর্শন ও অ্যাকশন অনুমতি দিন বা পরিবর্তন করুন।'
-              : 'Toggle checkboxes below to grant or customize module visit & action permissions for this employee.'}
-          </p>
-        )}
+            {DATA_SCOPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {bn ? opt.labelBn : opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+
+      {effectiveDataScope === 'own_class' && (
+        <div className="p-3 rounded-xl border border-[var(--brand)]/20 bg-[var(--brand-light)]/20">
+          <div className="text-[0.75rem] font-semibold text-[var(--text-primary)] mb-1">
+            {bn ? 'শ্রেণি শিক্ষক নির্ধারণ (শুধু এই শ্রেণির শিক্ষার্থী ও ফি স্ট্যাটাস দেখবে)' : 'Class Teacher Assignment (Limits access to assigned class students & fee status)'}
+          </div>
+          <ClassTeacherAssignmentBadge
+            teacherId={member.staffId}
+            bn={bn}
+            canEdit={canManageRoles}
+          />
+        </div>
+      )}
+
+      {role && (
+        <p className="text-[0.6875rem] text-[var(--text-muted)]">
+          {bn
+            ? 'নিচের চেকবক্সে ক্লিক করে এই কর্মচারীর জন্য আলাদাভাবে পরিদর্শন ও অ্যাকশন অনুমতি দিন বা পরিবর্তন করুন।'
+            : 'Toggle checkboxes below to grant or customize module visit & action permissions for this employee.'}
+        </p>
+      )}
 
       {/* Interactive Permission Matrix */}
       <div className="rounded-xl border border-[var(--border)] overflow-hidden bg-[var(--bg-primary)]">

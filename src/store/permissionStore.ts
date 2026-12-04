@@ -151,7 +151,7 @@ interface PermissionState {
   clearOverrides: (staffId: string) => void
 
   // Data scope
-  setStaffDataScope: (staffId: string, scope: DataScope) => void
+  setStaffDataScope: (staffId: string, scope: DataScope | undefined) => void
   setRoleDataScope: (roleId: string, scope: DataScope) => void
   setStaffPassword: (staffPermId: string, password: string) => void
 

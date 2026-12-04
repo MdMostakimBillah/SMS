@@ -4,7 +4,8 @@ import { UserPlus, Users, User, UserPen, TableProperties, IdCard, ArrowUpCircle 
 import { useBn } from '@/hooks/useBn'
 import { useNavPath } from '@/hooks/useNavPath'
 import { useWindowSize } from '@/hooks/useWindowSize'
-import { useAdmissionStore, useSessionStudents } from '@/store/admissionStore'
+import { useAdmissionStore } from '@/store/admissionStore'
+import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
 import { useAppStore } from '@/store/appStore'
 import { usePermission } from '@/hooks/usePermission'
 import { QuickAccessGrid } from '@/components/shared/QuickAccessGrid'
@@ -53,12 +54,12 @@ export default function StudentsPage() {
   const navigate = useNavigate()
   const nav = useNavPath()
   const { isMobile, isTablet } = useWindowSize()
-  const students = useSessionStudents()
+  const { scopedStudents: students, isOwnClassScope, assignedSections } = useClassTeacherScope()
   const isBn = useBn()
   const containerRef = useRef<HTMLDivElement>(null)
   const [isLoading, setIsLoading] = useState(true)
   const { studentCardsOrder, setStudentCardsOrder } = useAppStore()
-  const { canRead } = usePermission()
+  const { canRead, canView } = usePermission()
 
   const approvedStudents = students.filter((s) => (!s.status || s.status === 'approved') && s.active !== false)
   const totalStudents = approvedStudents.length
@@ -174,10 +175,11 @@ export default function StudentsPage() {
     return { valueBn: '0', valueEn: '0', statBn: '', statEn: '' }
   }
 
+  const hasParentStudentsView = canView('students')
   const orderedOptions = orderedCardIds.map((id) => {
     const opt = STATIC_OPTIONS.find((o) => o.id === id)!
     return { ...opt, ...getStatForOpt(opt) }
-  }).filter(Boolean).filter((opt) => canRead('students', opt.id))
+  }).filter(Boolean).filter((opt) => (hasParentStudentsView ? canRead('students', opt.id) : canView(`students.${opt.id}`)))
 
   const handleReorder = useCallback((from: number, to: number) => {
     const newOrder = [...orderedCardIds]
@@ -274,7 +276,17 @@ export default function StudentsPage() {
         <h1 className={`text-[var(--text-primary)] font-semibold tracking-[-0.3px] ${isMobile ? 'text-lg' : 'text-xl'}`}>
           {isBn ? 'ছাত্র ব্যবস্থাপনা' : 'Student Management'}
         </h1>
-        <p className="text-xs text-[var(--text-secondary)] mt-1">{isBn ? 'নিচের অপশন বেছে নিন' : 'Select an option below'}</p>
+        <p className="text-xs text-[var(--text-secondary)] mt-1">
+          {isOwnClassScope
+            ? assignedSections.length > 0
+              ? `${isBn ? 'শ্রেণি শিক্ষক — নির্ধারিত শ্রেণি:' : 'Class Teacher — Assigned class:'} ${assignedSections.map((a) => `${isBn ? a.cls.nameBn || a.cls.name : a.cls.name} (${a.section.name})`).join(', ')}`
+              : isBn
+                ? 'আপনার জন্য এখনো কোনো শ্রেণি নির্ধারিত হয়নি।'
+                : 'No class/section is assigned to you yet.'
+            : isBn
+              ? 'নিচের অপশন বেছে নিন'
+              : 'Select an option below'}
+        </p>
       </div>
 
       <div

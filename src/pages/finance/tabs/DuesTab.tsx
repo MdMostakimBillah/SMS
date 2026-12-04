@@ -7,8 +7,9 @@ import { toBnNum } from '@/lib/i18n'
 import { usePermission } from '@/hooks/usePermission'
 import { useAdmissionStore } from '@/store/admissionStore'
 import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classStore'
-import { useFeeStore, type FeeStructure, type FeePayment, type FeeWaiver, type FeeDue } from '@/store/feeStore'
+import { useFeeStore, type FeeDue } from '@/store/feeStore'
 import { isMatchingSession } from '@/lib/classStudentCount'
+import { parseSessionYears, paymentMatchesMonth, waiverMatchesMonth, matchesFeeType } from '@/lib/feeStatus'
 import { XLSX } from '@/lib/excelExport'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
@@ -20,108 +21,6 @@ import { PaymentDetailsModal } from '../modals/PaymentDetailsModal'
 
 interface Props {
   onCollect: (due: FeeDue) => void
-}
-
-function parseSessionYears(session?: string): number[] {
-  if (!session) return []
-  const parts = session.trim().split('-')
-  const startY = parseInt(parts[0], 10)
-  if (isNaN(startY)) return []
-  if (parts.length > 1) {
-    let endPart = parts[1].trim()
-    if (endPart.length === 2) {
-      endPart = `${String(startY).slice(0, 2)}${endPart}`
-    }
-    const endY = parseInt(endPart, 10)
-    if (!isNaN(endY) && endY >= startY) {
-      const yrs: number[] = []
-      for (let y = startY; y <= endY; y++) yrs.push(y)
-      return yrs
-    }
-  }
-  return [startY]
-}
-
-function paymentMatchesMonth(
-  p: FeePayment,
-  m: number,
-  sessionYears: number[],
-  dateFrom?: string,
-  dateTo?: string
-): boolean {
-  if (dateFrom || dateTo) {
-    const paidDate = (p.paidAt || '').split('T')[0]
-    if (dateFrom && paidDate && paidDate < dateFrom) return false
-    if (dateTo && paidDate && paidDate > dateTo) return false
-  }
-
-  if (p.forMonth) {
-    const [yrStr, moStr] = p.forMonth.split('-')
-    const mo = parseInt(moStr, 10)
-    const yr = parseInt(yrStr, 10)
-    if (isNaN(mo) || (mo - 1) !== m) return false
-    if (sessionYears.length > 0 && !isNaN(yr) && !sessionYears.includes(yr)) return false
-    return true
-  }
-
-  const d = new Date(p.paidAt)
-  if (isNaN(d.getTime())) return false
-  if (d.getMonth() !== m) return false
-  if (sessionYears.length > 0 && !sessionYears.includes(d.getFullYear())) return false
-  return true
-}
-
-function waiverMatchesMonth(
-  w: FeeWaiver,
-  m: number,
-  sessionYears: number[]
-): boolean {
-  if (w.forMonth) {
-    const [yrStr, moStr] = w.forMonth.split('-')
-    const mo = parseInt(moStr, 10)
-    const yr = parseInt(yrStr, 10)
-    if (isNaN(mo) || (mo - 1) !== m) return false
-    if (sessionYears.length > 0 && !isNaN(yr) && !sessionYears.includes(yr)) return false
-    return true
-  }
-
-  const d = new Date(w.createdAt)
-  if (isNaN(d.getTime())) return false
-  if (d.getMonth() !== m) return false
-  if (sessionYears.length > 0 && !sessionYears.includes(d.getFullYear())) return false
-  return true
-}
-
-function matchesFeeType(fee: FeeStructure, typeFilter: string): boolean {
-  if (!typeFilter) return true
-  if (typeFilter === 'monthly') return fee.type === 'monthly'
-  if (typeFilter === 'yearly') {
-    return (
-      (fee.type as string) === 'yearly' ||
-      (fee.type === 'onetime' && (
-        fee.name.toLowerCase().includes('year') ||
-        fee.name.toLowerCase().includes('annual') ||
-        fee.name.toLowerCase().includes('session') ||
-        fee.nameBn.includes('বাৎসরিক') ||
-        fee.nameBn.includes('বার্ষিক') ||
-        fee.nameBn.includes('সেশন')
-      ))
-    )
-  }
-  if (typeFilter === 'onetime') {
-    return (
-      fee.type === 'onetime' &&
-      !(
-        fee.name.toLowerCase().includes('year') ||
-        fee.name.toLowerCase().includes('annual') ||
-        fee.name.toLowerCase().includes('session') ||
-        fee.nameBn.includes('বাৎসরিক') ||
-        fee.nameBn.includes('বার্ষিক') ||
-        fee.nameBn.includes('সেশন')
-      )
-    )
-  }
-  return fee.type === typeFilter
 }
 
 const MONTH_LABELS = [

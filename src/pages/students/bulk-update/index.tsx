@@ -30,6 +30,7 @@ import ModernCheckbox from '@/components/ui/ModernCheckbox'
 import { compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUpload'
 import { isMatchingSession } from '@/lib/classStudentCount'
 import { usePermission } from '@/hooks/usePermission'
+import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
 import { SkeletonTable } from '@/components/ui/Skeleton'
 import { isLocalComputerMode } from '@/lib/storageMode'
 
@@ -105,6 +106,7 @@ export default function BulkUpdatePage() {
   const institution = useClassStore((s) => s.institution)
   const isBn = useBn()
   const { canEdit } = usePermission()
+  const { filterStudents } = useClassTeacherScope()
 
   const classOptions = useMemo(() => getClassOptions(classes), [classes])
   const sectionsMap = useMemo(() => buildSectionsMap(classes), [classes])
@@ -145,9 +147,9 @@ export default function BulkUpdatePage() {
 
   const students = useMemo(() => {
     if (!allStudents || allStudents.length === 0) return []
-    if (!fSession) return allStudents
-    return allStudents.filter((s) => isMatchingSession(s.academicYear, fSession))
-  }, [allStudents, fSession])
+    const bySession = fSession ? allStudents.filter((s) => isMatchingSession(s.academicYear, fSession)) : allStudents
+    return filterStudents(bySession)
+  }, [allStudents, fSession, filterStudents])
 
   const approved = useMemo(() => students.filter((s) => s.status === 'approved' && s.active !== false), [students])
 
