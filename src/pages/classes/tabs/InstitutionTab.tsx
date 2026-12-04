@@ -149,7 +149,7 @@ function BannerPositionEditor({ banner, position, onPositionChange, onUpload, on
                 onChange={async (e) => {
                   const file = e.target.files?.[0]
                   if (!file) return
-                  const result = await compressImageWithinLimit(file, { maxDim: 1600, maxBytes: 600 * 1024 })
+                  const result = await compressImageWithinLimit(file, { maxDim: 1280 })
                   if (!result.ok) {
                     alert(result.reason === 'too-large' ? imageTooLargeMessage(isBn) : (isBn ? 'ছবি লোড করতে সমস্যা' : 'Error loading image'))
                     return
@@ -189,7 +189,7 @@ function BannerPositionEditor({ banner, position, onPositionChange, onUpload, on
               onChange={async (e) => {
                 const file = e.target.files?.[0]
                 if (!file) return
-                const result = await compressImageWithinLimit(file, { maxDim: 1600, maxBytes: 600 * 1024 })
+                const result = await compressImageWithinLimit(file, { maxDim: 1280 })
                 if (!result.ok) {
                   alert(result.reason === 'too-large' ? imageTooLargeMessage(isBn) : (isBn ? 'ছবি লোড করতে সমস্যা' : 'Error loading image'))
                   return

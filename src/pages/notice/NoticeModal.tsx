@@ -6,8 +6,7 @@ import StarterKit from '@tiptap/starter-kit'
 import UnderlineExt from '@tiptap/extension-underline'
 import TextAlign from '@tiptap/extension-text-align'
 import LinkExt from '@tiptap/extension-link'
-import { validateImageSize } from '@/lib/imageUpload'
-import { MAX_IMAGE_SIZE_KB } from '@/lib/constants'
+import { compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUpload'
 import ImageExt from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Table } from '@tiptap/extension-table'
@@ -160,53 +159,37 @@ export function NoticeModal({ item, categories, onSave, onClose, bn }: Props) {
     editorBn?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
   }
 
-  const insertImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCompressedImage = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    maxDim: number,
+    onDone: (dataUrl: string) => void
+  ) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const sizeErr = validateImageSize(file, bn)
-    if (sizeErr) {
-      alert(sizeErr)
+    const result = await compressImageWithinLimit(file, { maxDim })
+    if (!result.ok) {
+      alert(result.reason === 'too-large' ? imageTooLargeMessage(bn) : (bn ? 'ছবি লোড করতে সমস্যা' : 'Error loading image'))
       e.target.value = ''
       return
     }
-    const reader = new FileReader()
-    reader.onload = (ev) => {
-      editor?.chain().focus().setImage({ src: ev.target?.result as string }).run()
-    }
-    reader.readAsDataURL(file)
+    onDone(result.dataUrl)
     e.target.value = ''
+  }
+
+  const insertImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    void handleCompressedImage(e, 1024, (dataUrl) => {
+      editor?.chain().focus().setImage({ src: dataUrl }).run()
+    })
   }
 
   const insertImageBn = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const sizeErr = validateImageSize(file, bn)
-    if (sizeErr) {
-      alert(sizeErr)
-      e.target.value = ''
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = (ev) => {
-      editorBn?.chain().focus().setImage({ src: ev.target?.result as string }).run()
-    }
-    reader.readAsDataURL(file)
-    e.target.value = ''
+    void handleCompressedImage(e, 1024, (dataUrl) => {
+      editorBn?.chain().focus().setImage({ src: dataUrl }).run()
+    })
   }
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const sizeErr = validateImageSize(file, bn)
-    if (sizeErr) {
-      alert(sizeErr)
-      e.target.value = ''
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = (ev) => setStorage(ev.target?.result as string)
-    reader.readAsDataURL(file)
-    e.target.value = ''
+    void handleCompressedImage(e, 512, (dataUrl) => setStorage(dataUrl))
   }
 
   const contentBlock = (label: string, editorInstance: typeof editor, insertLinkFn: () => void, insertTableFn: () => void, insertImageFn: (ev: React.ChangeEvent<HTMLInputElement>) => void, imgInputId: string) => (
@@ -267,7 +250,7 @@ export function NoticeModal({ item, categories, onSave, onClose, bn }: Props) {
             <ToolbarBtn onClick={insertLinkFn} title={bn ? 'লিংক' : 'Insert link'}>
               <Link2 size={14} />
             </ToolbarBtn>
-            <ToolbarBtn onClick={() => document.getElementById(imgInputId)?.click()} title={bn ? `ছবি (সর্বোচ্চ ${MAX_IMAGE_SIZE_KB} KB)` : `Insert image (max ${MAX_IMAGE_SIZE_KB}KB)`}>
+            <ToolbarBtn onClick={() => document.getElementById(imgInputId)?.click()} title={bn ? 'ছবি যুক্ত করুন' : 'Insert image'}>
               <ImageIcon size={14} />
             </ToolbarBtn>
             <input id={imgInputId} type="file" accept="image/*" className="hidden" onChange={insertImageFn} />

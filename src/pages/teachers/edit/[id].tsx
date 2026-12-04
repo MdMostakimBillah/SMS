@@ -13,8 +13,8 @@ import { isLocalComputerMode } from '@/lib/storageMode'
 import { teacherToPayload, serverTeacherToTeacher, apiErrorMessage } from '@/lib/teacherMappers'
 import { flushPendingWrites } from '@/lib/storage'
 import { flushVaultWrites } from '@/lib/vault/vault'
-import { BLOOD_GROUPS, TEACHER_CATEGORIES, MAX_IMAGE_SIZE_KB } from '@/lib/constants'
-import { compressImageWithinLimit, imageTooLargeMessage, validateImageSize } from '@/lib/imageUpload'
+import { BLOOD_GROUPS, TEACHER_CATEGORIES } from '@/lib/constants'
+import { compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUpload'
 import { usePermission } from '@/hooks/usePermission'
 import { toTeacherFormGender } from '@/lib/gender'
 import { SkeletonForm } from '@/components/ui/Skeleton'
@@ -238,14 +238,14 @@ export default function EditTeacherPage() {
   const handleSignature = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const sizeErr = validateImageSize(file, isBn)
-    if (sizeErr) {
-      alert(sizeErr)
+    const result = await compressImageWithinLimit(file, { maxDim: 512 })
+    if (!result.ok) {
+      alert(result.reason === 'too-large' ? imageTooLargeMessage(isBn) : (isBn ? 'ছবি লোড করতে সমস্যা' : 'Error loading image'))
+      e.target.value = ''
       return
     }
-    const reader = new FileReader()
-    reader.onload = (ev) => setSignature(ev.target?.result as string)
-    reader.readAsDataURL(file)
+    setSignature(result.dataUrl)
+    e.target.value = ''
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -452,7 +452,7 @@ export default function EditTeacherPage() {
           {/* Photo */}
           <div>
             <div className="text-xs font-medium text-[var(--text-secondary)] mb-[0.3125rem]">
-              {isBn ? 'ছবি (সর্বোচ্চ ২৫০ KB)' : `Photo (max ${MAX_IMAGE_SIZE_KB}KB)`}
+              {isBn ? 'ছবি' : 'Photo'}
             </div>
             <div
               onClick={() => fileRef.current?.click()}
@@ -643,7 +643,7 @@ export default function EditTeacherPage() {
         {/* Signature */}
         <div className="mt-[0.875rem]">
           <div className="text-xs font-medium text-[var(--text-secondary)] mb-[0.3125rem]">
-            {isBn ? 'সিগনেচার (সর্বোচ্চ ২৫০ KB)' : `Signature (max ${MAX_IMAGE_SIZE_KB}KB)`}
+            {isBn ? 'সিগনেচার' : 'Signature'}
           </div>
           <div className="flex items-center gap-3">
             <div

@@ -17,10 +17,10 @@ import { useUserAccountStore } from '@/store/userAccountStore'
 import { useClassStore } from '@/store/classStore'
 import { assignEmployeesToRoles } from '@/lib/employeeRoleSync'
 import { flushVaultWrites } from '@/lib/vault/vault'
-import { BLOOD_GROUPS, TEACHER_CATEGORIES, MAX_IMAGE_SIZE_KB } from '@/lib/constants'
+import { BLOOD_GROUPS, TEACHER_CATEGORIES } from '@/lib/constants'
 import { FormField } from '@/components/ui/FormField'
 import { usePermission } from '@/hooks/usePermission'
-import { compressImageWithinLimit, imageTooLargeMessage, validateImageSize } from '@/lib/imageUpload'
+import { compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUpload'
 
 const INPUT_BASE = 'w-full py-[0.625rem] px-3 rounded-[0.5rem] bg-[var(--bg-secondary)] text-[0.8125rem] text-[var(--text-primary)] outline-none transition-colors duration-200 box-border'
 const inputNormal = `${INPUT_BASE} border border-[var(--border)] focus:border-[var(--brand)]`
@@ -167,11 +167,14 @@ export default function AddTeacherPage() {
   const handleSignature = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const sizeErr = validateImageSize(file, isBn)
-    if (sizeErr) { alert(sizeErr); return }
-    const reader = new FileReader()
-    reader.onload = (ev) => setField('signature', ev.target?.result as string)
-    reader.readAsDataURL(file)
+    const result = await compressImageWithinLimit(file, { maxDim: 512 })
+    if (!result.ok) {
+      alert(result.reason === 'too-large' ? imageTooLargeMessage(isBn) : (isBn ? 'ছবি লোড করতে সমস্যা' : 'Error loading image'))
+      e.target.value = ''
+      return
+    }
+    setField('signature', result.dataUrl)
+    e.target.value = ''
   }
 
   const handleSubmit = useCallback(async () => {
@@ -581,7 +584,7 @@ export default function AddTeacherPage() {
           {sHead(<Users />, 'ব্যক্তিগত তথ্য', 'Personal Information')}
           <div className="flex gap-4 mb-[0.875rem] flex-wrap">
             <div>
-              <div className="text-[0.75rem] font-medium text-[var(--text-secondary)] mb-[0.3125rem]">{isBn ? 'ছবি (সর্বোচ্চ ২৫০ KB)' : `Photo (max ${MAX_IMAGE_SIZE_KB}KB)`}</div>
+              <div className="text-[0.75rem] font-medium text-[var(--text-secondary)] mb-[0.3125rem]">{isBn ? 'ছবি' : 'Photo'}</div>
               <div onClick={() => fileRef.current?.click()} className={'w-[5.625rem] h-[6.875rem] rounded-[0.625rem] border-2 border-dashed flex items-center justify-center cursor-pointer overflow-hidden bg-[var(--bg-secondary)] relative ' + (form.photo ? 'border-[var(--brand)]' : 'border-[var(--border-2)]')}>
                 {form.photo ? <img src={form.photo} alt={isBn ? 'ছবি' : 'Photo'} className="w-full h-full object-cover" /> : <div className="text-center text-[var(--text-muted)] pointer-events-none"><Camera size={22} className="block mx-auto mb-1" /><div className="text-[0.625rem]">{isBn ? 'ছবি' : 'Photo'}</div></div>}
                 {form.photo && <button type="button" onClick={(e) => { e.stopPropagation(); setField('photo', '') }} aria-label={isBn ? 'ছবি সরান' : 'Remove photo'} className="absolute top-[0.1875rem] right-[0.1875rem] w-[1.125rem] h-[1.125rem] rounded-full bg-[var(--red)] border-0 cursor-pointer flex items-center justify-center text-white"><X size={10} /></button>}
@@ -691,7 +694,7 @@ export default function AddTeacherPage() {
             </div>
 
             <div className="mt-[0.875rem]">
-              <div className="text-[0.75rem] font-medium text-[var(--text-secondary)] mb-[0.3125rem]">{isBn ? 'সিগনেচার (সর্বোচ্চ ২৫০ KB)' : `Signature (max ${MAX_IMAGE_SIZE_KB}KB)`}</div>
+              <div className="text-[0.75rem] font-medium text-[var(--text-secondary)] mb-[0.3125rem]">{isBn ? 'সিগনেচার' : 'Signature'}</div>
               <div className="flex items-center gap-3">
                 <div onClick={() => signatureRef.current?.click()} className={'w-[10rem] h-[3.5rem] rounded-[0.5rem] border-2 border-dashed flex items-center justify-center cursor-pointer overflow-hidden bg-[var(--bg-secondary)] relative ' + (form.signature ? 'border-[var(--brand)]' : 'border-[var(--border-2)]')}>
                   {form.signature ? <img src={form.signature} alt={isBn ? 'সিগনেচার' : 'Signature'} className="w-full h-full object-contain" /> : <div className="text-center text-[var(--text-muted)] pointer-events-none"><div className="text-[0.625rem]">{isBn ? 'সিগনেচার' : 'Signature'}</div></div>}

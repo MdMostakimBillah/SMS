@@ -21,9 +21,9 @@ export const LOGIN_ROUTE = LOGIN_PATH ? `${LOGIN_PATH}/login` : '/super-admin/lo
  * Hard ceiling for every image upload in the app, in KB.
  *
  * One limit, shared by every image input — photo, signature, logo, banner and
- * inline editor images alike.
+ * inline editor images alike. Images are converted to WebP under this cap.
  */
-export const MAX_IMAGE_SIZE_KB = 250
+export const MAX_IMAGE_SIZE_KB = 60
 export const MAX_IMAGE_BYTES = MAX_IMAGE_SIZE_KB * 1024
 
 export const BLOOD_GROUPS = [

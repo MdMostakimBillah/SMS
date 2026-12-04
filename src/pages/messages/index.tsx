@@ -6,8 +6,7 @@ import StarterKit from '@tiptap/starter-kit'
 import UnderlineExt from '@tiptap/extension-underline'
 import TextAlign from '@tiptap/extension-text-align'
 import Placeholder from '@tiptap/extension-placeholder'
-import { validateImageSize } from '@/lib/imageUpload'
-import { MAX_IMAGE_SIZE_KB } from '@/lib/constants'
+import { compressImageFileToWebP, compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUpload'
 import { sanitizeHtml } from '@/lib/sanitize'
 import LinkExt from '@tiptap/extension-link'
 import ImageExt from '@tiptap/extension-image'
@@ -669,11 +668,20 @@ function ComposeModal({
     }
   }
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
     if (!files) return
     const validFiles: File[] = []
     for (const file of Array.from(files)) {
+      if (file.type.startsWith('image/')) {
+        const res = await compressImageFileToWebP(file, { maxDim: 1024 })
+        if (!res.ok) {
+          alert(res.reason === 'too-large' ? imageTooLargeMessage(bn) : (bn ? 'ছবি লোড করতে সমস্যা' : 'Error loading image'))
+          continue
+        }
+        validFiles.push(res.file)
+        continue
+      }
       if (file.size > MAX_FILE_SIZE) {
         alert(bn ? `"${file.name}" ৫ এমবির বেশি। সর্বোচ্চ সাইজ ৫ এমবি।` : `"${file.name}" exceeds 5MB max size.`)
         continue
@@ -684,20 +692,16 @@ function ComposeModal({
     e.target.value = ''
   }
 
-  const handleImageInsert = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageInsert = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const sizeErr = validateImageSize(file, bn)
-    if (sizeErr) {
-      alert(sizeErr)
+    const result = await compressImageWithinLimit(file, { maxDim: 1024 })
+    if (!result.ok) {
+      alert(result.reason === 'too-large' ? imageTooLargeMessage(bn) : (bn ? 'ছবি লোড করতে সমস্যা' : 'Error loading image'))
       e.target.value = ''
       return
     }
-    const reader = new FileReader()
-    reader.onload = (ev) => {
-      editor?.chain().focus().setImage({ src: ev.target?.result as string }).run()
-    }
-    reader.readAsDataURL(file)
+    editor?.chain().focus().setImage({ src: result.dataUrl }).run()
     e.target.value = ''
   }
 
@@ -809,7 +813,7 @@ function ComposeModal({
             ))}
           </div>
         )}
-        <button type="button" onClick={() => imageInputRef.current?.click()} className={`p-${compact ? '1.5' : '2'} rounded-lg hover:bg-[var(--bg-secondary)] text-[var(--text-muted)]`} title={bn ? `ছবি (সর্বোচ্চ ${MAX_IMAGE_SIZE_KB} KB)` : `Insert photo (max ${MAX_IMAGE_SIZE_KB}KB)`}>
+        <button type="button" onClick={() => imageInputRef.current?.click()} className={`p-${compact ? '1.5' : '2'} rounded-lg hover:bg-[var(--bg-secondary)] text-[var(--text-muted)]`} title={bn ? 'ছবি যুক্ত করুন' : 'Insert photo'}>
           <Image size={compact ? 15 : 16} />
         </button>
         <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageInsert} />

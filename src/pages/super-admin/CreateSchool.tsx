@@ -12,7 +12,7 @@ import { useWindowSize } from '@/hooks/useWindowSize'
 import { useSuperAdminStore, PACKAGES, type Institution, type InstitutionPackage, type InstitutionStatus } from '@/store/superAdminStore'
 import { defaultThemeColors } from '@/store/classStore'
 import { sendVerificationCode } from '@/lib/emailService'
-import { compressImageWithinLimit } from '@/lib/imageUpload'
+import { compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUpload'
 import { loadInstitutionData } from '@/pages/auth/InstitutionLogin'
 import { withSlug } from '@/lib/storage'
 import { authApi, ApiError } from '@/lib/api'
@@ -866,11 +866,10 @@ function FileUpload({ label, value, onChange, accept, isBn, aspect = 'logo' }: {
     const file = e.target.files?.[0]
     if (!file) return
     const result = await compressImageWithinLimit(file, {
-      maxDim: aspect === 'banner' ? 1600 : 512,
-      maxBytes: 250 * 1024,
+      maxDim: aspect === 'banner' ? 1280 : 512,
     })
     if (!result.ok) {
-      alert(result.reason === 'too-large' ? (isBn ? 'ছবির সাইজ সর্বোচ্চ ২৫০ KB হতে হবে' : 'Image must be under 250KB') : (isBn ? 'ছবি লোড করতে সমস্যা' : 'Error loading image'))
+      alert(result.reason === 'too-large' ? imageTooLargeMessage(isBn) : (isBn ? 'ছবি লোড করতে সমস্যা' : 'Error loading image'))
       e.target.value = ''
       return
     }
@@ -883,7 +882,7 @@ function FileUpload({ label, value, onChange, accept, isBn, aspect = 'logo' }: {
   return (
     <div>
       <label className="block text-xs font-semibold text-[var(--text-primary)] mb-1">{label}</label>
-      <p className="text-[0.625rem] text-[var(--text-muted)] mb-1.5">{isBn ? 'ফাইল থেকে ছবি নির্বাচন করুন (সর্বোচ্চ ২৫০ KB)' : 'Select image from file (max 250KB)'}</p>
+      <p className="text-[0.625rem] text-[var(--text-muted)] mb-1.5">{isBn ? 'ফাইল থেকে ছবি নির্বাচন করুন' : 'Select image from file'}</p>
       <input ref={fileRef} type="file" accept={accept} onChange={handleFile} className="hidden" />
       <div
         onClick={() => fileRef.current?.click()}

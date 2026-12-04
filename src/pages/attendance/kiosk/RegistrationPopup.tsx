@@ -4,6 +4,7 @@ import { X, User, GraduationCap, AlertTriangle } from 'lucide-react'
 import { useFaceApi, type RegisteredFace } from '@/hooks/useFaceApi'
 import { logAuditEvent } from '@/lib/faceAudit'
 import { saveFaces } from '@/lib/faceStorage'
+import { canvasToWebPDataUrl } from '@/lib/imageUpload'
 import LivenessCheck from './LivenessCheck'
 
 interface Person {
@@ -129,7 +130,7 @@ export default function RegistrationPopup({ isBn, person, existingFaces, onEnrol
     canvas.width = 320
     canvas.height = 240
     ctx.drawImage(videoRef.current, 0, 0, 320, 240)
-    return canvas.toDataURL('image/jpeg', 0.6)
+    return canvasToWebPDataUrl(canvas) || canvas.toDataURL('image/webp', 0.75)
   }
 
   const startMultiAngleCapture = () => {

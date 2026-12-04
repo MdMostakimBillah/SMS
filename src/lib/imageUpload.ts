@@ -2,11 +2,6 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIZE_KB } from '@/lib/constants'
 
 /**
  * True when an image exceeds the app-wide upload ceiling.
- *
- * Every image input shares this one limit. It used to be re-declared per page
- * as 1MB, 2MB or 5MB — and several inputs (school logo, register logo,
- * CreateSchool's file picker) had no check at all, so a multi-megabyte photo
- * went straight into localStorage and stayed there.
  */
 export function imageTooLarge(file: File): boolean {
   return file.size > MAX_IMAGE_BYTES
@@ -21,15 +16,16 @@ export function imageTooLargeMessage(isBn: boolean): string {
 
 /**
  * Returns the rejection message when the file is over the limit, otherwise
- * `null`. Callers keep their own error surface — inline field error or alert —
- * and reset the input value themselves where they already do.
+ * `null`.
  */
 export function validateImageSize(file: File, isBn: boolean): string | null {
   return imageTooLarge(file) ? imageTooLargeMessage(isBn) : null
 }
 
-/** Quality steps walked through when the first encode is still over the cap. */
-const QUALITY_STEPS = [0.82, 0.7, 0.6, 0.5, 0.4, 0.3]
+/** Quality steps walked through when encoding WebP until it fits the cap (high to low to retain 50-60KB sharpness). */
+const WEBP_QUALITY_STEPS = [0.9, 0.82, 0.74, 0.65, 0.56, 0.48, 0.4, 0.32, 0.24]
+/** Default max longest edge when caller does not specify one. */
+const DEFAULT_MAX_DIM = 1280
 /** Longest edge we will shrink to before giving up. */
 const MIN_DIMENSION = 64
 
@@ -47,51 +43,103 @@ export function dataUrlBytes(dataUrl: string): number {
 }
 
 /**
- * Encode an image as a data URL, shrinking it until it fits the 250KB cap.
+ * Encode an existing canvas as WebP data URL within the byte ceiling (`<= 60KB`).
+ */
+export function canvasToWebPDataUrl(
+  canvas: HTMLCanvasElement,
+  maxBytes = MAX_IMAGE_BYTES
+): string | null {
+  const limit = Math.min(maxBytes, MAX_IMAGE_BYTES)
+  let current = canvas
+  for (let step = 0; step < 8; step++) {
+    for (const quality of WEBP_QUALITY_STEPS) {
+      const dataUrl = current.toDataURL('image/webp', quality)
+      if (!dataUrl.startsWith('data:image/webp')) {
+        return null
+      }
+      if (dataUrlBytes(dataUrl) <= limit) {
+        return dataUrl
+      }
+    }
+    const nextW = Math.max(MIN_DIMENSION, Math.round(current.width * 0.75))
+    const nextH = Math.max(MIN_DIMENSION, Math.round(current.height * 0.75))
+    if (nextW === current.width && nextH === current.height) break
+    const resized = document.createElement('canvas')
+    resized.width = nextW
+    resized.height = nextH
+    resized.getContext('2d')?.drawImage(current, 0, 0, nextW, nextH)
+    current = resized
+  }
+  return null
+}
+
+/**
+ * Convert and compress any uploaded image into WebP format within the 60KB cap
+ * (targeting the highest WebP quality under 60KB, typically 50-60KB for rich images).
  *
- * The cap is judged on the *encoded result* rather than on the picked file, so
- * an ordinary 4MB phone photo is accepted — it downscales to a fraction of the
- * limit — while a scan that is still oversized after shrinking is refused.
- * `validateImageSize` stays for the inputs that keep the original bytes
- * untouched, where there is nothing to shrink.
- *
- * A source that is not a JPEG is re-encoded as PNG first, so logos and
- * signatures keep their transparency instead of getting JPEG's flattened
- * background behind them; if PNG still will not fit it falls back to JPEG.
- *
- * @param opts.maxDim Longest edge in px. Defaults to the image's own long edge.
+ * Non-WebP inputs (JPEG, PNG, GIF, BMP, etc.) are always converted to WebP via canvas
+ * regardless of original file size. Pre-encoded WebP files already under the cap and
+ * without an oversized dimension constraint are kept as-is.
  */
 export async function compressImageWithinLimit(
   file: File,
   opts: { maxDim?: number; maxBytes?: number } = {}
 ): Promise<CompressResult> {
-  const limit = opts.maxBytes ?? MAX_IMAGE_BYTES
-  // Already inside the cap — keep the original bytes, since re-encoding a file
-  // that already fits can only lose quality.
-  if (file.size <= limit) {
+  const limit = Math.min(opts.maxBytes ?? MAX_IMAGE_BYTES, MAX_IMAGE_BYTES)
+
+  if (file.type === 'image/webp' && file.size <= limit) {
     return { ok: true, dataUrl: await readAsDataURL(file), bytes: file.size }
   }
 
   const image = await decodeImage(file)
   if (!image) return { ok: false, reason: 'decode-failed' }
 
-  const keepAlpha = file.type !== 'image/jpeg' && file.type !== 'image/jpg'
-  const startDim = opts.maxDim ?? Math.max(image.naturalWidth, image.naturalHeight)
+  const naturalMax = Math.max(image.naturalWidth || 0, image.naturalHeight || 0)
+  const startDim = opts.maxDim
+    ? Math.min(opts.maxDim, naturalMax || opts.maxDim)
+    : Math.min(DEFAULT_MAX_DIM, naturalMax || DEFAULT_MAX_DIM)
 
   for (const dim of shrinkSteps(startDim)) {
     const canvas = drawScaled(image, dim)
-    const attempts: Array<[string, number]> = keepAlpha
-      ? [['image/png', 1], ...QUALITY_STEPS.map((q): [string, number] => ['image/jpeg', q])]
-      : QUALITY_STEPS.map((q): [string, number] => ['image/jpeg', q])
-
-    for (const [type, quality] of attempts) {
-      const dataUrl = canvas.toDataURL(type, quality)
+    for (const quality of WEBP_QUALITY_STEPS) {
+      const dataUrl = canvas.toDataURL('image/webp', quality)
+      if (!dataUrl.startsWith('data:image/webp')) {
+        continue
+      }
       const bytes = dataUrlBytes(dataUrl)
       if (bytes <= limit) return { ok: true, dataUrl, bytes }
     }
   }
 
   return { ok: false, reason: 'too-large' }
+}
+
+/**
+ * Convert an image File attachment into a WebP File within the 60KB cap.
+ */
+export async function compressImageFileToWebP(
+  file: File,
+  opts: { maxDim?: number; maxBytes?: number } = {}
+): Promise<{ ok: true; file: File } | { ok: false; reason: 'too-large' | 'decode-failed' }> {
+  const result = await compressImageWithinLimit(file, opts)
+  if (!result.ok) return result
+  const blob = dataUrlToBlob(result.dataUrl)
+  const baseName = file.name.replace(/\.[^.]+$/, '') || 'image'
+  const webpFile = new File([blob], `${baseName}.webp`, { type: 'image/webp' })
+  return { ok: true, file: webpFile }
+}
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const comma = dataUrl.indexOf(',')
+  const mimeMatch = dataUrl.slice(0, comma).match(/data:([^;]+)/)
+  const mime = mimeMatch?.[1] || 'image/webp'
+  const binary = atob(dataUrl.slice(comma + 1))
+  const len = binary.length
+  const bytes = new Uint8Array(len)
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return new Blob([bytes], { type: mime })
 }
 
 /** Longest edges to try, stepping down by 25% to a floor of MIN_DIMENSION. */
