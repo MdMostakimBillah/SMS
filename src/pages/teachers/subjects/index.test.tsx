@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import SubjectsPage from './index'
 import { useTeacherStore } from '@/store/teacherStore'
+import { useAppStore } from '@/store/appStore'
 import { subjectsApi, type SubjectData } from '@/lib/api'
 
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -149,5 +150,62 @@ describe('SubjectsPage Dual Storage (Database and Local PC Storage)', () => {
     // Must be retained in local store
     const currentSubjects = useTeacherStore.getState().subjects
     expect(currentSubjects.some((s) => s.name === 'Chemistry')).toBe(true)
+  })
+
+  it('shows department name even when departmentIds is empty array and departmentId is set', () => {
+    useAppStore.setState({ language: 'en' })
+    useTeacherStore.setState({
+      departments: [{ id: 'dept-1', name: 'Science', nameBn: 'বিজ্ঞান', head: '', createdAt: '', updatedAt: '' }],
+      subjects: [
+        {
+          id: 'sub-1',
+          name: 'Biology',
+          nameBn: 'জীববিজ্ঞান',
+          departmentId: 'dept-1',
+          departmentIds: [],
+          createdAt: '',
+          updatedAt: '',
+        },
+      ],
+      serverSynced: true,
+    })
+
+    render(
+      <MemoryRouter>
+        <SubjectsPage />
+      </MemoryRouter>
+    )
+
+    const row = screen.getByText('Biology').closest('tr') as HTMLElement
+    expect(within(row).getByText('Science')).toBeInTheDocument()
+  })
+
+  it('falls back to English department name in Bangla mode when department nameBn is empty', () => {
+    useAppStore.setState({ language: 'bn' })
+    useTeacherStore.setState({
+      departments: [{ id: 'dept-1', name: 'Commerce', nameBn: '', head: '', createdAt: '', updatedAt: '' }],
+      subjects: [
+        {
+          id: 'sub-2',
+          name: 'Accounting',
+          nameBn: 'হিসাববিজ্ঞান',
+          departmentId: 'dept-1',
+          departmentIds: ['dept-1'],
+          createdAt: '',
+          updatedAt: '',
+        },
+      ],
+      serverSynced: true,
+    })
+
+    render(
+      <MemoryRouter>
+        <SubjectsPage />
+      </MemoryRouter>
+    )
+
+    const row = screen.getByText('Accounting').closest('tr') as HTMLElement
+    expect(within(row).getByText('Commerce')).toBeInTheDocument()
+    useAppStore.setState({ language: 'en' })
   })
 })

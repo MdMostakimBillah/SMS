@@ -13,7 +13,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { useAuth } from '@/contexts/AuthContext'
 import { departmentsApi } from '@/lib/api'
 import { isLocalComputerMode } from '@/lib/storageMode'
-import { serverDepartmentToDepartment } from '@/lib/teacherMappers'
+import { serverDepartmentToDepartment, getSubjectDepartmentIds } from '@/lib/teacherMappers'
 import type { Department } from '@/pages/teachers/types'
 import { SkeletonTable } from '@/components/ui/Skeleton'
 
@@ -70,7 +70,8 @@ export default function DepartmentsPage() {
   }, [syncFromServer])
 
   const getDeptTeacherCount = (id: string) => teachers.filter((t) => t.departmentId === id).length
-  const getDeptSubjectCount = (id: string) => subjects.filter((s) => s.departmentId === id).length
+  const getDeptSubjectCount = (id: string) =>
+    subjects.filter((s) => getSubjectDepartmentIds(s).includes(id)).length
 
   const resetForm = () => {
     setNewName('')
@@ -84,7 +85,12 @@ export default function DepartmentsPage() {
     setSaving(true)
     setFormError('')
 
-    const localId = `DEP-${String(departments.length + 1).padStart(3, '0')}`
+    const nextNum =
+      departments.reduce((max, d) => {
+        const m = d.id.match(/^DEP-(\d+)$/i)
+        return m ? Math.max(max, parseInt(m[1], 10)) : max
+      }, 0) + 1
+    const localId = `DEP-${String(nextNum).padStart(3, '0')}`
     const now = new Date().toISOString()
     const localDept: Department = {
       id: localId,

@@ -10,6 +10,7 @@ import {
   serverDepartmentToDepartment,
   serverSubjectToSubject,
   serverDesignationToDesignation,
+  getSubjectDepartmentIds,
   teacherToPayload,
   apiErrorMessage,
 } from '@/lib/teacherMappers'
@@ -184,18 +185,70 @@ export const useTeacherStore = create<TeacherState>()(
             const localDraftTeachers = prev.teachers.filter(
               (t) => (t.id.startsWith('local-') || t.id.startsWith('loc-')) && !serverTeachers.some((st) => st.id === t.id)
             )
-            const finalTeachers = [...serverTeachers, ...localDraftTeachers]
 
+            const serverDeptByName = new Map(
+              serverDepts.map((sd) => [sd.name.trim().toLowerCase(), sd.id])
+            )
             const localDraftDepts = prev.departments.filter(
-              (d) => (d.id.startsWith('local-') || d.id.startsWith('loc-')) && !serverDepts.some((sd) => sd.id === d.id)
+              (d) =>
+                (d.id.startsWith('local-') ||
+                  d.id.startsWith('loc-') ||
+                  (prev.serverSynced && d.id.startsWith('DEP-'))) &&
+                !serverDepts.some((sd) => sd.id === d.id) &&
+                !serverDeptByName.has(d.name.trim().toLowerCase())
             )
             const finalDepartments = [...serverDepts, ...localDraftDepts]
+
+            // Build remap for stale local/legacy department IDs whose name matches a server department
+            const legacyDepts = readLegacy<LegacyDepartmentsBackup>(legacyDepartmentsBackupKey())?.departments ?? []
+            const deptIdRemap = new Map<string, string>()
+            for (const oldDept of [...prev.departments, ...legacyDepts]) {
+              if (!finalDepartments.some((fd) => fd.id === oldDept.id)) {
+                const matchedServerId = serverDeptByName.get(oldDept.name.trim().toLowerCase())
+                if (matchedServerId) deptIdRemap.set(oldDept.id, matchedServerId)
+              }
+            }
+
+            const finalTeachers = [...serverTeachers, ...localDraftTeachers].map((t) => {
+              const remappedDept = t.departmentId ? deptIdRemap.get(t.departmentId) : undefined
+              return remappedDept ? { ...t, departmentId: remappedDept } : t
+            })
 
             // Subjects: server-authoritative + un-synced local drafts (e.g. SUB- / local- prefix)
             const localDraftSubjects = prev.subjects.filter(
               (s) => (s.id.startsWith('local-') || s.id.startsWith('SUB-')) && !serverSubjects.some((ss) => ss.id === s.id)
             )
-            const finalSubjects = [...serverSubjects, ...localDraftSubjects]
+            const subjectsToHeal: Array<{ id: string; departmentId: string | null; departmentIds: string[] }> = []
+            const finalSubjects = [...serverSubjects, ...localDraftSubjects].map((s) => {
+              const rawIds = getSubjectDepartmentIds(s)
+              const remappedIds = Array.from(new Set(rawIds.map((id) => deptIdRemap.get(id) ?? id).filter(Boolean)))
+              const changed =
+                remappedIds.length !== rawIds.length ||
+                remappedIds.some((id, idx) => id !== rawIds[idx]) ||
+                (remappedIds[0] || '') !== (s.departmentId || '')
+              if (changed && !s.id.startsWith('local-') && !s.id.startsWith('SUB-')) {
+                subjectsToHeal.push({
+                  id: s.id,
+                  departmentId: remappedIds[0] || null,
+                  departmentIds: remappedIds,
+                })
+              }
+              return {
+                ...s,
+                departmentId: remappedIds[0] || '',
+                departmentIds: remappedIds,
+              }
+            })
+            if (subjectsToHeal.length > 0) {
+              for (const item of subjectsToHeal) {
+                Promise.resolve(
+                  subjectsApi.update(item.id, {
+                    departmentId: item.departmentId,
+                    departmentIds: item.departmentIds,
+                  })
+                ).catch(() => {})
+              }
+            }
 
             // Designations: server-authoritative + un-synced local drafts (e.g. DES- / local- prefix)
             const localDraftDesignations = prev.designations.filter(
@@ -258,9 +311,25 @@ export const useTeacherStore = create<TeacherState>()(
         set({ syncing: true })
         try {
           const state = get()
-          // Sync any local departments that are not on server
+          const deptIdMap = new Map<string, string>()
+          const subjIdMap = new Map<string, string>()
+
+          const existingDeptsRes = await departmentsApi.list().catch(() => ({ data: [], total: 0 }))
+          const serverDeptByName = new Map(
+            existingDeptsRes.data.map((sd) => [sd.name.trim().toLowerCase(), sd])
+          )
+
+          // Sync any local departments that are not on server and track ID remapping
           for (const d of state.departments) {
-            if (d.id.startsWith('loc-') || d.id.startsWith('DEP-') || d.id.startsWith('local-')) {
+            if (d.id.startsWith('loc-') || d.id.startsWith('DEP-') || d.id.startsWith('DEPT-') || d.id.startsWith('local-')) {
+              const nameKey = d.name.trim().toLowerCase()
+              const existingMatch = serverDeptByName.get(nameKey)
+              if (existingMatch) {
+                deptIdMap.set(d.id, existingMatch.id)
+                if (existingMatch.id !== d.id) get().removeServerDepartment(d.id)
+                get().upsertServerDepartment(serverDepartmentToDepartment(existingMatch))
+                continue
+              }
               try {
                 const created = await departmentsApi.create({
                   name: d.name,
@@ -268,27 +337,92 @@ export const useTeacherStore = create<TeacherState>()(
                   head: d.head || null,
                 })
                 if (created?.id) {
+                  deptIdMap.set(d.id, created.id)
+                  if (created.id !== d.id) get().removeServerDepartment(d.id)
                   get().upsertServerDepartment(serverDepartmentToDepartment(created))
                 }
-              } catch {}
+              } catch {
+                // Handle 409 conflict: look up server department by name so subjects can remap
+                const refreshed = await departmentsApi.list().catch(() => ({ data: [], total: 0 }))
+                const found = refreshed.data.find((sd) => sd.name.trim().toLowerCase() === nameKey)
+                if (found?.id) {
+                  deptIdMap.set(d.id, found.id)
+                  if (found.id !== d.id) get().removeServerDepartment(d.id)
+                  get().upsertServerDepartment(serverDepartmentToDepartment(found))
+                }
+              }
             }
           }
 
-          // Sync any local subjects
+          const remapSubjectDeptIds = (s: Subject) =>
+            Array.from(
+              new Set(
+                getSubjectDepartmentIds(s)
+                  .map((id) => deptIdMap.get(id) ?? id)
+                  .filter(Boolean)
+              )
+            )
+
+          // Sync any local subjects (with remapped department IDs) and heal existing server subjects if needed
+          const existingSubsRes = await subjectsApi.list().catch(() => ({ data: [], total: 0 }))
+          const serverSubByName = new Map(
+            existingSubsRes.data.map((ss) => [ss.name.trim().toLowerCase(), ss])
+          )
+
           for (const s of state.subjects) {
+            const mappedDeptIds = remapSubjectDeptIds(s)
             if (s.id.startsWith('SUB-') || s.id.startsWith('local-')) {
+              const nameKey = s.name.trim().toLowerCase()
+              const existingMatch = serverSubByName.get(nameKey)
+              if (existingMatch) {
+                subjIdMap.set(s.id, existingMatch.id)
+                get().deleteSubject(s.id)
+                const mergedDeptIds =
+                  mappedDeptIds.length > 0 ? mappedDeptIds : getSubjectDepartmentIds(existingMatch)
+                if (mergedDeptIds.length > 0) {
+                  try {
+                    const updated = await subjectsApi.update(existingMatch.id, {
+                      departmentId: mergedDeptIds[0] || null,
+                      departmentIds: mergedDeptIds,
+                    })
+                    get().upsertServerSubject(serverSubjectToSubject(updated || existingMatch))
+                  } catch {
+                    get().upsertServerSubject(serverSubjectToSubject(existingMatch))
+                  }
+                } else {
+                  get().upsertServerSubject(serverSubjectToSubject(existingMatch))
+                }
+                continue
+              }
               try {
                 const created = await subjectsApi.create({
                   name: s.name,
                   nameBn: s.nameBn || null,
-                  departmentId: s.departmentId || null,
-                  departmentIds: s.departmentIds || (s.departmentId ? [s.departmentId] : []),
+                  departmentId: mappedDeptIds[0] || null,
+                  departmentIds: mappedDeptIds,
                 })
                 if (created?.id) {
+                  subjIdMap.set(s.id, created.id)
                   get().deleteSubject(s.id)
                   get().upsertServerSubject(serverSubjectToSubject(created))
                 }
               } catch {}
+            } else {
+              const rawIds = getSubjectDepartmentIds(s)
+              const changed =
+                mappedDeptIds.length !== rawIds.length ||
+                mappedDeptIds.some((id, idx) => id !== rawIds[idx])
+              if (changed) {
+                try {
+                  const updated = await subjectsApi.update(s.id, {
+                    departmentId: mappedDeptIds[0] || null,
+                    departmentIds: mappedDeptIds,
+                  })
+                  if (updated?.id) {
+                    get().upsertServerSubject(serverSubjectToSubject(updated))
+                  }
+                } catch {}
+              }
             }
           }
 
@@ -308,11 +442,18 @@ export const useTeacherStore = create<TeacherState>()(
             }
           }
 
-          // Sync any local teachers
+          // Sync any local teachers (with remapped department & subject IDs)
           for (const t of state.teachers) {
             if (t.id.startsWith('local-') || (t.id.startsWith('ET') && !t.createdAt)) {
               try {
-                const created = await teachersApi.create(teacherToPayload(t))
+                const remappedTeacher: Teacher = {
+                  ...t,
+                  departmentId: t.departmentId ? (deptIdMap.get(t.departmentId) ?? t.departmentId) : '',
+                  subjectIds: Array.from(
+                    new Set((t.subjectIds || []).map((id) => subjIdMap.get(id) ?? id).filter(Boolean))
+                  ),
+                }
+                const created = await teachersApi.create(teacherToPayload(remappedTeacher))
                 if (created?.id) {
                   get().removeServerTeacher(t.id)
                   get().upsertServerTeacher(serverTeacherToTeacher(created))

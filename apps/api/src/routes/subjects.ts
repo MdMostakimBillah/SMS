@@ -37,9 +37,21 @@ export function subjectRouter(prisma: PrismaClient, jwtSecret: string) {
       const scope = resolveTenantReadScope(req, query.schoolId)
       if (!scope.ok) return res.status(403).json({ error: 'No tenant context' })
 
-      const subjects = await prisma.subject.findMany({
+      const rawSubjects = await prisma.subject.findMany({
         where: scope.where,
         orderBy: { createdAt: 'asc' },
+      })
+      const subjects = rawSubjects.map((s) => {
+        const deptIds = Array.isArray(s.departmentIds) && s.departmentIds.length > 0
+          ? s.departmentIds
+          : s.departmentId
+            ? [s.departmentId]
+            : []
+        return {
+          ...s,
+          departmentId: s.departmentId || deptIds[0] || null,
+          departmentIds: deptIds,
+        }
       })
       res.json({ data: subjects, total: subjects.length })
       if (req.userRole === 'super_admin' && query.schoolId) {
@@ -78,14 +90,17 @@ export function subjectRouter(prisma: PrismaClient, jwtSecret: string) {
       }
 
       const body = createSubjectSchema.parse(req.body)
+      const rawIds = Array.isArray(body.departmentIds) ? body.departmentIds.filter(Boolean) : []
+      const deptIds = rawIds.length > 0 ? Array.from(new Set(rawIds)) : body.departmentId ? [body.departmentId] : []
+      const primaryDeptId = body.departmentId || (deptIds[0] ?? null)
 
       const subject = await prisma.subject.create({
         data: {
           schoolId,
           name: body.name,
           nameBn: body.nameBn ?? null,
-          departmentId: body.departmentId ?? (body.departmentIds?.[0] ?? null),
-          departmentIds: body.departmentIds ?? (body.departmentId ? [body.departmentId] : []),
+          departmentId: primaryDeptId,
+          departmentIds: deptIds,
         },
       })
       audit({ action: 'subject.create', actorId: req.userId, actorRole: req.userRole, schoolId, resourceId: subject.id, outcome: 'success' })
@@ -109,8 +124,19 @@ export function subjectRouter(prisma: PrismaClient, jwtSecret: string) {
       const data: Prisma.SubjectUpdateManyMutationInput = {}
       if (body.name !== undefined) data.name = body.name
       if (body.nameBn !== undefined) data.nameBn = body.nameBn
-      if (body.departmentId !== undefined) data.departmentId = body.departmentId
-      if (body.departmentIds !== undefined) data.departmentIds = body.departmentIds
+      if (body.departmentIds !== undefined) {
+        const deptIds = Array.from(new Set(body.departmentIds.filter(Boolean)))
+        data.departmentIds = deptIds
+        if (body.departmentId === undefined) {
+          data.departmentId = deptIds[0] ?? null
+        }
+      }
+      if (body.departmentId !== undefined) {
+        data.departmentId = body.departmentId
+        if (body.departmentIds === undefined) {
+          data.departmentIds = body.departmentId ? [body.departmentId] : []
+        }
+      }
 
       if (Object.keys(data).length > 0) {
         let count = 0

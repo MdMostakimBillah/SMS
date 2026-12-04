@@ -449,4 +449,84 @@ describe('teacherStore', () => {
 
     expect(mockedAttendanceApi.updateAttendance).toHaveBeenCalled()
   })
+
+  it('syncToServer remaps local department IDs to server UUIDs on subjects and removes old local department', async () => {
+    sessionStorage.setItem('edutech_storage_mode', 'cloud')
+    localStorage.setItem('edutech_storage_mode', 'cloud')
+
+    mockedDepartmentsApi.create.mockResolvedValue({
+      id: 'dep-uuid-1',
+      schoolId: 'school-1',
+      name: 'Science',
+      nameBn: null,
+      head: null,
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+    })
+    mockedSubjectsApi.create.mockResolvedValue({
+      id: 'sub-uuid-1',
+      schoolId: 'school-1',
+      name: 'Physics',
+      nameBn: null,
+      departmentId: 'dep-uuid-1',
+      departmentIds: ['dep-uuid-1'],
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+    })
+
+    useTeacherStore.setState({
+      departments: [{ id: 'DEP-001', name: 'Science', nameBn: '', head: '', createdAt: '', updatedAt: '' }],
+      subjects: [{ id: 'SUB-001', name: 'Physics', nameBn: '', departmentId: 'DEP-001', departmentIds: ['DEP-001'], createdAt: '', updatedAt: '' }],
+    })
+
+    await useTeacherStore.getState().syncToServer()
+
+    expect(mockedSubjectsApi.create).toHaveBeenCalledWith({
+      name: 'Physics',
+      nameBn: null,
+      departmentId: 'dep-uuid-1',
+      departmentIds: ['dep-uuid-1'],
+    })
+
+    const state = useTeacherStore.getState()
+    expect(state.departments.map((d) => d.id)).toEqual(['dep-uuid-1'])
+    expect(state.subjects[0].departmentIds).toEqual(['dep-uuid-1'])
+  })
+
+  it('syncFromServer remaps stale local department IDs to matching server departments by name', async () => {
+    useTeacherStore.setState({
+      departments: [{ id: 'DEP-001', name: 'Science', nameBn: '', head: '', createdAt: '', updatedAt: '' }],
+      subjects: [],
+      serverSynced: false,
+    })
+    mockedDepartmentsApi.list.mockResolvedValue({
+      data: [mkServerDepartment('dep-srv-sci', 'Science')],
+      total: 1,
+    })
+    mockedSubjectsApi.list.mockResolvedValue({
+      data: [
+        {
+          id: 'sub-srv-1',
+          schoolId: 'school-1',
+          name: 'Chemistry',
+          nameBn: null,
+          departmentId: 'DEP-001',
+          departmentIds: [],
+          createdAt: '2026-01-01',
+          updatedAt: '2026-01-01',
+        },
+      ],
+      total: 1,
+    })
+
+    await useTeacherStore.getState().syncFromServer()
+
+    const state = useTeacherStore.getState()
+    expect(state.subjects[0].departmentId).toBe('dep-srv-sci')
+    expect(state.subjects[0].departmentIds).toEqual(['dep-srv-sci'])
+    expect(mockedSubjectsApi.update).toHaveBeenCalledWith('sub-srv-1', {
+      departmentId: 'dep-srv-sci',
+      departmentIds: ['dep-srv-sci'],
+    })
+  })
 })

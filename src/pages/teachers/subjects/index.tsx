@@ -11,7 +11,7 @@ import { usePermission } from '@/hooks/usePermission'
 import type { Subject } from '@/pages/teachers/types'
 import { subjectsApi } from '@/lib/api'
 import { isLocalComputerMode } from '@/lib/storageMode'
-import { serverSubjectToSubject } from '@/lib/teacherMappers'
+import { serverSubjectToSubject, getSubjectDepartmentIds } from '@/lib/teacherMappers'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
 import { SkeletonTable } from '@/components/ui/Skeleton'
 
@@ -61,13 +61,23 @@ export default function SubjectsPage() {
   const [newNameBn, setNewNameBn] = useState('')
   const [newDeptIds, setNewDeptIds] = useState<string[]>([])
   const filtered = useMemo(
-    () => (fDept ? subjects.filter((s) => s.departmentIds?.includes(fDept) || s.departmentId === fDept) : subjects),
+    () => (fDept ? subjects.filter((s) => getSubjectDepartmentIds(s).includes(fDept)) : subjects),
     [subjects, fDept]
   )
 
+  const getDeptLabel = (d: { name: string; nameBn: string }) =>
+    (isBn ? d.nameBn || d.name : d.name || d.nameBn) || '—'
+
   const getDeptName = (id: string) => {
-    const d = allDepartments.find((x) => x.id === id)
-    return d ? (isBn ? d.nameBn : d.name) : '—'
+    const clean = String(id || '').trim()
+    if (!clean) return '—'
+    const byId = allDepartments.find((x) => x.id === clean)
+    if (byId) return getDeptLabel(byId)
+    const lower = clean.toLowerCase()
+    const byName = allDepartments.find(
+      (x) => x.name.trim().toLowerCase() === lower || (x.nameBn && x.nameBn.trim() === clean)
+    )
+    return byName ? getDeptLabel(byName) : '—'
   }
 
   const getSubjectTeacherCount = (id: string) => teachers.filter((t) => t.subjectIds.includes(id)).length
@@ -75,7 +85,12 @@ export default function SubjectsPage() {
   const handleAdd = async () => {
     if (!newName.trim() || newDeptIds.length === 0) return
     const now = new Date().toISOString().split('T')[0]
-    const localId = `SUB-${String(subjects.length + 1).padStart(3, '0')}`
+    const nextNum =
+      subjects.reduce((max, s) => {
+        const m = s.id.match(/^SUB-(\d+)$/i)
+        return m ? Math.max(max, parseInt(m[1], 10)) : max
+      }, 0) + 1
+    const localId = `SUB-${String(nextNum).padStart(3, '0')}`
 
     // Always update local PC storage (Zustand + Vault) immediately
     addSubject({
@@ -139,14 +154,37 @@ export default function SubjectsPage() {
 
     // Also persist to database in cloud/server mode
     try {
-      const updated = await subjectsApi.update(editS.id, {
+      const payload = {
         name: newName.trim(),
         nameBn: newNameBn.trim() || null,
         departmentId: newDeptIds[0] || null,
         departmentIds: newDeptIds,
-      })
-      if (updated?.id) {
-        upsertServerSubject(serverSubjectToSubject(updated))
+      }
+      const isLocalDraft = editS.id.startsWith('SUB-') || editS.id.startsWith('local-')
+      if (isLocalDraft) {
+        const created = await subjectsApi.create(payload)
+        if (created?.id) {
+          if (created.id !== editS.id) deleteSubject(editS.id)
+          upsertServerSubject(serverSubjectToSubject(created))
+        }
+      } else {
+        try {
+          const updated = await subjectsApi.update(editS.id, payload)
+          if (updated?.id) {
+            upsertServerSubject(serverSubjectToSubject(updated))
+          }
+        } catch (err) {
+          const status = err && typeof err === 'object' && 'status' in err ? (err as { status: number }).status : 0
+          if (status === 404) {
+            const created = await subjectsApi.create(payload)
+            if (created?.id) {
+              if (created.id !== editS.id) deleteSubject(editS.id)
+              upsertServerSubject(serverSubjectToSubject(created))
+            }
+          } else {
+            throw err
+          }
+        }
       }
     } catch (err) {
       console.warn('[Subjects] Database update error (persisted to local PC storage):', err)
@@ -179,7 +217,7 @@ export default function SubjectsPage() {
   const startEdit = (s: Subject) => {
     setNewName(s.name)
     setNewNameBn(s.nameBn)
-    setNewDeptIds(s.departmentIds || [s.departmentId])
+    setNewDeptIds(getSubjectDepartmentIds(s))
     setEditS(s)
   }
 
@@ -238,7 +276,7 @@ export default function SubjectsPage() {
                         color="brand"
                         size="xs"
                       />
-                      {isBn ? d.nameBn : d.name}
+                      {getDeptLabel(d)}
                     </label>
                   ))}
                 </div>
@@ -398,7 +436,7 @@ export default function SubjectsPage() {
             <option value="">{isBn ? 'সব বিভাগ' : 'All Departments'}</option>
             {allDepartments.map((d) => (
               <option key={d.id} value={d.id}>
-                {isBn ? d.nameBn : d.name}
+                {getDeptLabel(d)}
               </option>
             ))}
           </select>
@@ -496,14 +534,20 @@ export default function SubjectsPage() {
                     <td className="py-3 px-3 text-xs text-[var(--text-secondary)]">{s.nameBn || '—'}</td>
                     <td className="py-3 px-3">
                       <div className="flex flex-wrap gap-1">
-                        {(s.departmentIds || [s.departmentId]).map((deptId) => (
-                          <span
-                            key={deptId}
-                            className="text-[0.625rem] font-medium py-[0.125rem] px-[0.375rem] rounded bg-[var(--amber-light)] text-[var(--amber)]"
-                          >
-                            {getDeptName(deptId)}
-                          </span>
-                        ))}
+                        {(() => {
+                          const deptIds = getSubjectDepartmentIds(s)
+                          if (deptIds.length === 0) {
+                            return <span className="text-[0.6875rem] text-[var(--text-muted)]">—</span>
+                          }
+                          return deptIds.map((deptId) => (
+                            <span
+                              key={deptId}
+                              className="text-[0.625rem] font-medium py-[0.125rem] px-[0.375rem] rounded bg-[var(--amber-light)] text-[var(--amber)]"
+                            >
+                              {getDeptName(deptId)}
+                            </span>
+                          ))
+                        })()}
                       </div>
                     </td>
                     <td className="py-3 px-3 text-center">

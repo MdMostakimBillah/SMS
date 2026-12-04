@@ -141,13 +141,27 @@ export function serverDepartmentToDepartment(d: DepartmentData): Department {
   }
 }
 
+/** Normalizes subject department IDs from `departmentIds` array or legacy `departmentId` scalar. */
+export function getSubjectDepartmentIds(s: {
+  departmentId?: string | null
+  departmentIds?: string[] | null
+}): string[] {
+  const arr = Array.isArray(s.departmentIds)
+    ? s.departmentIds.map((id) => String(id || '').trim()).filter(Boolean)
+    : []
+  if (arr.length > 0) return Array.from(new Set(arr))
+  const single = String(s.departmentId || '').trim()
+  return single ? [single] : []
+}
+
 export function serverSubjectToSubject(s: SubjectData): Subject {
+  const deptIds = getSubjectDepartmentIds(s)
   return {
     id: s.id,
     name: s.name,
     nameBn: str(s.nameBn),
-    departmentId: str(s.departmentId),
-    departmentIds: s.departmentIds || (s.departmentId ? [s.departmentId] : []),
+    departmentId: deptIds[0] || '',
+    departmentIds: deptIds,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
   }

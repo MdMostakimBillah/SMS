@@ -354,7 +354,7 @@ describe('normalizeVaultJsonForStore', () => {
       version: 0,
     })
     const subjectsRaw = JSON.stringify([
-      { id: 'SUB-01', name: 'Mathematics', code: '101' },
+      { id: 'SUB-01', name: 'Mathematics', code: '101', departmentId: 'DEP-01', departmentIds: ['DEP-01', 'DEP-02'] },
     ])
     const normalized = normalizeVaultJsonForStore('edutech-teachers_demo', subjectsRaw, existing, 'subjects.json')
     const parsed = JSON.parse(normalized)
@@ -362,6 +362,19 @@ describe('normalizeVaultJsonForStore', () => {
     expect(parsed.state.subjects).toHaveLength(1)
     expect(parsed.state.subjects[0].name).toBe('Mathematics')
     expect(parsed.state.subjects[0].code).toBe('101')
+    expect(parsed.state.subjects[0].departmentId).toBe('DEP-01')
+    expect(parsed.state.subjects[0].departmentIds).toEqual(['DEP-01', 'DEP-02'])
+  })
+
+  it('derives departmentId and departmentIds in subjects.json when only departmentIds is provided', () => {
+    const existing = JSON.stringify({ state: { teachers: [], departments: [], subjects: [] }, version: 0 })
+    const subjectsRaw = JSON.stringify([
+      { id: 'SUB-02', name: 'Physics', departmentIds: ['DEP-01', 'DEP-03'] },
+    ])
+    const normalized = normalizeVaultJsonForStore('edutech-teachers_demo', subjectsRaw, existing, 'demo/subjects.json')
+    const parsed = JSON.parse(normalized)
+    expect(parsed.state.subjects[0].departmentId).toBe('DEP-01')
+    expect(parsed.state.subjects[0].departmentIds).toEqual(['DEP-01', 'DEP-03'])
   })
 
   it('normalizes designations.json into teacher store without wiping teachers', () => {

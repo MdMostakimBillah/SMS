@@ -469,13 +469,21 @@ export async function importSnapshotToCloud(
   )
 
   await prisma.$transaction(async (tx) => {
+    const deptIdMap = new Map<string, string>()
+    const deptIdByName = new Map<string, string>()
+    const subjIdMap = new Map<string, string>()
+
     for (const d of departments) {
       const name = String(d.name || '').trim()
       if (!name) continue
-      await tx.department.upsert({
+      const candidateId = typeof d.id === 'string' && d.id ? d.id : randomUUID()
+      const existingOwn = await tx.department.findFirst({ where: { id: candidateId, schoolId } })
+      const foreign = existingOwn ? null : await tx.department.findUnique({ where: { id: candidateId } })
+      const safeId = foreign ? randomUUID() : candidateId
+      const persistedDept = await tx.department.upsert({
         where: { name_schoolId: { name, schoolId } },
         create: {
-          id: typeof d.id === 'string' && d.id ? d.id : randomUUID(),
+          id: safeId,
           schoolId,
           name,
           nameBn: typeof d.nameBn === 'string' ? d.nameBn : null,
@@ -486,32 +494,55 @@ export async function importSnapshotToCloud(
           head: typeof d.head === 'string' ? d.head : null,
         },
       })
+      if (typeof d.id === 'string' && d.id) {
+        deptIdMap.set(d.id, persistedDept.id)
+      }
+      deptIdByName.set(name.toLowerCase(), persistedDept.id)
     }
 
     for (const sub of subjects) {
       const name = String(sub.name || '').trim()
       if (!name) continue
-      const departmentIds = Array.isArray(sub.departmentIds)
-        ? sub.departmentIds.map(String)
+      const candidateId = typeof sub.id === 'string' && sub.id ? sub.id : randomUUID()
+      const existingOwn = await tx.subject.findFirst({ where: { id: candidateId, schoolId } })
+      const foreign = existingOwn ? null : await tx.subject.findUnique({ where: { id: candidateId } })
+      const safeId = foreign ? randomUUID() : candidateId
+      const rawDepartmentIds = Array.isArray(sub.departmentIds) && sub.departmentIds.length > 0
+        ? sub.departmentIds.map(String).filter(Boolean)
         : sub.departmentId
           ? [String(sub.departmentId)]
           : []
-      await tx.subject.upsert({
+      const departmentIds = Array.from(
+        new Set(
+          rawDepartmentIds
+            .map((id) => deptIdMap.get(id) ?? deptIdByName.get(id.trim().toLowerCase()) ?? id)
+            .filter(Boolean)
+        )
+      )
+      const rawPrimary = typeof sub.departmentId === 'string' && sub.departmentId ? sub.departmentId : departmentIds[0] || null
+      const departmentId = rawPrimary
+        ? (deptIdMap.get(rawPrimary) ?? deptIdByName.get(rawPrimary.trim().toLowerCase()) ?? rawPrimary)
+        : (departmentIds[0] ?? null)
+
+      const persistedSub = await tx.subject.upsert({
         where: { name_schoolId: { name, schoolId } },
         create: {
-          id: typeof sub.id === 'string' && sub.id ? sub.id : randomUUID(),
+          id: safeId,
           schoolId,
           name,
           nameBn: typeof sub.nameBn === 'string' ? sub.nameBn : null,
-          departmentId: typeof sub.departmentId === 'string' ? sub.departmentId : null,
+          departmentId,
           departmentIds,
         },
         update: {
           nameBn: typeof sub.nameBn === 'string' ? sub.nameBn : null,
-          departmentId: typeof sub.departmentId === 'string' ? sub.departmentId : null,
+          departmentId,
           departmentIds,
         },
       })
+      if (typeof sub.id === 'string' && sub.id) {
+        subjIdMap.set(sub.id, persistedSub.id)
+      }
     }
 
     for (const des of designations) {
@@ -552,8 +583,12 @@ export async function importSnapshotToCloud(
         nid: typeof t.nid === 'string' ? t.nid : null,
         emergencyPhone: typeof t.emergencyPhone === 'string' ? t.emergencyPhone : null,
         photo: typeof t.photo === 'string' ? t.photo : null,
-        departmentId: typeof t.departmentId === 'string' ? t.departmentId : null,
-        subjectIds: Array.isArray(t.subjectIds) ? t.subjectIds.map(String) : [],
+        departmentId: typeof t.departmentId === 'string' && t.departmentId
+          ? (deptIdMap.get(t.departmentId) ?? deptIdByName.get(t.departmentId.trim().toLowerCase()) ?? t.departmentId)
+          : null,
+        subjectIds: Array.isArray(t.subjectIds)
+          ? t.subjectIds.map((id) => subjIdMap.get(String(id)) ?? String(id))
+          : [],
         designation: typeof t.designation === 'string' ? t.designation : null,
         qualification: typeof t.qualification === 'string' ? t.qualification : null,
         experience: typeof t.experience === 'string' ? t.experience : null,

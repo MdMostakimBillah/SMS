@@ -526,14 +526,18 @@ export function normalizeVaultJsonForStore(
       (parsed && typeof parsed === 'object' && parsed.departments && !parsed.teachers)
 
     if (isDept) {
+      const today = new Date().toISOString().split('T')[0]
       const rawDepts = Array.isArray(parsed)
         ? parsed
         : (parsed.departments || parsed.state?.departments || [])
       const normalizedDepts = rawDepts.map((raw: any, index: number) => ({
+        ...raw,
         id: String(raw.id || `DEP-${String(index + 1).padStart(2, '0')}`).trim(),
         name: String(raw.name || raw.nameEn || '').trim(),
         nameBn: String(raw.nameBn || '').trim(),
         head: String(raw.head || raw.headTeacherId || '').trim(),
+        createdAt: String(raw.createdAt || today).trim(),
+        updatedAt: String(raw.updatedAt || today).trim(),
       }))
       const finalState = {
         ...existingState,
@@ -551,17 +555,34 @@ export function normalizeVaultJsonForStore(
       (parsed && typeof parsed === 'object' && parsed.subjects && !parsed.teachers)
 
     if (isSub) {
+      const today = new Date().toISOString().split('T')[0]
       const rawSubs = Array.isArray(parsed)
         ? parsed
         : (parsed.subjects || parsed.state?.subjects || [])
-      const normalizedSubs = rawSubs.map((raw: any, index: number) => ({
-        id: String(raw.id || `SUB-${String(index + 1).padStart(2, '0')}`).trim(),
-        name: String(raw.name || raw.nameEn || '').trim(),
-        nameBn: String(raw.nameBn || '').trim(),
-        code: String(raw.code || '').trim(),
-        departmentId: String(raw.departmentId || '').trim(),
-        type: raw.type === 'optional' ? 'optional' : 'mandatory',
-      }))
+      const normalizedSubs = rawSubs.map((raw: any, index: number) => {
+        const rawDeptIds = Array.isArray(raw.departmentIds)
+          ? raw.departmentIds.map((d: any) => String(d || '').trim()).filter(Boolean)
+          : []
+        const singleDeptId = String(raw.departmentId || '').trim()
+        const departmentIds = rawDeptIds.length > 0
+          ? Array.from(new Set(rawDeptIds))
+          : singleDeptId
+            ? [singleDeptId]
+            : []
+        const departmentId = singleDeptId || departmentIds[0] || ''
+        return {
+          ...raw,
+          id: String(raw.id || `SUB-${String(index + 1).padStart(2, '0')}`).trim(),
+          name: String(raw.name || raw.nameEn || '').trim(),
+          nameBn: String(raw.nameBn || '').trim(),
+          code: String(raw.code || '').trim(),
+          departmentId,
+          departmentIds,
+          type: raw.type === 'optional' ? 'optional' : 'mandatory',
+          createdAt: String(raw.createdAt || today).trim(),
+          updatedAt: String(raw.updatedAt || today).trim(),
+        }
+      })
       const finalState = {
         ...existingState,
         subjects: normalizedSubs,
@@ -678,7 +699,29 @@ export function normalizeVaultJsonForStore(
     const incomingDes = Array.isArray(parsedInner.designations) && parsedInner.designations.length > 0 ? parsedInner.designations : null
 
     const finalDepts = incomingDepts || existingDepts
-    const finalSubs = incomingSubs || existingSubs
+    const rawFinalSubs = incomingSubs || existingSubs
+    const finalSubs = Array.isArray(rawFinalSubs)
+      ? rawFinalSubs.map((raw: any, index: number) => {
+          const rawDeptIds = Array.isArray(raw?.departmentIds)
+            ? raw.departmentIds.map((d: any) => String(d || '').trim()).filter(Boolean)
+            : []
+          const singleDeptId = String(raw?.departmentId || '').trim()
+          const departmentIds = rawDeptIds.length > 0
+            ? Array.from(new Set(rawDeptIds))
+            : singleDeptId
+              ? [singleDeptId]
+              : []
+          const departmentId = singleDeptId || departmentIds[0] || ''
+          return {
+            ...raw,
+            id: String(raw?.id || `SUB-${String(index + 1).padStart(2, '0')}`).trim(),
+            name: String(raw?.name || raw?.nameEn || '').trim(),
+            nameBn: String(raw?.nameBn || '').trim(),
+            departmentId,
+            departmentIds,
+          }
+        })
+      : existingSubs
     const finalDes = incomingDes
       ? incomingDes.map((raw: any, index: number) => {
           const nameVal = String(raw.name || raw.title || '').trim()
