@@ -23,8 +23,11 @@ import {
 } from '../permanentConfig'
 import {
   registerVaultHooks,
+  clearVaultHooks,
   requestStoreReload,
   isRecentExplicitDelete,
+  getPreInitPendingWrites,
+  clearPreInitPendingWrite,
 } from './bridge'
 export {
   registerVaultHooks,
@@ -74,7 +77,8 @@ export interface VaultStatus {
 
 const WRITE_DEBOUNCE_MS = 300
 const WATCH_INTERVAL_MS = 2000
-const OWN_WRITE_GRACE_MS = 2500
+const OWN_WRITE_GRACE_MS = 4000
+const RECENT_LOCAL_WRITE_PROTECT_MS = 15000
 
 let handle: VfsDirectoryHandle | null = null
 let watcherTimer: ReturnType<typeof setInterval> | null = null
@@ -90,7 +94,21 @@ let status: VaultStatus = {
 
 const listeners = new Set<(s: VaultStatus) => void>()
 const pendingWrites = new Map<string, { timer: ReturnType<typeof setTimeout>; content: string }>()
+const deferredWrites = new Map<string, string>() // key → json written before handle/hydration ready
+const recentLocalWrites = new Map<string, number>() // key → timestamp of latest local store mutation
 const inFlightWrites = new Set<Promise<void>>()
+
+function markRecentLocalWrite(key: string): void {
+  recentLocalWrites.set(key, Date.now())
+}
+
+function hasRecentLocalWrite(key: string, windowMs = OWN_WRITE_GRACE_MS): boolean {
+  const ts = recentLocalWrites.get(key)
+  if (!ts) return false
+  if (Date.now() - ts < windowMs) return true
+  recentLocalWrites.delete(key)
+  return false
+}
 
 function trackInFlight(p: Promise<void>): void {
   inFlightWrites.add(p)
@@ -269,6 +287,10 @@ export function getItemCount(content: string): number {
         hasDomainField = true
         count += state.todos.length
       }
+      if (Array.isArray(state.staffPermissions) || Array.isArray(state.roles)) {
+        hasDomainField = true
+        count += (Array.isArray(state.staffPermissions) ? state.staffPermissions.length : 0) + (Array.isArray(state.roles) ? state.roles.length : 0)
+      }
 
       // Generic scan for any unmapped store domain arrays
       if (!hasDomainField) {
@@ -327,6 +349,7 @@ export interface DomainCounts {
   attendance: number
   examConfigs: number
   studentMarks: number
+  staffPermissions: number
 }
 
 export function extractDomainCounts(text: string, path = ''): DomainCounts {
@@ -356,6 +379,7 @@ export function extractDomainCounts(text: string, path = ''): DomainCounts {
     attendance: -1,
     examConfigs: -1,
     studentMarks: -1,
+    staffPermissions: -1,
   }
   if (!text || !text.trim()) return counts
 
@@ -457,6 +481,9 @@ export function extractDomainCounts(text: string, path = ''): DomainCounts {
           else if (v && typeof v === 'object') markCount += Object.keys(v).length
         }
         counts.studentMarks = markCount
+      }
+      if (Array.isArray(state.staffPermissions)) {
+        counts.staffPermissions = state.staffPermissions.length
       }
     }
   } catch {
@@ -572,6 +599,9 @@ export function shouldBlockDomainOverwrite(subPath: string, incomingText: string
   }
   if (diskCounts.studentMarks > 0 && inCounts.studentMarks === 0) {
     return { blocked: true, reason: `student marks on disk (${diskCounts.studentMarks}) vs incoming (0)` }
+  }
+  if (diskCounts.staffPermissions > 0 && inCounts.staffPermissions === 0) {
+    return { blocked: true, reason: `staff permissions on disk (${diskCounts.staffPermissions}) vs incoming (0)` }
   }
 
   const inItemCount = getItemCount(incomingText)
@@ -1016,6 +1046,7 @@ async function hydrateFromVault(): Promise<number> {
           if (parsedBundle?.stores) {
             for (const [sBase, sVal] of Object.entries(parsedBundle.stores)) {
               const sKey = sBase.endsWith(`_${slug}`) ? sBase : `${sBase}_${slug}`
+              if (deferredWrites.has(sKey) || getPreInitPendingWrites().has(sKey) || hasRecentLocalWrite(sKey, RECENT_LOCAL_WRITE_PROTECT_MS)) continue
               const norm = normalizeVaultJsonForStore(sKey, JSON.stringify(sVal), localStorage.getItem(sKey), file.path)
               localStorage.setItem(sKey, norm)
               applied++
@@ -1085,9 +1116,22 @@ async function hydrateFromVault(): Promise<number> {
     const key = vaultPathToKey(winner.file.path, { slug, userId: currentUserId() })
     if (!key) continue
 
+    const targetPath = keyToVaultPath(key, slug)
+    const hasUnsyncedLocalWrite =
+      deferredWrites.has(key) ||
+      getPreInitPendingWrites().has(key) ||
+      hasRecentLocalWrite(key, RECENT_LOCAL_WRITE_PROTECT_MS) ||
+      Boolean(targetPath && pendingWrites.has(targetPath))
+
+    if (hasUnsyncedLocalWrite) {
+      fileMtimeCache.set(winner.file.path, winner.file.lastModified)
+      knownVaultFiles.add(winner.file.path)
+      continue
+    }
+
     const normalized = normalizeVaultJsonForStore(key, winner.text!, localStorage.getItem(key), winner.file.path)
     localStorage.setItem(key, normalized)
-    cacheFileContent(winner.file.path, compactJson(normalized))
+    cacheFileContent(winner.file.path, compactJson(winner.text!))
     fileMtimeCache.set(winner.file.path, winner.file.lastModified)
     knownVaultFiles.add(winner.file.path)
     applied++
@@ -1152,6 +1196,23 @@ async function hydrateFromVault(): Promise<number> {
 
   isVaultHydrated = true
   if (applied > 0) requestStoreReload()
+  const preInit = getPreInitPendingWrites()
+  if (preInit.size > 0) {
+    const entries = Array.from(preInit.entries())
+    preInit.clear()
+    for (const [pKey, pVal] of entries) {
+      const latestJson = localStorage.getItem(pKey) || pVal.json
+      handleStoreWrite(pKey, latestJson)
+    }
+  }
+  if (deferredWrites.size > 0) {
+    const pendingEntries = Array.from(deferredWrites.entries())
+    deferredWrites.clear()
+    for (const [dKey, dJson] of pendingEntries) {
+      const latestJson = localStorage.getItem(dKey) || dJson
+      handleStoreWrite(dKey, latestJson)
+    }
+  }
   return applied
 }
 
@@ -1782,6 +1843,13 @@ async function syncIndividualDomainFiles(slug: string, path: string, rawJson: st
     }
   }
 
+  if (path === `${slug}/staff-permissions.json` || path === 'staff-permissions.json') {
+    await writeVaultFile('staff-permissions.json', prettifyJson(rawJson))
+    if (slug && path !== `${slug}/staff-permissions.json`) {
+      await writeVaultFile(`${slug}/staff-permissions.json`, prettifyJson(rawJson))
+    }
+  }
+
   if (path.endsWith('/settings.json') || path === 'settings.json') {
     try {
       const parsed = JSON.parse(rawJson)
@@ -1949,22 +2017,29 @@ async function seedVaultFromStorage(): Promise<number> {
 // Write-through: store changes → files
 // ---------------------------------------------------------------------------
 
+let activatingFromWrite: Promise<void> | null = null
+
 function handleStoreWrite(key: string, json: string): void {
-  if (!handle) {
-    void (async () => {
-      try {
-        const saved = await loadVaultHandle()
-        if (saved && (await hasPermission(saved))) {
-          await activate(saved, false)
-          handleStoreWrite(key, json)
+  markRecentLocalWrite(key)
+  if (!handle || !isVaultHydrated) {
+    deferredWrites.set(key, json)
+    if (!handle && !activatingFromWrite) {
+      activatingFromWrite = (async () => {
+        try {
+          const saved = await loadVaultHandle()
+          if (saved && (await hasPermission(saved))) {
+            await activate(saved, false)
+          }
+        } catch {
+          /* ignore */
+        } finally {
+          activatingFromWrite = null
         }
-      } catch {
-        /* ignore */
-      }
-    })()
+      })()
+    }
     return
   }
-  if (!isVaultHydrated) return
+  deferredWrites.delete(key)
   const slug = currentSlug()
   if (!slug || !keyMatchesInstitution(key, slug, currentUserId())) return
   const path = keyToVaultPath(key, slug)
@@ -2005,6 +2080,9 @@ async function writePath(path: string, json: string): Promise<void> {
 }
 
 async function handleStoreRemove(key: string): Promise<void> {
+  deferredWrites.delete(key)
+  recentLocalWrites.delete(key)
+  clearPreInitPendingWrite(key)
   if (!handle) return
   // Only remove files from disk if this was preceded by an explicit user delete in UI!
   if (!isRecentExplicitDelete()) return
@@ -2051,6 +2129,14 @@ export async function flushVaultWrites(): Promise<void> {
     }
   }
   if (!isWriteAllowed() || !isVaultHydrated) return
+  if (deferredWrites.size > 0) {
+    const deferredEntries = Array.from(deferredWrites.entries())
+    deferredWrites.clear()
+    for (const [dKey, dJson] of deferredEntries) {
+      const latestJson = localStorage.getItem(dKey) || dJson
+      handleStoreWrite(dKey, latestJson)
+    }
+  }
   if (pendingWrites.size === 0 && inFlightWrites.size === 0) return
 
   const doFlush = async () => {
@@ -2228,6 +2314,11 @@ export async function watchTick(): Promise<void> {
           // Keep submissions slice intact unless assignments.json is also deleted
         }
       } else {
+        // Protect only if there is an unsynced pending/deferred write for this key
+        const pendingPath = keyToVaultPath(jsonKey, slug)
+        if (deferredWrites.has(jsonKey) || Boolean(pendingPath && pendingWrites.has(pendingPath))) {
+          continue
+        }
         // Main domain file genuinely deleted by user from file manager
         localStorage.removeItem(jsonKey)
         deletedKeys.add(jsonKey)
@@ -2323,6 +2414,7 @@ export async function watchTick(): Promise<void> {
 
       const key = vaultPathToKey(file.path, { slug, userId })
       if (!key || deletedKeys.has(key)) continue
+      if (pendingWrites.has(file.path) || deferredWrites.has(key) || hasRecentLocalWrite(key, OWN_WRITE_GRACE_MS)) continue
       const text = await readTextFile(handle, file.path)
       if (text === null) continue
       fileMtimeCache.set(file.path, file.lastModified)
@@ -2516,12 +2608,15 @@ export async function vaultDisconnect(): Promise<void> {
   await flushVaultWrites()
   stopWatcher()
   handle = null
+  isVaultHydrated = false
   fileContentCache.clear()
   fileMtimeCache.clear()
   ownWriteAt.clear()
   knownVaultFiles.clear()
+  deferredWrites.clear()
+  recentLocalWrites.clear()
   exportedImageHashCache.clear()
-  registerVaultHooks({ onWrite: () => undefined, onRemove: () => undefined })
+  clearVaultHooks()
   await clearVaultHandle()
   emit({ connected: false, needsReconnect: false, folderName: null, lastSyncAt: null })
 }

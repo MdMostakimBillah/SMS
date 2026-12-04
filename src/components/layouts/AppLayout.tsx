@@ -5,6 +5,7 @@ import { useClassStore, mapSchoolToInstitutionSettings, generateLightColors, gen
 import { useFeeStore } from '@/store/feeStore'
 import { useNotificationStore } from '@/store/notificationStore'
 import { useTeacherStore } from '@/store/teacherStore'
+import { usePermissionStore } from '@/store/permissionStore'
 import { useWindowSize } from '@/hooks/useWindowSize'
 import { useThemeColors, applyThemeColors } from '@/hooks/useThemeColors'
 import { useSuperAdminStore } from '@/store/superAdminStore'
@@ -125,7 +126,8 @@ export default function AppLayout() {
             useClassStore.getState().syncFromServer(targetSlug).catch(() => {})
             useFeeStore.getState().syncFromServer(targetSlug).catch(() => {})
             useNotificationStore.getState().syncFromServer(targetSlug).catch(() => {})
-            useTeacherStore.getState().syncFromServer(targetSlug).catch(() => {})
+            useTeacherStore.getState().syncFromServer(res.school.id).catch(() => {})
+            usePermissionStore.getState().syncFromServer(targetSlug || res.school.id).catch(() => {})
             void syncBookmarksWithServerAndLocal(targetSlug)
           }
         }).catch(() => {})
@@ -215,7 +217,8 @@ export default function AppLayout() {
       useClassStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})
       useFeeStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})
       useNotificationStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})
-      useTeacherStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})
+      useTeacherStore.getState().syncFromServer(user.school.id || targetSlug).catch(() => {})
+      usePermissionStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})
     } else {
       if (isLocalComputerMode()) return
       const pathSlug =
@@ -246,7 +249,8 @@ export default function AppLayout() {
             useClassStore.getState().syncFromServer(pathSlug).catch(() => {})
             useFeeStore.getState().syncFromServer(pathSlug).catch(() => {})
             useNotificationStore.getState().syncFromServer(pathSlug).catch(() => {})
-            useTeacherStore.getState().syncFromServer(pathSlug).catch(() => {})
+            useTeacherStore.getState().syncFromServer(res.school.id).catch(() => {})
+            usePermissionStore.getState().syncFromServer(pathSlug || res.school.id).catch(() => {})
           }
         }).catch(() => {})
       }

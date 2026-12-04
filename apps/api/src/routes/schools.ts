@@ -496,6 +496,167 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
     }
   })
 
+  const permissionConfigKey = (schoolId: string) => `school_permissions_${schoolId}`
+
+  const sanitizePermissionsPayload = (raw: unknown): { roles: any[]; staffPermissions: any[]; updatedAt: number } => {
+    const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+    const roles = Array.isArray(obj.roles) ? obj.roles : []
+    const staffPermissions = Array.isArray(obj.staffPermissions)
+      ? obj.staffPermissions
+          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+          .map((member) => {
+            const { defaultPassword: _omitted, ...safeMember } = member
+            return safeMember
+          })
+      : []
+    const updatedAt = typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0
+    return { roles, staffPermissions, updatedAt }
+  }
+
+  /**
+   * Read school-wide RBAC roles and staff assignments.
+   * Allows any authenticated member of the institution (so logged-in teachers/staff
+   * receive their assigned role & permissions across browsers/devices) or Super Admin.
+   */
+  router.get('/:slug/permissions', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const rawSlug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug
+      const rawTrimmed = (rawSlug || '').trim()
+      const slug = rawTrimmed.toLowerCase()
+      if (!slug) {
+        return res.status(400).json({ error: 'School slug or id is required' })
+      }
+      if (!req.userId) {
+        return res.status(401).json({ error: 'Authentication required' })
+      }
+
+      const slugFilters =
+        rawTrimmed && rawTrimmed !== slug
+          ? [{ domain: slug }, { id: slug }, { domain: rawTrimmed }, { id: rawTrimmed }]
+          : [{ domain: slug }, { id: slug }]
+      const school = await prisma.school.findFirst({
+        where: { OR: slugFilters },
+        select: { id: true, domain: true },
+      })
+      if (!school) {
+        return res.status(404).json({ error: 'Institution not found' })
+      }
+
+      const isSuper = req.userRole === 'super_admin'
+      if (!isSuper && req.schoolId !== school.id) {
+        return res.status(403).json({ error: 'Not authorized to access this institution permissions' })
+      }
+
+      const cfg = await prisma.systemConfig.findUnique({ where: { key: permissionConfigKey(school.id) } }).catch(() => null)
+      let parsedPayload: unknown = null
+      if (cfg?.value) {
+        try {
+          parsedPayload = JSON.parse(cfg.value)
+        } catch {
+          parsedPayload = null
+        }
+      }
+      const clean = sanitizePermissionsPayload(parsedPayload)
+      res.json({
+        ...clean,
+        schoolId: school.id,
+        schoolSlug: school.domain || school.id,
+      })
+    } catch (err) {
+      console.error('[schools] get permissions failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /**
+   * Persist school-wide RBAC roles and staff assignments.
+   * Restricted to school_admin, hr_admin, and super_admin.
+   */
+  router.put('/:slug/permissions', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const rawSlug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug
+      const rawTrimmed = (rawSlug || '').trim()
+      const slug = rawTrimmed.toLowerCase()
+      if (!slug) {
+        return res.status(400).json({ error: 'School slug or id is required' })
+      }
+      if (!req.userId) {
+        return res.status(401).json({ error: 'Authentication required' })
+      }
+      if (!['school_admin', 'hr_admin', 'super_admin'].includes(req.userRole || '')) {
+        return res.status(403).json({ error: 'Not authorized to update permissions' })
+      }
+
+      const slugFilters =
+        rawTrimmed && rawTrimmed !== slug
+          ? [{ domain: slug }, { id: slug }, { domain: rawTrimmed }, { id: rawTrimmed }]
+          : [{ domain: slug }, { id: slug }]
+      const school = await prisma.school.findFirst({
+        where: { OR: slugFilters },
+        select: { id: true, domain: true },
+      })
+      if (!school) {
+        return res.status(404).json({ error: 'Institution not found' })
+      }
+
+      const isSuper = req.userRole === 'super_admin'
+      if (!isSuper && req.schoolId !== school.id) {
+        return res.status(403).json({ error: 'Not authorized to update this institution permissions' })
+      }
+
+      const bodySchema = z.object({
+        roles: z.array(z.any()),
+        staffPermissions: z.array(z.any()),
+        updatedAt: z.number().optional(),
+      })
+      const parsedBody = bodySchema.safeParse(req.body)
+      if (!parsedBody.success) {
+        return res.status(400).json({ error: 'Invalid permissions payload', details: parsedBody.error.errors })
+      }
+
+      const nextUpdatedAt = parsedBody.data.updatedAt ?? Date.now()
+      const cleanNext = sanitizePermissionsPayload({
+        roles: parsedBody.data.roles,
+        staffPermissions: parsedBody.data.staffPermissions,
+        updatedAt: nextUpdatedAt,
+      })
+
+      const cfgKey = permissionConfigKey(school.id)
+      const existingCfg = await prisma.systemConfig.findUnique({ where: { key: cfgKey } }).catch(() => null)
+      if (existingCfg?.value && parsedBody.data.updatedAt !== undefined) {
+        try {
+          const existingClean = sanitizePermissionsPayload(JSON.parse(existingCfg.value))
+          if (existingClean.updatedAt > nextUpdatedAt) {
+            return res.json({
+              success: true,
+              ...existingClean,
+              schoolId: school.id,
+              schoolSlug: school.domain || school.id,
+            })
+          }
+        } catch {
+          /* overwrite malformed payload */
+        }
+      }
+
+      await prisma.systemConfig.upsert({
+        where: { key: cfgKey },
+        create: { key: cfgKey, value: JSON.stringify(cleanNext) },
+        update: { value: JSON.stringify(cleanNext) },
+      })
+
+      res.json({
+        success: true,
+        ...cleanNext,
+        schoolId: school.id,
+        schoolSlug: school.domain || school.id,
+      })
+    } catch (err) {
+      console.error('[schools] save permissions failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
   /**
    * School lookup by domain / slug / id.
    * Matches /:slug

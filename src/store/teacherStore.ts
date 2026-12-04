@@ -152,14 +152,33 @@ export const useTeacherStore = create<TeacherState>()(
       syncFromServer: async (slugOrId?: string) => {
         // In Local Computer mode, local PC storage is authoritative — do not make server network calls
         if (isLocalComputerMode()) {
+          if (get().teachers.length === 0 && typeof localStorage !== 'undefined') {
+            const slug = getSlug()
+            const key = slug ? `edutech-teachers_${slug}` : 'edutech-teachers'
+            const raw = localStorage.getItem(key) || (slug ? localStorage.getItem('edutech-teachers') : null)
+            if (raw) {
+              try {
+                const parsed = JSON.parse(raw)
+                const st = parsed?.state ?? parsed
+                if (st && Array.isArray(st.teachers) && st.teachers.length > 0) {
+                  set({
+                    teachers: st.teachers,
+                    ...(Array.isArray(st.departments) ? { departments: st.departments } : {}),
+                    ...(Array.isArray(st.subjects) ? { subjects: st.subjects } : {}),
+                    ...(Array.isArray(st.designations) ? { designations: st.designations } : {}),
+                  })
+                }
+              } catch { /* ignore */ }
+            }
+          }
           set({ serverSynced: true, syncing: false, syncError: null })
           return
         }
 
         if (syncPromise) return syncPromise
         const current = get()
-        // Fresh server data already on screen: avoid re-fetching on every mount unless tenant requested
-        if (current.serverSynced && Date.now() - lastSyncAt < SYNC_MIN_INTERVAL_MS && !slugOrId) return
+        // Fresh server data already on screen: avoid re-fetching on every mount unless empty or tenant requested
+        if (current.serverSynced && current.teachers.length > 0 && Date.now() - lastSyncAt < SYNC_MIN_INTERVAL_MS && !slugOrId) return
         if (!current.serverSynced) set({ syncing: true, syncError: null })
 
         syncPromise = (async () => {

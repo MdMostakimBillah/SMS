@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { createNamespacedStorage, registerStoreReset, registerStoreLoad } from '@/lib/storage'
+import { createNamespacedStorage, registerStoreReset, registerStoreLoad, flushPendingWrites, getSlug } from '@/lib/storage'
+import { flushVaultWrites } from '@/lib/vault/vault'
+import { markExplicitUserDelete } from '@/lib/vault/bridge'
+import { isLocalComputerMode } from '@/lib/storageMode'
+import { schoolsApi } from '@/lib/api'
 import { PERMISSION_TREE, createActionSet, ROLE_TEMPLATES, getPermissionNode, type PermissionAction, type ActionSet, type DataScope, type PermissionNode } from '@/lib/permissionConfig'
 
 export type { PermissionAction, ActionSet, DataScope }
@@ -126,6 +130,13 @@ function getEffectiveActions(rolePerms: PermissionEntry[], overrides: Permission
 interface PermissionState {
   roles: RolePerm[]
   staffPermissions: StaffPerm[]
+  permissionsUpdatedAt: number
+  serverSynced: boolean
+  syncing: boolean
+
+  // Server sync
+  syncFromServer: (slugOrId?: string) => Promise<void>
+  syncToServer: (slugOrId?: string) => Promise<void>
 
   // Role CRUD
   addRole: (data: Omit<RolePerm, 'id' | 'createdAt' | 'updatedAt'>) => string
@@ -215,11 +226,145 @@ function purgeLegacyStaffPasswords() {
 
 purgeLegacyStaffPasswords()
 
+let permSyncTimer: ReturnType<typeof setTimeout> | null = null
+
+function resolvePermissionTarget(slugOrId?: string): string | null {
+  if (slugOrId) return slugOrId
+  if (typeof sessionStorage !== 'undefined') {
+    const viewingId = sessionStorage.getItem('edutech_viewing_id')
+    if (viewingId) return viewingId
+  }
+  return getSlug() || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_school_id') : null)
+}
+
+function sanitizeRemoteStaff(staff: unknown): StaffPerm[] {
+  if (!Array.isArray(staff)) return []
+  return staff
+    .filter((s): s is StaffPerm => Boolean(s && typeof s === 'object'))
+    .map((m) => ({
+      ...m,
+      overrides: Array.isArray(m.overrides) ? m.overrides : [],
+      defaultPassword: undefined,
+    }))
+}
+
+function queuePermissionServerSync(get: () => PermissionState): void {
+  if (isLocalComputerMode()) return
+  const target = resolvePermissionTarget()
+  if (!target) return
+  if (permSyncTimer) clearTimeout(permSyncTimer)
+  permSyncTimer = setTimeout(() => {
+    permSyncTimer = null
+    void get().syncToServer(target)
+  }, 250)
+}
+
+function persistAndSyncPermissions(get: () => PermissionState, immediate = false): void {
+  flushPendingWrites()
+  void flushVaultWrites()
+  if (immediate) {
+    if (permSyncTimer) {
+      clearTimeout(permSyncTimer)
+      permSyncTimer = null
+    }
+    void get().syncToServer()
+  } else {
+    queuePermissionServerSync(get)
+  }
+}
+
 export const usePermissionStore = create<PermissionState>()(
   persist(
     (set, get) => ({
       roles: createDefaultRoles(),
       staffPermissions: [],
+      permissionsUpdatedAt: 0,
+      serverSynced: false,
+      syncing: false,
+
+      syncFromServer: async (slugOrId?: string) => {
+        if (isLocalComputerMode()) {
+          const slug = getSlug()
+          if (slug && typeof localStorage !== 'undefined') {
+            try {
+              const raw = localStorage.getItem(`edutech-staff-permissions_${slug}`)
+              if (raw) {
+                const parsed = JSON.parse(raw)
+                const parsedUpdatedAt = typeof parsed?.state?.permissionsUpdatedAt === 'number' ? parsed.state.permissionsUpdatedAt : 0
+                const local = get()
+                const isLocalEmpty = local.roles.length === 0 && local.staffPermissions.length === 0
+                if (parsed?.state && (isLocalEmpty || parsedUpdatedAt >= local.permissionsUpdatedAt)) {
+                  set({
+                    roles: Array.isArray(parsed.state.roles) ? parsed.state.roles : local.roles,
+                    staffPermissions: sanitizeRemoteStaff(parsed.state.staffPermissions),
+                    permissionsUpdatedAt: parsedUpdatedAt || local.permissionsUpdatedAt,
+                  })
+                }
+              }
+            } catch { /* ignore */ }
+          }
+          set({ serverSynced: true, syncing: false })
+          return
+        }
+
+        const target = resolvePermissionTarget(slugOrId)
+        if (!target) {
+          set({ serverSynced: true, syncing: false })
+          return
+        }
+        set({ syncing: true })
+        try {
+          const res = await schoolsApi.getPermissions(target)
+          const remoteRoles = Array.isArray(res?.roles) ? (res.roles as RolePerm[]) : []
+          const remoteStaff = sanitizeRemoteStaff(res?.staffPermissions)
+          const remoteUpdatedAt = typeof res?.updatedAt === 'number' ? res.updatedAt : 0
+
+          const local = get()
+          const hasRemote = remoteRoles.length > 0 || remoteStaff.length > 0
+          const hasLocal = local.roles.length > 0 || local.staffPermissions.length > 0
+
+          if (hasRemote && (remoteUpdatedAt >= local.permissionsUpdatedAt || !hasLocal || local.staffPermissions.length === 0)) {
+            set({
+              roles: remoteRoles.length > 0 ? remoteRoles : local.roles,
+              staffPermissions: remoteStaff,
+              permissionsUpdatedAt: remoteUpdatedAt || Date.now(),
+              serverSynced: true,
+              syncing: false,
+            })
+            flushPendingWrites()
+          } else {
+            set({ serverSynced: true, syncing: false })
+            if (hasLocal && (!hasRemote || local.permissionsUpdatedAt > remoteUpdatedAt)) {
+              void get().syncToServer(target)
+            }
+          }
+        } catch {
+          set({ syncing: false })
+        }
+      },
+
+      syncToServer: async (slugOrId?: string) => {
+        if (isLocalComputerMode()) return
+        const target = resolvePermissionTarget(slugOrId)
+        if (!target) return
+        const state = get()
+        const hasAnyData = state.roles.length > 0 || state.staffPermissions.length > 0
+        if (!hasAnyData && !state.serverSynced) return
+        try {
+          const cleanStaff = state.staffPermissions.map((m) => {
+            const { defaultPassword: _omitted, ...rest } = m
+            return rest
+          })
+          const ts = state.permissionsUpdatedAt || Date.now()
+          await schoolsApi.savePermissions(target, {
+            roles: state.roles,
+            staffPermissions: cleanStaff,
+            updatedAt: ts,
+          })
+        } catch {
+          /* keep local persistence; retry on next edit */
+        }
+      },
 
       // ─── Role CRUD ────────────────────────────────────────
 
@@ -228,22 +373,30 @@ export const usePermissionStore = create<PermissionState>()(
         const now = new Date().toISOString()
         set((state) => ({
           roles: [...state.roles, { ...data, id, createdAt: now, updatedAt: now }],
+          permissionsUpdatedAt: Date.now(),
         }))
+        persistAndSyncPermissions(get, true)
         return id
       },
 
-      updateRole: (id, data) =>
+      updateRole: (id, data) => {
         set((state) => ({
           roles: state.roles.map((r) => r.id === id ? { ...r, ...data, updatedAt: new Date().toISOString() } : r),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get, true)
+      },
 
       removeRole: (id) => {
+        markExplicitUserDelete()
         set((state) => ({
           roles: state.roles.filter((r) => r.id !== id),
           staffPermissions: state.staffPermissions.map((s) =>
             s.roleId === id ? { ...s, roleId: '' } : s
           ),
+          permissionsUpdatedAt: Date.now(),
         }))
+        persistAndSyncPermissions(get, true)
       },
 
       duplicateRole: (id, newName, newNameBn) => {
@@ -261,7 +414,11 @@ export const usePermissionStore = create<PermissionState>()(
           createdAt: now,
           updatedAt: now,
         }
-        set((state) => ({ roles: [...state.roles, newRole] }))
+        set((state) => ({
+          roles: [...state.roles, newRole],
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get, true)
         return newId
       },
 
@@ -278,7 +435,9 @@ export const usePermissionStore = create<PermissionState>()(
               updatedAt: new Date().toISOString(),
             }
           }),
+          permissionsUpdatedAt: Date.now(),
         }))
+        persistAndSyncPermissions(get)
       },
 
       ensurePresetRoles: () => {
@@ -297,7 +456,8 @@ export const usePermissionStore = create<PermissionState>()(
           createdAt: now,
           updatedAt: now,
         }))
-        set({ roles: seeded })
+        set({ roles: seeded, permissionsUpdatedAt: get().permissionsUpdatedAt || Date.now() })
+        persistAndSyncPermissions(get)
       },
 
       // ─── Staff CRUD ───────────────────────────────────────
@@ -307,15 +467,17 @@ export const usePermissionStore = create<PermissionState>()(
         const newStaff: StaffPerm = { ...data, id, overrides: [] }
         set((state) => ({
           staffPermissions: [...state.staffPermissions, newStaff],
+          permissionsUpdatedAt: Date.now(),
         }))
+        persistAndSyncPermissions(get, true)
         return id
       },
 
       assignStaffToRole: (data) => {
         const current = get().staffPermissions
-        const existing = current.find(
-          (s) => s.staffId === data.staffId || (data.email && s.email && s.email.toLowerCase() === data.email.toLowerCase())
-        )
+        const existing =
+          current.find((s) => s.staffId === data.staffId) ||
+          current.find((s) => !s.staffId && data.email && s.email && s.email.toLowerCase() === data.email.toLowerCase())
         if (existing) {
           const isSameRole = existing.roleId === data.roleId
           const updated: StaffPerm = {
@@ -341,28 +503,36 @@ export const usePermissionStore = create<PermissionState>()(
                 next.push(item)
               }
             }
-            return { staffPermissions: next }
+            return { staffPermissions: next, permissionsUpdatedAt: Date.now() }
           })
+          persistAndSyncPermissions(get, true)
           return existing.id
         }
         return get().addStaff(data)
       },
 
-      removeStaff: (id) =>
+      removeStaff: (id) => {
+        markExplicitUserDelete()
         set((state) => ({
           staffPermissions: state.staffPermissions.filter((s) => s.id !== id),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get, true)
+      },
 
-      setStaffRole: (staffId, roleId) =>
+      setStaffRole: (staffId, roleId) => {
         set((state) => ({
           staffPermissions: state.staffPermissions.map((s) =>
             s.id === staffId ? { ...s, roleId, overrides: [] } : s
           ),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get, true)
+      },
 
       // ─── Permission mutations ─────────────────────────────
 
-      setRolePerm: (roleId, key, action, value) =>
+      setRolePerm: (roleId, key, action, value) => {
         set((state) => ({
           roles: state.roles.map((r) => {
             if (r.id !== roleId) return r
@@ -382,9 +552,12 @@ export const usePermissionStore = create<PermissionState>()(
               updatedAt: new Date().toISOString(),
             }
           }),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get)
+      },
 
-      setRolePermAll: (roleId, key, value) =>
+      setRolePermAll: (roleId, key, value) => {
         set((state) => ({
           roles: state.roles.map((r) => {
             if (r.id !== roleId) return r
@@ -405,9 +578,12 @@ export const usePermissionStore = create<PermissionState>()(
               updatedAt: new Date().toISOString(),
             }
           }),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get)
+      },
 
-      setRoleAllActions: (roleId, key, value) =>
+      setRoleAllActions: (roleId, key, value) => {
         set((state) => ({
           roles: state.roles.map((r) => {
             if (r.id !== roleId) return r
@@ -426,9 +602,12 @@ export const usePermissionStore = create<PermissionState>()(
               updatedAt: new Date().toISOString(),
             }
           }),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get)
+      },
 
-      setOverride: (staffId, key, actions) =>
+      setOverride: (staffId, key, actions) => {
         set((state) => ({
           staffPermissions: state.staffPermissions.map((s) => {
             if (s.id !== staffId) return s
@@ -441,7 +620,10 @@ export const usePermissionStore = create<PermissionState>()(
             }
             return { ...s, overrides: [...s.overrides, { key, actions }] }
           }),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get)
+      },
 
       toggleOverrideAction: (staffId, key, action, value) => {
         const currentEffective = get().getEffectivePerm(staffId, key)
@@ -469,35 +651,47 @@ export const usePermissionStore = create<PermissionState>()(
         }
       },
 
-      removeOverride: (staffId, key) =>
+      removeOverride: (staffId, key) => {
         set((state) => ({
           staffPermissions: state.staffPermissions.map((s) =>
             s.id === staffId ? { ...s, overrides: s.overrides.filter((o) => o.key !== key) } : s
           ),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get)
+      },
 
-      clearOverrides: (staffId) =>
+      clearOverrides: (staffId) => {
         set((state) => ({
           staffPermissions: state.staffPermissions.map((s) =>
             s.id === staffId ? { ...s, overrides: [] } : s
           ),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get)
+      },
 
       // ─── Data scope ───────────────────────────────────────
 
-      setStaffDataScope: (staffId, scope) =>
+      setStaffDataScope: (staffId, scope) => {
         set((state) => ({
           staffPermissions: state.staffPermissions.map((s) =>
             s.id === staffId ? { ...s, dataScope: scope } : s
           ),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get, true)
+      },
 
-      setRoleDataScope: (roleId, scope) =>
+      setRoleDataScope: (roleId, scope) => {
         set((state) => ({
           roles: state.roles.map((r) =>
             r.id === roleId ? { ...r, dataScope: scope, updatedAt: new Date().toISOString() } : r
           ),
-        })),
+          permissionsUpdatedAt: Date.now(),
+        }))
+        persistAndSyncPermissions(get, true)
+      },
 
       setStaffPassword: (staffPermId, password) =>
         set((state) => ({
@@ -636,10 +830,13 @@ export const usePermissionStore = create<PermissionState>()(
       storage: createNamespacedStorage('edutech-staff-permissions'),
       // Phase 6 — staff default passwords never persist. `undefined` fields
       // are dropped by JSON serialization, so the key is absent entirely.
-      partialize: (state) => ({
-        ...state,
-        staffPermissions: state.staffPermissions.map((m) => ({ ...m, defaultPassword: undefined })),
-      }),
+      partialize: (state) => {
+        const { syncing: _syncing, ...rest } = state
+        return {
+          ...rest,
+          staffPermissions: state.staffPermissions.map((m) => ({ ...m, defaultPassword: undefined })),
+        }
+      },
     }
   )
 )
@@ -665,18 +862,31 @@ function collectKeys(prefix: string): string[] {
 }
 
 registerStoreReset(() => {
-  usePermissionStore.setState({ roles: [], staffPermissions: [] })
+  if (permSyncTimer) {
+    clearTimeout(permSyncTimer)
+    permSyncTimer = null
+  }
+  usePermissionStore.setState({
+    roles: [],
+    staffPermissions: [],
+    permissionsUpdatedAt: 0,
+    serverSynced: false,
+    syncing: false,
+  })
 })
 
 registerStoreLoad(() => {
-  const slug = sessionStorage.getItem('edutech_inst_slug')
+  const slug = getSlug()
   if (!slug) return
   try {
     const raw = localStorage.getItem(`edutech-staff-permissions_${slug}`)
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed.state) {
-        usePermissionStore.setState(parsed.state)
+        usePermissionStore.setState({
+          ...parsed.state,
+          syncing: false,
+        })
       }
     }
   } catch {

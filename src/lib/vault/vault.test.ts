@@ -898,6 +898,98 @@ describe('vault — Mode C (local-first browser sync)', () => {
     expect(diskContent).toContain('New Manual Teacher')
   })
 
+  it('preserves edutech-staff-permissions roles and assigned teachers across flush, watchTick, and re-hydration', async () => {
+    await vaultConnectFolder()
+
+    const payload = JSON.stringify({
+      state: {
+        roles: [{ id: 'role-class_teacher', name: 'Class Teacher', dataScope: 'own_class', permissions: [] }],
+        staffPermissions: [
+          {
+            id: 'SP-1',
+            staffId: 'TCH-001',
+            staffName: 'Nusrat Jahan',
+            staffNameBn: 'নুসরাত জাহান',
+            roleId: 'role-class_teacher',
+            email: 'nusrat@school.bd',
+            overrides: [],
+          },
+        ],
+        permissionsUpdatedAt: 1700000099000,
+      },
+      version: 0,
+    })
+
+    localStorage.setItem('edutech-staff-permissions_demo', payload)
+    notifyVaultWrite('edutech-staff-permissions_demo', payload)
+    await flushVaultWrites()
+    await watchTick()
+
+    // Re-hydrate from disk as on page reload
+    await vaultInit()
+    await watchTick()
+
+    const disk = await readTextFile(pickHandle, 'demo/staff-permissions.json')
+    expect(disk).toContain('TCH-001')
+    expect(disk).toContain('role-class_teacher')
+
+    const stored = JSON.parse(localStorage.getItem('edutech-staff-permissions_demo') || '{}')
+    expect(stored?.state?.roles).toHaveLength(1)
+    expect(stored?.state?.staffPermissions).toHaveLength(1)
+    expect(stored?.state?.staffPermissions[0].staffId).toBe('TCH-001')
+  })
+
+  it('does not remove a newly added teacher via hydrateFromVault/watchTick race when write occurs before hydration completes', async () => {
+    await vaultConnectFolder()
+    await writeTextFile(
+      pickHandle,
+      'demo/teachers.json',
+      JSON.stringify({
+        state: {
+          teachers: [{ id: 'ET0001', nameEn: 'Existing Teacher', designation: 'Lecturer' }],
+          departments: [],
+          subjects: [],
+          designations: [],
+        },
+        version: 3,
+      })
+    )
+    // Simulate fresh page before vaultInit finishes while handle exists in IndexedDB
+    await vaultDisconnect()
+    localStorage.setItem('edutech_inst_slug', 'demo')
+    sessionStorage.setItem('edutech_inst_slug', 'demo')
+
+    // Re-save folder handle without hydrating yet, then user adds ET0002 locally
+    const { saveVaultHandle } = await import('./fsAccess')
+    await saveVaultHandle(pickHandle)
+
+    const updatedPayload = JSON.stringify({
+      state: {
+        teachers: [
+          { id: 'ET0001', nameEn: 'Existing Teacher', designation: 'Lecturer' },
+          { id: 'ET0002', nameEn: 'Newly Added Teacher', designation: 'Assistant Teacher' },
+        ],
+        departments: [],
+        subjects: [],
+        designations: [],
+      },
+      version: 3,
+    })
+    localStorage.setItem('edutech-teachers_demo', updatedPayload)
+    notifyVaultWrite('edutech-teachers_demo', updatedPayload)
+
+    await vaultInit()
+    await flushVaultWrites()
+    await watchTick()
+
+    const stored = JSON.parse(localStorage.getItem('edutech-teachers_demo') || '{}')
+    expect(stored?.state?.teachers).toHaveLength(2)
+    expect(stored?.state?.teachers.map((t: any) => t.id)).toContain('ET0002')
+
+    const disk = await readTextFile(pickHandle, 'demo/teachers.json')
+    expect(disk).toContain('Newly Added Teacher')
+  })
+
   it('disconnects and clears status', async () => {
     await vaultConnectFolder()
     await vaultDisconnect()

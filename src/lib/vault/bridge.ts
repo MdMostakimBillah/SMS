@@ -16,6 +16,7 @@ export interface VaultBridgeHooks {
 
 let hooks: VaultBridgeHooks | null = null
 let reloadRequester: (() => void) | null = null
+const preInitPendingWrites = new Map<string, { json: string; at: number }>()
 
 export function registerVaultHooks(h: VaultBridgeHooks): void {
   hooks = h
@@ -23,6 +24,15 @@ export function registerVaultHooks(h: VaultBridgeHooks): void {
 
 export function clearVaultHooks(): void {
   hooks = null
+  preInitPendingWrites.clear()
+}
+
+export function getPreInitPendingWrites(): Map<string, { json: string; at: number }> {
+  return preInitPendingWrites
+}
+
+export function clearPreInitPendingWrite(key: string): void {
+  preInitPendingWrites.delete(key)
 }
 
 /** storage.ts registers its loadAllStores here so the vault can push external file edits into live stores. */
@@ -31,10 +41,15 @@ export function registerReloadRequester(fn: () => void): void {
 }
 
 export function notifyVaultWrite(key: string, json: string): void {
-  hooks?.onWrite(key, json)
+  if (!hooks) {
+    preInitPendingWrites.set(key, { json, at: Date.now() })
+    return
+  }
+  hooks.onWrite(key, json)
 }
 
 export function notifyVaultRemove(key: string): void {
+  preInitPendingWrites.delete(key)
   hooks?.onRemove(key)
 }
 

@@ -275,7 +275,7 @@ export const StaffPermissionMatrix = React.memo(function StaffPermissionMatrix({
         </div>
       </div>
 
-      {effectiveDataScope === 'own_class' && (
+      {(effectiveDataScope === 'own_class' || member.roleId === 'role-class_teacher') && (
         <div className="p-3 rounded-xl border border-[var(--brand)]/20 bg-[var(--brand-light)]/20">
           <div className="text-[0.75rem] font-semibold text-[var(--text-primary)] mb-1">
             {bn ? 'শ্রেণি শিক্ষক নির্ধারণ (শুধু এই শ্রেণির শিক্ষার্থী ও ফি স্ট্যাটাস দেখবে)' : 'Class Teacher Assignment (Limits access to assigned class students & fee status)'}

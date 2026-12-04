@@ -570,6 +570,25 @@ export const schoolsApi = {
       }
     )
   },
+
+  getPermissions: async (slugOrId: string) => {
+    return apiRequest<{ roles: any[]; staffPermissions: any[]; updatedAt: number; schoolId?: string | null; schoolSlug?: string }>(
+      `/api/schools/${encodeURIComponent(slugOrId)}/permissions`
+    )
+  },
+
+  savePermissions: async (
+    slugOrId: string,
+    payload: { roles: any[]; staffPermissions: any[]; updatedAt?: number }
+  ) => {
+    return apiRequest<{ success: boolean; roles: any[]; staffPermissions: any[]; updatedAt: number; schoolId?: string | null; schoolSlug?: string }>(
+      `/api/schools/${encodeURIComponent(slugOrId)}/permissions`,
+      {
+        method: 'PUT',
+        body: payload,
+      }
+    )
+  },
 }
 
 export interface TeacherData {

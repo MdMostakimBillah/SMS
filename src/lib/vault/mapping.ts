@@ -519,7 +519,39 @@ export function normalizeVaultJsonForStore(
     return JSON.stringify({ state: finalState, version: existingVersion })
   }
 
-  if (key.includes('teachers') || key.includes('staff')) {
+  if (key.includes('staff-permissions') || key.includes('staff_permissions')) {
+    const inner = (parsed && typeof parsed === 'object' && parsed.state) ? parsed.state : parsed
+    const roles = Array.isArray(inner?.roles) ? inner.roles : (existingState.roles || [])
+    const rawStaff = Array.isArray(inner?.staffPermissions)
+      ? inner.staffPermissions
+      : Array.isArray(inner)
+        ? inner
+        : (existingState.staffPermissions || [])
+    const staffPermissions = rawStaff
+      .filter((m: any) => m && typeof m === 'object')
+      .map((m: any) => {
+        const { defaultPassword: _omitted, ...safeMember } = m
+        return safeMember
+      })
+    const permissionsUpdatedAt =
+      typeof inner?.permissionsUpdatedAt === 'number'
+        ? inner.permissionsUpdatedAt
+        : (existingState.permissionsUpdatedAt || Date.now())
+
+    return JSON.stringify({
+      state: {
+        ...existingState,
+        roles,
+        staffPermissions,
+        permissionsUpdatedAt,
+        serverSynced: true,
+        syncing: false,
+      },
+      version: existingVersion,
+    })
+  }
+
+  if ((key.includes('teachers') || key.includes('staff')) && !key.includes('staff-permissions') && !key.includes('staff_permissions')) {
     const isDept =
       filePath?.includes('departments') ||
       (Array.isArray(parsed) && parsed.length > 0 && parsed[0].head !== undefined && parsed[0].salary === undefined) ||
