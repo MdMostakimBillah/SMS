@@ -137,6 +137,8 @@ interface PermissionState {
 
   // Staff CRUD
   addStaff: (data: Omit<StaffPerm, 'id' | 'overrides'>) => string
+  /** Assigns a teacher/staff member to a role, updating any existing record for that staffId instead of creating duplicates. */
+  assignStaffToRole: (data: Omit<StaffPerm, 'id' | 'overrides'>) => string
   removeStaff: (id: string) => void
   setStaffRole: (staffId: string, roleId: string) => void
 
@@ -307,6 +309,43 @@ export const usePermissionStore = create<PermissionState>()(
           staffPermissions: [...state.staffPermissions, newStaff],
         }))
         return id
+      },
+
+      assignStaffToRole: (data) => {
+        const current = get().staffPermissions
+        const existing = current.find(
+          (s) => s.staffId === data.staffId || (data.email && s.email && s.email.toLowerCase() === data.email.toLowerCase())
+        )
+        if (existing) {
+          const isSameRole = existing.roleId === data.roleId
+          const updated: StaffPerm = {
+            ...existing,
+            staffId: data.staffId,
+            staffName: data.staffName || existing.staffName,
+            staffNameBn: data.staffNameBn || existing.staffNameBn,
+            roleId: data.roleId,
+            email: data.email || existing.email,
+            defaultPassword: data.defaultPassword ?? existing.defaultPassword,
+            overrides: isSameRole ? existing.overrides : [],
+          }
+          set((state) => {
+            let replaced = false
+            const next: StaffPerm[] = []
+            for (const item of state.staffPermissions) {
+              if (item.staffId === data.staffId || item.id === existing.id) {
+                if (!replaced) {
+                  next.push(updated)
+                  replaced = true
+                }
+              } else {
+                next.push(item)
+              }
+            }
+            return { staffPermissions: next }
+          })
+          return existing.id
+        }
+        return get().addStaff(data)
       },
 
       removeStaff: (id) =>

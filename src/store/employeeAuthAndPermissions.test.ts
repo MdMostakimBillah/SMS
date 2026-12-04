@@ -172,4 +172,42 @@ describe('Employee ID login accounts & permissions', () => {
     expect(usePermissionStore.getState().getEffectivePerm(staffPermId, 'finance.fees.dues').view).toBe(false)
     expect(usePermissionStore.getState().getEffectivePerm(staffPermId, 'finance.fees.collect').view).toBe(false)
   })
+
+  it('assignStaffToRole updates and deduplicates existing staff entries without creating duplicate role mappings', () => {
+    const permStore = usePermissionStore.getState()
+    permStore.ensurePresetRoles()
+
+    const firstId = permStore.addStaff({
+      staffId: 'TCH-010',
+      staffName: 'Karim Uddin',
+      staffNameBn: 'করিম উদ্দিন',
+      roleId: 'role-teacher',
+      email: 'karim@school.bd',
+    })
+    permStore.setOverride(firstId, 'students.all', { view: true })
+
+    // Simulate a legacy duplicate entry with empty roleId left behind
+    permStore.addStaff({
+      staffId: 'TCH-010',
+      staffName: 'Karim Uddin',
+      staffNameBn: '',
+      roleId: '',
+      email: 'karim@school.bd',
+    })
+
+    const reassignedId = usePermissionStore.getState().assignStaffToRole({
+      staffId: 'TCH-010',
+      staffName: 'Karim Uddin',
+      staffNameBn: '',
+      roleId: 'role-class_teacher',
+      email: 'karim@school.bd',
+    })
+
+    const entries = usePermissionStore.getState().staffPermissions.filter((s) => s.staffId === 'TCH-010')
+    expect(entries).toHaveLength(1)
+    expect(entries[0].id).toBe(reassignedId)
+    expect(entries[0].roleId).toBe('role-class_teacher')
+    expect(entries[0].staffNameBn).toBe('করিম উদ্দিন')
+    expect(entries[0].overrides).toEqual([])
+  })
 })

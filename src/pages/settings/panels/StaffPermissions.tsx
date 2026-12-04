@@ -35,13 +35,13 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
   const teachers = useTeacherStore((s) => s.teachers)
   const departments = useTeacherStore((s) => s.departments)
   const institution = useClassStore((s) => s.institution)
-  const { canManage, isAdmin } = usePermission()
-  const canManageRoles = isAdmin || canManage('settings.roles')
+  const { canManage, canEdit, canCreate, isAdmin } = usePermission()
+  const canManageRoles = isAdmin || canManage('settings.roles') || canEdit('settings.roles') || canCreate('settings.roles')
 
   const {
     roles,
     staffPermissions,
-    addStaff,
+    assignStaffToRole,
     removeStaff,
     setStaffPassword,
     ensurePresetRoles,
@@ -57,7 +57,12 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
     syncFromTeachers,
   } = useUserAccountStore()
 
-  // Ensure standard roles and teacher login accounts exist
+  // Ensure standard roles, teachers, classes, and teacher login accounts exist
+  useEffect(() => {
+    void useTeacherStore.getState().syncFromServer()
+    void useClassStore.getState().syncFromServer()
+  }, [])
+
   useEffect(() => {
     if (roles.length === 0) {
       ensurePresetRoles()
@@ -91,7 +96,7 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
   }, [defaultEmployeePassword])
 
   const availableTeachers = useMemo(() => {
-    const assignedIds = new Set(staffPermissions.map((s) => s.staffId))
+    const assignedIds = new Set(staffPermissions.filter((s) => Boolean(s.roleId)).map((s) => s.staffId))
     return teachers.filter((t) => !assignedIds.has(t.id))
   }, [teachers, staffPermissions])
 
@@ -140,7 +145,7 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
     syncFromTeachers([teacher], { id: slug, name: institution?.name || 'Institution', slug }, departments)
     const defPw = defaultEmployeePassword || '123456'
 
-    const id = addStaff({
+    const id = assignStaffToRole({
       staffId: teacher.id,
       staffName: teacher.nameEn,
       staffNameBn: teacher.nameBn,
@@ -295,7 +300,7 @@ export function StaffPermissionsPanel({ isBn, onBack }: Props) {
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-[0.8125rem] font-semibold text-[var(--text-primary)] truncate">
-                          {bn ? member.staffNameBn || member.staffName : member.staffName}
+                          {bn ? (member.staffNameBn || member.staffName) : (member.staffName || member.staffNameBn)}
                         </span>
                         {teacher?.designation && (
                           <span className="text-[0.625rem] px-1.5 py-0.5 rounded bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-secondary)]">

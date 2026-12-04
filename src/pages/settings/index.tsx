@@ -187,10 +187,34 @@ function SettingsContent({ isBn, isInstAdmin, isSuperAdmin }: { isBn: boolean; i
 
   const renderPanel = () => {
     if (creatingRole) {
-      return <RoleEditor isBn={isBn} roleId={null} onBack={() => setCreatingRole(false)} onCreated={(id) => { setCreatingRole(false); setEditingRoleId(id) }} />
+      return (
+        <RoleEditor
+          key="create-role"
+          isBn={isBn}
+          roleId={null}
+          onBack={() => {
+            setCreatingRole(false)
+            openPanel('roles-permissions')
+          }}
+          onCreated={(id) => {
+            setCreatingRole(false)
+            setEditingRoleId(id)
+          }}
+        />
+      )
     }
     if (editingRoleId) {
-      return <RoleEditor isBn={isBn} roleId={editingRoleId} onBack={() => setEditingRoleId(null)} />
+      return (
+        <RoleEditor
+          key={editingRoleId}
+          isBn={isBn}
+          roleId={editingRoleId}
+          onBack={() => {
+            setEditingRoleId(null)
+            openPanel('roles-permissions')
+          }}
+        />
+      )
     }
     const handleBack = () => openPanel(null)
     switch (activePanel) {
