@@ -189,11 +189,21 @@ describe('media API — authentication and unconfigured-storage mode', () => {
 })
 
 describe('media upload — RBAC', () => {
-  it('allows school_admin and hr_admin uploads; forbids teacher and super_admin (403)', async () => {
+  it('allows school_admin and hr_admin uploads; forbids teacher (403); requires target school for super_admin', async () => {
     expect((await upload(jars.adminA!, 'student_photo', { buffer: PNG_1PX, filename: 'a.png', contentType: 'image/png' })).status).toBe(201)
     expect((await upload(jars.hrA!, 'student_photo', { buffer: PNG_1PX, filename: 'b.png', contentType: 'image/png' })).status).toBe(201)
     expect((await upload(jars.teacherA!, 'student_photo', { buffer: PNG_1PX, filename: 'c.png', contentType: 'image/png' })).status).toBe(403)
-    expect((await upload(jars.super!, 'student_photo', { buffer: PNG_1PX, filename: 'd.png', contentType: 'image/png' })).status).toBe(403)
+    expect((await upload(jars.super!, 'student_photo', { buffer: PNG_1PX, filename: 'd.png', contentType: 'image/png' })).status).toBe(400)
+
+    const targeted = await request(app)
+      .post('/api/media/upload')
+      .set('Cookie', cookieHeader(jars.super!))
+      .set('x-csrf-token', csrfToken(jars.super!))
+      .set('x-school-id', schoolAId)
+      .field('category', 'student_photo')
+      .attach('file', PNG_1PX, { filename: 'super.png', contentType: 'image/png' })
+    expect(targeted.status).toBe(201)
+    expect(targeted.body.schoolId).toBe(schoolAId)
   })
 
   it('teachers may fetch presigned URLs for their own school but students may not', async () => {

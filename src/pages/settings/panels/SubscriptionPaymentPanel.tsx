@@ -123,6 +123,7 @@ export const SubscriptionPaymentPanel: React.FC<Props> = ({ isBn, onBack }) => {
 
   useEffect(() => {
     void syncFromServer(activeSlug || undefined)
+    void useSuperAdminStore.getState().syncPackagesFromServer()
   }, [syncFromServer, activeSlug])
 
   // Filter payments specifically for this school

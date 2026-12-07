@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express'
 import type { PrismaClient } from '@prisma/client'
 import { requireAuth, optionalAuth, type AuthenticatedRequest } from '../middleware/auth.js'
 import { requireRole } from '../middleware/rbac.js'
-import { resolveTargetSchool } from '../lib/resolveSchool.js'
+import { resolveTargetSchool, asCleanString } from '../lib/resolveSchool.js'
 
 export function classRouter(prisma: PrismaClient, jwtSecret: string) {
   const router = Router()
@@ -70,7 +70,7 @@ export function classRouter(prisma: PrismaClient, jwtSecret: string) {
         breaks = []
       }
 
-      const requestedSession = (req.query.session as string)?.trim() || undefined
+      const requestedSession = asCleanString(req.query.session)
       const effectiveSession = requestedSession || currentSession
 
       // Extract sessionClasses and sessionRoutines
@@ -121,13 +121,8 @@ export function classRouter(prisma: PrismaClient, jwtSecret: string) {
    */
   router.put('/', requireAuth(prisma, jwtSecret), requireRole('school_admin', 'teacher', 'super_admin', 'hr_admin'), async (req: AuthenticatedRequest, res: Response) => {
     try {
-      let targetSchoolId = req.schoolId
-      if (req.userRole === 'super_admin') {
-        targetSchoolId = (req.query.schoolId as string) || req.body.schoolId || (req.query.slug as string) || req.schoolId
-      } else {
-        const requestedTarget = (req.query.schoolId as string) || req.body.schoolId || (req.query.slug as string)
-        targetSchoolId = req.schoolId || requestedTarget
-      }
+      const targetSchoolId =
+        asCleanString(req.query.schoolId) || asCleanString(req.body?.schoolId) || asCleanString(req.query.slug) || req.schoolId
 
       if (!targetSchoolId) {
         return res.status(400).json({ error: 'School ID required' })
@@ -148,7 +143,7 @@ export function classRouter(prisma: PrismaClient, jwtSecret: string) {
         return res.status(404).json({ error: 'Institution not found' })
       }
 
-      if (req.userRole !== 'super_admin' && req.schoolId && school.id !== req.schoolId) {
+      if (req.userRole !== 'super_admin' && (!req.schoolId || school.id !== req.schoolId)) {
         return res.status(403).json({ error: 'Forbidden' })
       }
 
@@ -233,13 +228,8 @@ export function classRouter(prisma: PrismaClient, jwtSecret: string) {
    */
   router.put('/routines', requireAuth(prisma, jwtSecret), requireRole('school_admin', 'teacher', 'super_admin', 'hr_admin'), async (req: AuthenticatedRequest, res: Response) => {
     try {
-      let targetSchoolId = req.schoolId
-      if (req.userRole === 'super_admin') {
-        targetSchoolId = (req.query.schoolId as string) || req.body.schoolId || (req.query.slug as string) || req.schoolId
-      } else {
-        const requestedTarget = (req.query.schoolId as string) || req.body.schoolId || (req.query.slug as string)
-        targetSchoolId = req.schoolId || requestedTarget
-      }
+      const targetSchoolId =
+        asCleanString(req.query.schoolId) || asCleanString(req.body?.schoolId) || asCleanString(req.query.slug) || req.schoolId
 
       if (!targetSchoolId) {
         return res.status(400).json({ error: 'School ID required' })
@@ -260,7 +250,7 @@ export function classRouter(prisma: PrismaClient, jwtSecret: string) {
         return res.status(404).json({ error: 'Institution not found' })
       }
 
-      if (req.userRole !== 'super_admin' && req.schoolId && school.id !== req.schoolId) {
+      if (req.userRole !== 'super_admin' && (!req.schoolId || school.id !== req.schoolId)) {
         return res.status(403).json({ error: 'Forbidden' })
       }
 

@@ -63,11 +63,14 @@ describe('ForgotPasswordModal', () => {
     fireEvent.click(submitBtn)
 
     await waitFor(() => {
-      expect(api.authApi.resetPassword).toHaveBeenCalledWith({
-        email: 'user@test.com',
-        newPassword: 'Secret12345!',
-        emailVerified: true,
-      })
+      expect(api.authApi.resetPassword).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'user@test.com',
+          newPassword: 'Secret12345!',
+          code: expect.any(String),
+          emailVerified: true,
+        })
+      )
       expect(emailService.sendPasswordNotification).toHaveBeenCalledWith(
         'user@test.com',
         'Secret12345!'

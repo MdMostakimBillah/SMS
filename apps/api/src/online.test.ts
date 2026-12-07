@@ -13,7 +13,7 @@ import request from 'supertest'
 import { PrismaClient } from '@prisma/client'
 import { hash } from '@node-rs/argon2'
 import { createApp } from './app.js'
-import { TEST_JWT_SECRET, cookieHeader, csrfToken, extractCookies, login, type CookieJar } from './test-utils.js'
+import { TEST_JWT_SECRET, cookieHeader, csrfToken, login, type CookieJar } from './test-utils.js'
 
 const prisma = new PrismaClient()
 const app: Express = createApp({ prisma, jwtSecret: TEST_JWT_SECRET, corsOrigin: 'http://localhost:5173' })
@@ -129,9 +129,9 @@ beforeAll(async () => {
   })
 
   for (const [key, email] of Object.entries(EMAILS)) {
-    const res = await login(app, email, FIXTURE_PASSWORD)
+    const { res, jar } = await login(app, email, FIXTURE_PASSWORD)
     expect(res.status).toBe(200)
-    jars[key as keyof typeof EMAILS] = extractCookies(res)
+    jars[key as keyof typeof EMAILS] = jar
   }
 })
 

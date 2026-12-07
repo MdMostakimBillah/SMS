@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { schoolsApi } from '@/lib/api'
 
 export type InstitutionStatus = 'active' | 'trial' | 'suspended' | 'inactive'
 
@@ -232,6 +233,7 @@ interface SuperAdminState {
   deletePackage: (idOrName: string) => void
   setDefaultPackage: (idOrName: string, type: 'cloud' | 'system_only') => void
   resetPackagesToDefault: () => void
+  syncPackagesFromServer: () => Promise<void>
 }
 
 /**
@@ -269,7 +271,19 @@ purgeLegacyInstitutionPasswords()
 
 export const useSuperAdminStore = create<SuperAdminState>()(
   persist(
-    (set) => ({
+    (set, get) => {
+      let pkgSyncTimer: ReturnType<typeof setTimeout> | null = null
+      const queuePackagesSync = () => {
+        if (pkgSyncTimer) clearTimeout(pkgSyncTimer)
+        pkgSyncTimer = setTimeout(() => {
+          const list = get().packages
+          if (Array.isArray(list) && list.length > 0 && typeof schoolsApi?.savePackages === 'function') {
+            void schoolsApi.savePackages(list).catch(() => {})
+          }
+        }, 250)
+      }
+
+      return {
       institutions: [],
       packages: DEFAULT_PACKAGES,
       selectedId: null,
@@ -341,7 +355,7 @@ export const useSuperAdminStore = create<SuperAdminState>()(
             return i
           }),
         })),
-      addPackage: (pkg) =>
+      addPackage: (pkg) => {
         set((state) => {
           const newPkg: InstitutionPackage = {
             ...pkg,
@@ -349,21 +363,27 @@ export const useSuperAdminStore = create<SuperAdminState>()(
             isActive: pkg.isActive ?? true,
           }
           return { packages: [...state.packages, newPkg] }
-        }),
-      updatePackage: (idOrName, data) =>
+        })
+        queuePackagesSync()
+      },
+      updatePackage: (idOrName, data) => {
         set((state) => ({
           packages: state.packages.map((p) => {
             const match = (p.id && p.id === idOrName) || p.name.toLowerCase() === idOrName.toLowerCase()
             return match ? { ...p, ...data } : p
           }),
-        })),
-      deletePackage: (idOrName) =>
+        }))
+        queuePackagesSync()
+      },
+      deletePackage: (idOrName) => {
         set((state) => ({
           packages: state.packages.filter(
             (p) => (p.id !== idOrName && p.name.toLowerCase() !== idOrName.toLowerCase())
           ),
-        })),
-      setDefaultPackage: (idOrName, type) =>
+        }))
+        queuePackagesSync()
+      },
+      setDefaultPackage: (idOrName, type) => {
         set((state) => ({
           packages: state.packages.map((p) => {
             const isMatch = (p.id && p.id === idOrName) || p.name.toLowerCase() === idOrName.toLowerCase()
@@ -373,12 +393,27 @@ export const useSuperAdminStore = create<SuperAdminState>()(
               return { ...p, isDefaultSystemUse: isMatch }
             }
           }),
-        })),
-      resetPackagesToDefault: () =>
+        }))
+        queuePackagesSync()
+      },
+      resetPackagesToDefault: () => {
         set(() => ({
           packages: DEFAULT_PACKAGES,
-        })),
-    }),
+        }))
+        queuePackagesSync()
+      },
+      syncPackagesFromServer: async () => {
+        try {
+          if (typeof schoolsApi?.getPackages !== 'function') return
+          const res = await schoolsApi.getPackages()
+          if (Array.isArray(res?.packages) && res.packages.length > 0) {
+            set({ packages: res.packages })
+          }
+        } catch {
+          /* ignore offline / test fallback */
+        }
+      },
+    }},
     {
       name: 'edutech_super_admin',
       partialize: (state) => {

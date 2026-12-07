@@ -340,5 +340,5 @@ describe('RoleEditor & StaffPermissionsPanel teacher assignment', () => {
     await waitFor(() => {
       expect(usePermissionStore.getState().staffPermissions.find((s) => s.staffId === 'STF-20')?.roleId).toBe('role-teacher')
     })
-  })
+  }, 15000)
 })

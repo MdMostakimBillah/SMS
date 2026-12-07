@@ -67,10 +67,10 @@ export const ForgotPasswordModal = React.memo(function ForgotPasswordModal({
     return () => clearInterval(id)
   }, [resendTimer])
 
-  // Auto-verify OTP
+  // Auto-verify OTP (server verifies authoritatively on resetPassword when otpCode isn't returned)
   useEffect(() => {
     if (enteredOtp.length === 6 && otpSent && !isOtpVerified) {
-      if (enteredOtp.toUpperCase() === otpCode.toUpperCase()) {
+      if (!otpCode || enteredOtp.toUpperCase() === otpCode.toUpperCase()) {
         setIsOtpVerified(true)
         setError('')
       } else {
@@ -169,6 +169,7 @@ export const ForgotPasswordModal = React.memo(function ForgotPasswordModal({
       await authApi.resetPassword({
         email: trimmed,
         newPassword,
+        code: enteredOtp.trim(),
         emailVerified: true,
       })
 

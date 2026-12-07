@@ -44,10 +44,17 @@ export const VPSServerControlPanel: React.FC<Props> = ({
     setTesting(true)
     setTestResult(null)
     try {
-      const res = await fetch(`${serverUrl.replace(/\/$/, '')}/api/health`, {
+      const base = serverUrl.replace(/\/$/, '')
+      let res = await fetch(`${base}/health`, {
         method: 'GET',
-        headers: { 'Accept': 'application/json' },
+        headers: { Accept: 'application/json' },
       })
+      if (res.status === 404) {
+        res = await fetch(`${base}/api/health`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        })
+      }
       if (res.ok) {
         setTestResult({
           ok: true,

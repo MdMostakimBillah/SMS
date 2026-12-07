@@ -4,6 +4,60 @@ import jwt from 'jsonwebtoken'
 import { SESSION_COOKIE, type AuthenticatedRequest, type SessionClaims } from '../middleware/auth.js'
 
 /**
+ * Lightweight institution projection for authentication/session responses (/login, /me).
+ * Explicitly omits the 18 large JSON data blobs (classesData, routinesData, feesData, etc.)
+ * so morning login waves transfer ~1-2 KB instead of megabytes per user.
+ */
+export const SCHOOL_AUTH_SELECT = {
+  id: true,
+  name: true,
+  nameBn: true,
+  address: true,
+  phone: true,
+  email: true,
+  logo: true,
+  banner: true,
+  bannerPosition: true,
+  brandName: true,
+  brandColor: true,
+  motto: true,
+  mottoBn: true,
+  eiin: true,
+  website: true,
+  addressBn: true,
+  sessions: true,
+  breaks: true,
+  domain: true,
+  timezone: true,
+  startTime: true,
+  endTime: true,
+  storageMode: true,
+  serverUrl: true,
+  folderName: true,
+  status: true,
+  plan: true,
+  expiresAt: true,
+  maxStudents: true,
+  maxTeachers: true,
+  paymentStatus: true,
+  billingCycle: true,
+  smsAllocated: true,
+  smsUsed: true,
+  smsBalance: true,
+  createdAt: true,
+  updatedAt: true,
+} as const satisfies Prisma.SchoolSelect
+
+export type SchoolAuthSummary = Prisma.SchoolGetPayload<{ select: typeof SCHOOL_AUTH_SELECT }>
+
+/** Extract a safe trimmed string from query/body/header inputs, ignoring arrays/objects. */
+export function asCleanString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.replace(/\0/g, '').trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+/**
  * Shared institution lookup helper.
  * Unifies resolution by query params (schoolId / slug / domain), authenticated request context,
  * or session token. Avoids redundant duplicate database queries across route handlers.
@@ -15,8 +69,8 @@ export async function resolveTargetSchool<T extends Prisma.SchoolSelect | undefi
   select?: T
 ) {
   const authReq = req as AuthenticatedRequest
-  const querySchoolId = (req.query.schoolId as string | undefined)?.trim()
-  const querySlug = ((req.query.slug || req.query.domain) as string | undefined)?.trim()
+  const querySchoolId = asCleanString(req.query.schoolId)
+  const querySlug = asCleanString(req.query.slug) ?? asCleanString(req.query.domain)
 
   const targetIdentifier = querySchoolId || querySlug
 

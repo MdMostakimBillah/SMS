@@ -1,5 +1,6 @@
-import type { PrismaClient, School, Teacher, User } from '@prisma/client'
+import type { PrismaClient, Teacher, User } from '@prisma/client'
 import { hash } from '@node-rs/argon2'
+import { SCHOOL_AUTH_SELECT, type SchoolAuthSummary } from './resolveSchool.js'
 
 export const EMPLOYEE_ARGON2_OPTIONS = {
   algorithm: 2,
@@ -76,11 +77,11 @@ export async function ensureEmployeeAuthUser(
   prisma: PrismaClient,
   teacher: Pick<Teacher, 'id' | 'schoolId' | 'email' | 'nameEn' | 'nameBn' | 'status'> & { photo?: string | null },
   defaultPassword = '123456'
-): Promise<(User & { school: School | null }) | null> {
+): Promise<(User & { school: SchoolAuthSummary | null }) | null> {
   const syntheticEmail = buildEmployeeAuthEmail(teacher.id, teacher.schoolId)
   const existingSynthetic = await prisma.user.findUnique({
     where: { email: syntheticEmail },
-    include: { school: true },
+    include: { school: { select: SCHOOL_AUTH_SELECT } },
   })
   if (existingSynthetic) return existingSynthetic
 
@@ -88,7 +89,7 @@ export async function ensureEmployeeAuthUser(
   if (cleanEmail) {
     const existingByEmail = await prisma.user.findUnique({
       where: { email: cleanEmail },
-      include: { school: true },
+      include: { school: { select: SCHOOL_AUTH_SELECT } },
     })
     if (existingByEmail && existingByEmail.schoolId === teacher.schoolId && existingByEmail.role === 'teacher') {
       return existingByEmail
@@ -113,9 +114,17 @@ export async function ensureEmployeeAuthUser(
         avatar: teacher.photo ?? null,
         isActive: teacher.status !== 'inactive',
       },
-      include: { school: true },
+      include: { school: { select: SCHOOL_AUTH_SELECT } },
     })
-  } catch {
+  } catch (err: unknown) {
+    // Handle concurrent first-time login race condition cleanly (P2002 unique email violation)
+    const code = typeof err === 'object' && err !== null && 'code' in err ? (err as { code?: unknown }).code : undefined
+    if (code === 'P2002') {
+      return prisma.user.findUnique({
+        where: { email: targetEmail },
+        include: { school: { select: SCHOOL_AUTH_SELECT } },
+      })
+    }
     return null
   }
 }
@@ -124,14 +133,14 @@ export async function findLoginUserWithEmployeeFallback(
   prisma: PrismaClient,
   rawIdentifier: string,
   institutionSlug?: string
-): Promise<(User & { school: School | null }) | null> {
-  const clean = rawIdentifier.trim()
+): Promise<(User & { school: SchoolAuthSummary | null }) | null> {
+  const clean = typeof rawIdentifier === 'string' ? rawIdentifier.replace(/\0/g, '').trim() : ''
   const cleanLower = clean.toLowerCase()
   if (!cleanLower) return null
 
   const directUser = await prisma.user.findUnique({
     where: { email: cleanLower },
-    include: { school: true },
+    include: { school: { select: SCHOOL_AUTH_SELECT } },
   })
   if (directUser) return directUser
 
@@ -148,7 +157,15 @@ export async function findLoginUserWithEmployeeFallback(
         { phone: { equals: clean } },
       ],
     },
-    include: { school: true },
+    select: {
+      id: true,
+      schoolId: true,
+      email: true,
+      nameEn: true,
+      nameBn: true,
+      status: true,
+      photo: true,
+    },
   })
 
   if (!matchedTeacher) return null
@@ -162,7 +179,7 @@ export async function findLoginUserWithEmployeeFallback(
       role: 'teacher',
       email: { in: candidates },
     },
-    include: { school: true },
+    include: { school: { select: SCHOOL_AUTH_SELECT } },
   })
   if (existingEmpUser) return existingEmpUser
 

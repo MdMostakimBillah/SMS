@@ -374,7 +374,7 @@ describe('super-admin email change requires the current password', () => {
     const { jar } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
     const res = await putEmail(app, jar, { email: ALT_SUPER_EMAIL })
     expect(res.status).toBe(400)
-    expect(res.body.error).toBe('Current password is required')
+    expect(res.body.error).toBe('Current password or email verification is required')
     expect(await prisma.user.findUnique({ where: { email: SUPER_EMAIL } })).not.toBeNull()
     expect(await prisma.user.findUnique({ where: { email: ALT_SUPER_EMAIL } })).toBeNull()
   })
@@ -612,6 +612,68 @@ describe('super-admin login path DB encryption, .env sync & audit redaction', ()
       expect(oldCheck.body.valid).toBe(false)
     } finally {
       logSpy.mockRestore()
+    }
+  })
+})
+
+describe('unexpected input & multi-user concurrency hardening', () => {
+  it('returns clean JSON 400 (never 500) on malformed JSON bodies and unexpected input shapes', async () => {
+    const app = makeApp()
+
+    const malformed = await request(app)
+      .post('/api/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{bad json')
+    expect(malformed.status).toBe(400)
+    expect(malformed.body.error).toBe('Invalid JSON request body')
+
+    for (const payload of [
+      { email: ['array-injection'], password: 'x' },
+      { email: { $ne: '' }, password: 'x' },
+      { email: '   ', password: 'x' },
+      { email: 'bad\x00null@test.local', password: 'x' },
+      { email: 'valid@test.local', password: 'a'.repeat(129) },
+    ]) {
+      const res = await request(app).post('/api/auth/login').send(payload)
+      expect(res.status).toBe(400)
+    }
+  })
+
+  it('safely handles query-array injection without throwing 500 errors', async () => {
+    const app = makeApp()
+    const checkArr = await request(app).get('/api/auth/check-email?email[]=foo&email[]=bar')
+    expect(checkArr.status).toBe(400)
+
+    const clsArr = await request(app).get('/api/classes?slug[]=bad&session[]=x')
+    expect(clsArr.status).toBe(404)
+  })
+
+  it('handles concurrent first-time teacher logins and multiple distinct users behind one IP without 429 or P2002', async () => {
+    const app = makeApp()
+    const tempSchool = await prisma.school.create({
+      data: { name: 'Concurrent School', domain: 'concurrent-race-school', status: 'active' },
+    })
+    try {
+      await prisma.teacher.create({
+        data: { id: 'ET-RACE-01', schoolId: tempSchool.id, nameEn: 'Race Teacher', status: 'active' },
+      })
+
+      // 4 simultaneous first-time logins for the same unprovisioned teacher ID
+      const results = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          request(app)
+            .post('/api/auth/login')
+            .send({ email: 'ET-RACE-01', password: '123456', institution: 'concurrent-race-school' })
+        )
+      )
+      for (const r of results) {
+        expect(r.status).toBe(200)
+        expect(r.body.user.role).toBe('teacher')
+      }
+    } finally {
+      await prisma.user.deleteMany({ where: { schoolId: tempSchool.id } })
+      await prisma.teacher.deleteMany({ where: { schoolId: tempSchool.id } })
+      await prisma.school.deleteMany({ where: { id: tempSchool.id } })
     }
   })
 })

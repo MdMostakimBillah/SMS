@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { createNamespacedStorage, registerStoreReset } from '@/lib/storage'
+import { createNamespacedStorage, registerStoreReset, getSlug } from '@/lib/storage'
+import { isLocalComputerMode } from '@/lib/storageMode'
+import { schoolsApi } from '@/lib/api'
 import { useSmsStore } from './smsStore'
 
 export type MessageRecipient = 'all' | 'students' | 'teachers' | 'parents' | string
@@ -101,18 +103,35 @@ interface MessageState {
   markAllRead: (inbox: boolean) => void
   deleteMessage: (id: string) => void
   resendMessage: (id: string) => void
+  syncFromServer: (slugOrId?: string) => Promise<void>
+}
+
+let msgSyncTimer: ReturnType<typeof setTimeout> | null = null
+function queueMessagesSync(get: () => MessageState) {
+  if (isLocalComputerMode()) return
+  const slug = getSlug()
+  if (!slug || typeof schoolsApi?.saveMessages !== 'function') return
+  if (msgSyncTimer) clearTimeout(msgSyncTimer)
+  msgSyncTimer = setTimeout(() => {
+    void schoolsApi.saveMessages(slug, get().messages).catch(() => {})
+  }, 250)
 }
 
 export const useMessageStore = create<MessageState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       // Zero hardcoded demo messages — Super Admin and clean institutions start empty
       messages: [],
 
-      addMessage: (m) => set((state) => ({ messages: [m, ...state.messages] })),
-      markRead: (id) =>
-        set((state) => ({ messages: state.messages.map((m) => (m.id === id ? { ...m, read: true } : m)) })),
-      markAllRead: (inbox) =>
+      addMessage: (m) => {
+        set((state) => ({ messages: [m, ...state.messages] }))
+        queueMessagesSync(get)
+      },
+      markRead: (id) => {
+        set((state) => ({ messages: state.messages.map((m) => (m.id === id ? { ...m, read: true } : m)) }))
+        queueMessagesSync(get)
+      },
+      markAllRead: (inbox) => {
         set((state) => ({
           messages: state.messages.map((m) => {
             const isTarget = inbox
@@ -120,15 +139,34 @@ export const useMessageStore = create<MessageState>()(
               : m.senderId === 'me'
             return isTarget && !m.read ? { ...m, read: true } : m
           }),
-        })),
-      deleteMessage: (id) =>
-        set((state) => ({ messages: state.messages.filter((m) => m.id !== id) })),
-      resendMessage: (id) =>
+        }))
+        queueMessagesSync(get)
+      },
+      deleteMessage: (id) => {
+        set((state) => ({ messages: state.messages.filter((m) => m.id !== id) }))
+        queueMessagesSync(get)
+      },
+      resendMessage: (id) => {
         set((state) => ({
           messages: state.messages.map((m) =>
             m.id === id ? { ...m, status: 'sent' as MessageStatus, createdAt: new Date().toISOString() } : m
           ),
-        })),
+        }))
+        queueMessagesSync(get)
+      },
+      syncFromServer: async (slugOrId?: string) => {
+        if (isLocalComputerMode()) return
+        const target = slugOrId || getSlug()
+        if (!target || typeof schoolsApi?.getMessages !== 'function') return
+        try {
+          const res = await schoolsApi.getMessages(target)
+          if (Array.isArray(res?.messages)) {
+            set({ messages: res.messages as Message[] })
+          }
+        } catch {
+          /* preserve local cache on error */
+        }
+      },
     }),
     {
       name: 'edutech-messages',

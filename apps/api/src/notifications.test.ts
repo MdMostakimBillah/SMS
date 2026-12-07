@@ -123,9 +123,11 @@ beforeAll(async () => {
     },
   })
 
-  jars.adminA = await login(app, EMAILS.adminA, FIXTURE_PASSWORD)
-  jars.adminB = await login(app, EMAILS.adminB, FIXTURE_PASSWORD)
-  jars.super = await login(app, EMAILS.super, FIXTURE_PASSWORD)
+  for (const [key, email] of Object.entries(EMAILS)) {
+    const { res, jar } = await login(app, email, FIXTURE_PASSWORD)
+    if (res.status !== 200) throw new Error(`fixture login failed for ${key}: ${res.status}`)
+    jars[key as keyof typeof EMAILS] = jar
+  }
 })
 
 afterAll(async () => {

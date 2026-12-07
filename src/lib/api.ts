@@ -268,10 +268,10 @@ export const authApi = {
       body: data,
     }),
 
-  sendLoginOtp: (email: string) =>
+  sendLoginOtp: (email: string, verificationToken?: string) =>
     apiRequest<{ success: boolean; message: string; demoCode?: string; code?: string; verificationCode?: string }>('/api/auth/send-login-otp', {
       method: 'POST',
-      body: { email },
+      body: verificationToken ? { email, verificationToken } : { email },
     }),
 
   sendResetOtp: (data: { email: string; isSuperAdmin?: boolean }) =>
@@ -292,6 +292,33 @@ export const authApi = {
 
   /** Revokes the server-side session and clears cookies. */
   logout: () => apiRequest<{ success: boolean }>('/api/auth/logout', { method: 'POST' }),
+
+  getSessions: () =>
+    apiRequest<{
+      sessions: Array<{ id: string; current: boolean; createdAt: string; expiresAt: string }>
+    }>('/api/auth/sessions'),
+
+  revokeSession: (id: string) =>
+    apiRequest<{ success: boolean }>(`/api/auth/sessions/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  revokeOtherSessions: () =>
+    apiRequest<{ success: boolean; revokedCount: number }>('/api/auth/sessions/revoke-others', {
+      method: 'POST',
+    }),
+
+  getActivityLog: () =>
+    apiRequest<{
+      logs: Array<{
+        id: string
+        action: string
+        actorRole: string | null
+        resourceId: string | null
+        outcome: string
+        timestamp: string
+      }>
+    }>('/api/auth/activity'),
 
   /** Disabled server-side; kept so callers receive a clear 403 error. */
   register: (email: string, password: string, name: string, role?: string) =>
@@ -348,7 +375,7 @@ export const authApi = {
       body: data,
     }),
 
-  resetPassword: (data: { email: string; newPassword: string; emailVerified: boolean }) =>
+  resetPassword: (data: { email: string; newPassword: string; code: string; emailVerified?: boolean }) =>
     apiRequest<{ success: boolean }>('/api/auth/reset-password', {
       method: 'POST',
       body: data,
@@ -587,6 +614,43 @@ export const schoolsApi = {
         method: 'PUT',
         body: payload,
       }
+    )
+  },
+
+  getPackages: async () => {
+    return apiRequest<{ packages: any[] | null }>('/api/schools/packages')
+  },
+
+  savePackages: async (packages: any[]) => {
+    return apiRequest<{ success: boolean; packages: any[] }>('/api/schools/packages', {
+      method: 'PUT',
+      body: { packages },
+    })
+  },
+
+  getTodos: async (slugOrId: string) => {
+    return apiRequest<{ todos: any[]; storageMode?: string }>(
+      `/api/schools/${encodeURIComponent(slugOrId)}/todos`
+    )
+  },
+
+  saveTodos: async (slugOrId: string, todos: any[]) => {
+    return apiRequest<{ success: boolean; todos: any[] }>(
+      `/api/schools/${encodeURIComponent(slugOrId)}/todos`,
+      { method: 'PUT', body: { todos } }
+    )
+  },
+
+  getMessages: async (slugOrId: string) => {
+    return apiRequest<{ messages: any[]; storageMode?: string }>(
+      `/api/schools/${encodeURIComponent(slugOrId)}/messages`
+    )
+  },
+
+  saveMessages: async (slugOrId: string, messages: any[]) => {
+    return apiRequest<{ success: boolean; messages: any[] }>(
+      `/api/schools/${encodeURIComponent(slugOrId)}/messages`,
+      { method: 'PUT', body: { messages } }
     )
   },
 }

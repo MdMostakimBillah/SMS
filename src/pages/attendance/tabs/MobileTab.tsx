@@ -1,9 +1,13 @@
+import { lazy, Suspense } from 'react'
 import { CheckCircle, Smartphone, ScanFace, Wifi, X, XCircle, QrCode } from 'lucide-react'
-import KioskMode from '../KioskMode'
 import { PersonSearchInput } from '../PersonSearchInput'
 import { MobileDevicesList } from './MobileDevicesList'
-import { QrAttendanceScanner } from './QrAttendanceScanner'
 import type { Person, MobileDevice } from '../types'
+
+const KioskMode = lazy(() => import('../KioskMode'))
+const QrAttendanceScanner = lazy(() =>
+  import('./QrAttendanceScanner').then((m) => ({ default: m.QrAttendanceScanner }))
+)
 
 interface MobileTabProps {
   isBn: boolean
@@ -216,12 +220,16 @@ export function MobileTab({
 
       {/* Mode 2: ID Card QR Code Camera Scanner */}
       {authMode === 'qr-scan' && (
-        <QrAttendanceScanner isBn={isBn} date={date} allPeople={allPeople} />
+        <Suspense fallback={<div className="p-6 text-center text-[0.75rem] text-[var(--text-muted)]">{isBn ? 'স্ক্যানার লোড হচ্ছে...' : 'Loading QR scanner...'}</div>}>
+          <QrAttendanceScanner isBn={isBn} date={date} allPeople={allPeople} />
+        </Suspense>
       )}
 
       {/* Mode 3: Facial Recognition Kiosk */}
       {authMode === 'kiosk' && (
-        <KioskMode isBn={isBn} date={date} />
+        <Suspense fallback={<div className="p-6 text-center text-[0.75rem] text-[var(--text-muted)]">{isBn ? 'কিয়স্ক লোড হচ্ছে...' : 'Loading biometric kiosk...'}</div>}>
+          <KioskMode isBn={isBn} date={date} />
+        </Suspense>
       )}
     </>
   )

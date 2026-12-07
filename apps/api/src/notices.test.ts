@@ -151,10 +151,13 @@ describe('notices API — RBAC', () => {
     expect((await post(jars.teacherA!, '/api/notices/import', { items: [] })).status).toBe(403)
   })
 
-  it('excludes super_admin from writes (read-only global role)', async () => {
+  it('requires target school for super_admin creates and allows targeted super_admin writes', async () => {
     expect((await get(jars.super!, '/api/notices')).status).toBe(200)
-    expect((await post(jars.super!, '/api/notices', sampleNotice())).status).toBe(403)
-    expect((await del(jars.super!, `/api/notices/${noticeAId}`)).status).toBe(403)
+    expect((await post(jars.super!, '/api/notices', sampleNotice())).status).toBe(400)
+    const created = await post(jars.super!, '/api/notices', sampleNotice({ schoolId: schoolAId, title: 'Super Admin Notice' }))
+    expect(created.status).toBe(201)
+    expect(created.body.schoolId).toBe(schoolAId)
+    expect((await del(jars.super!, `/api/notices/${created.body.id as string}`)).status).toBe(200)
   })
 })
 

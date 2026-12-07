@@ -271,20 +271,25 @@ export function institutionPaymentsRouter(prisma: PrismaClient, jwtSecret: strin
    * GET /api/institution-payments
    * List payments: Super admin gets all, school gets their own.
    */
-  router.get('/', optionalAuth(prisma, jwtSecret), async (req: Request, res: Response) => {
+  router.get('/', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const allPayments = await getAllPayments()
-      const authReq = req as AuthenticatedRequest
 
-      if (authReq.userRole === 'super_admin') {
+      if (req.userRole === 'super_admin') {
         return res.json({ payments: allPayments })
       }
 
-      // School context
-      const targetSchool = await resolveTargetSchool(prisma, req, jwtSecret, {
-        id: true,
-        domain: true,
-        eiin: true,
+      if (!req.schoolId) {
+        return res.json({ payments: [] })
+      }
+
+      const targetSchool = await prisma.school.findUnique({
+        where: { id: req.schoolId },
+        select: {
+          id: true,
+          domain: true,
+          eiin: true,
+        },
       })
 
       if (!targetSchool) {

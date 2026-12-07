@@ -138,7 +138,17 @@ export function mediaRouter(prisma: PrismaClient, jwtSecret: string, storage: Me
         const uploaded = await runUpload(req, res)
         if (uploaded === 'rejected') return
 
-        const schoolId = req.schoolId as string // session-derived tenant — never the body
+        const schoolId =
+          req.userRole === 'super_admin'
+            ? (typeof req.body?.schoolId === 'string' && req.body.schoolId.trim()) ||
+              (typeof req.query?.schoolId === 'string' && req.query.schoolId.trim()) ||
+              (typeof req.headers['x-school-id'] === 'string' && req.headers['x-school-id'].trim()) ||
+              req.schoolId ||
+              null
+            : req.schoolId || null
+        if (!schoolId) {
+          return res.status(400).json({ error: 'School ID required' })
+        }
         const category = typeof req.body?.category === 'string' ? req.body.category : ''
         if (!isUploadCategory(category)) {
           return res.status(400).json({ error: 'Invalid upload category' })
@@ -340,7 +350,7 @@ export function mediaRouter(prisma: PrismaClient, jwtSecret: string, storage: Me
       // never an untracked object.
       await storage!.delete(row.objectKey)
       const deletedAt = new Date()
-      await prisma.mediaObject.updateMany({ where: { id, schoolId, deletedAt: null }, data: { deletedAt } })
+      await prisma.mediaObject.updateMany({ where: { id, schoolId: row.schoolId, deletedAt: null }, data: { deletedAt } })
       const retentionUntil = new Date(deletedAt)
       retentionUntil.setFullYear(retentionUntil.getFullYear() + RETENTION_YEARS)
 
@@ -348,7 +358,7 @@ export function mediaRouter(prisma: PrismaClient, jwtSecret: string, storage: Me
         action: 'media.delete',
         actorId: req.userId,
         actorRole: req.userRole,
-        schoolId,
+        schoolId: row.schoolId,
         resourceId: id,
         outcome: 'success',
         detail: { retentionUntil: retentionUntil.toISOString() },

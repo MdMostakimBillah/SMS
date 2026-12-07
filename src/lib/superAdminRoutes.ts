@@ -17,10 +17,10 @@ export const SUPER_ADMIN_ROUTES: SuperAdminRoute[] = [
   { id: 'requests', path: '/super-admin/requests', label: 'Requests', labelBn: 'অনুরোধ', icon: 'users', color: '#f59e0b', desc: 'Approve Cloud/Local storage switches', descBn: 'ক্লাউড ও লোকাল স্টোরেজ অনুমোদন', functional: true },
   { id: 'subscriptions', path: '/super-admin/subscriptions', label: 'Packages', labelBn: 'প্যাকেজ', icon: 'credit-card', color: '#ec4899', desc: 'Subscriptions & System Packages', descBn: 'সাবস্ক্রিপশন ও সিস্টেম প্যাকেজ', functional: true },
   { id: 'sms', path: '/super-admin/sms', label: 'SMS', labelBn: 'SMS', icon: 'message-square', color: '#06b6d4', desc: 'BD Bulk SMS & Distribution', descBn: 'বাল্ক SMS ও বিতরণ', functional: true },
-  { id: 'database', path: '/super-admin/database', label: 'Database', labelBn: 'ডাটাবেজ', icon: 'database', color: '#22c55e', desc: 'Backup', descBn: 'ব্যাকআপ', functional: false },
+  { id: 'database', path: '/super-admin/database', label: 'Database', labelBn: 'ডাটাবেজ', icon: 'database', color: '#22c55e', desc: 'Backup & Export', descBn: 'ব্যাকআপ ও এক্সপোর্ট', functional: true },
   { id: 'add-school', path: '/super-admin/add-school', label: 'Add School', labelBn: 'নতুন স্কুল', icon: 'crown', color: '#3b82f6', desc: 'Register', descBn: 'যোগ', functional: true },
   { id: 'notices', path: '/super-admin/admin/notifications', label: 'Notifications', labelBn: 'নোটিফিকেশন', icon: 'bell', color: '#f97316', desc: 'Broadcast to all institutions', descBn: 'সকল প্রতিষ্ঠানে বার্তা ও আপডেট', functional: true },
-  { id: 'status', path: '/super-admin/status', label: 'Status', labelBn: 'স্ট্যাটাস', icon: 'globe', color: '#10b981', desc: 'App', descBn: 'সিস্টেম', functional: false },
+  { id: 'status', path: '/super-admin/status', label: 'Status', labelBn: 'স্ট্যাটাস', icon: 'globe', color: '#10b981', desc: 'System Health', descBn: 'সিস্টেম স্ট্যাটাস', functional: true },
   { id: 'payments', path: '/super-admin/payments', label: 'Payments', labelBn: 'পেমেন্ট ও বিলিং', icon: 'credit-card', color: '#D12053', desc: 'bKash Received & Approvals', descBn: 'প্রতিষ্ঠানসমূহের বিকাশ পেমেন্ট', functional: true },
 ]
 

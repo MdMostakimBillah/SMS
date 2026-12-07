@@ -9,7 +9,6 @@ import { useBn } from '@/hooks/useBn'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCardReveal } from '@/hooks/useCardReveal'
 import { SUPER_ADMIN_ROUTES, SUPER_ADMIN_PATH_MAP, SUPER_ADMIN_REVERSE_MAP } from '@/lib/superAdminRoutes'
-import { Placeholder } from '@/components/shared/Placeholder'
 import { getLoginSecret } from '@/lib/loginPath'
 import { storageRequestsApi } from '@/lib/api'
 import SchoolsPage from './SchoolsPage'
@@ -18,6 +17,8 @@ import SMSPage from './SMSPage'
 import PackagesPage from './PackagesPage'
 import PaymentsPage from './PaymentsPage'
 import RequestsPage from './RequestsPage'
+import DatabasePage from './DatabasePage'
+import StatusPage from './StatusPage'
 import SuperAdminAccountsPage from './accounts'
 
 const iconMap: Record<string, React.ReactNode> = {
@@ -32,20 +33,6 @@ const iconMap: Record<string, React.ReactNode> = {
   bell: <Bell size={20} />,
   globe: <Globe size={20} />,
   'file-text': <FileText size={20} />,
-}
-
-const iconMapLg: Record<string, React.ReactNode> = {
-  lock: <Lock size={28} />,
-  'key-round': <KeyRound size={28} />,
-  'building-2': <Building2 size={28} />,
-  users: <Users size={28} />,
-  'credit-card': <CreditCard size={28} />,
-  'message-square': <MessageSquare size={28} />,
-  database: <Database size={28} />,
-  crown: <Plus size={28} />,
-  bell: <Bell size={28} />,
-  globe: <Globe size={28} />,
-  'file-text': <FileText size={28} />,
 }
 
 export default function SuperAdminPage() {
@@ -157,11 +144,9 @@ export default function SuperAdminPage() {
 
       {currentPage === 'payments' && <PaymentsPage isBn={isBn} />}
 
-      {currentPage !== 'home' && currentPage !== 'account' && currentPage !== 'accounts' && currentPage !== 'schools' && currentPage !== 'requests' && currentPage !== 'add-school' && currentPage !== 'sms' && currentPage !== 'subscriptions' && currentPage !== 'payments' && (() => {
-        const route = SUPER_ADMIN_ROUTES.find((r) => r.id === currentPage)
-        if (!route) return null
-        return <Placeholder title={isBn ? route.labelBn : route.label} icon={iconMapLg[route.icon]} color={route.color} isBn={isBn} />
-      })()}
+      {currentPage === 'database' && <DatabasePage isBn={isBn} />}
+
+      {currentPage === 'status' && <StatusPage isBn={isBn} />}
     </div>
   )
 }

@@ -10,6 +10,8 @@ let prefetchStarted = false
 export function prefetchAllRoutes(): void {
   if (prefetchStarted || typeof window === 'undefined') return
   if (typeof navigator !== 'undefined' && !navigator.onLine) return
+  const conn = typeof navigator !== 'undefined' ? (navigator as any).connection : undefined
+  if (conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') return
 
   prefetchStarted = true
 

@@ -6,9 +6,7 @@ import { hash, verify } from '@node-rs/argon2'
 
 const { Pool } = pg
 
-const connectionString =
-  process.env.DATABASE_URL ||
-  'postgresql://neondb_owner:npg_2LBHesVNClo3@ep-bold-salad-az37hp25-pooler.c-3.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&pgbouncer=true'
+const connectionString = process.env.DATABASE_URL || ''
 
 export const authPool = new Pool({
   connectionString,

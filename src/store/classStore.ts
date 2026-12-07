@@ -903,7 +903,7 @@ export const useClassStore = create<ClassState>()(
       syncFromServer: async (slugOrId?: string) => {
         // In Local Computer mode, local PC storage is authoritative — do not make server network calls
         if (isLocalComputerMode()) {
-          const slug = getSlug()
+          const slug = slugOrId || getSlug()
           const key = slug ? `edutech-classes_${slug}` : 'edutech-classes'
           const raw = localStorage.getItem(key) || (slug ? localStorage.getItem('edutech-classes') : null)
           if (raw) {

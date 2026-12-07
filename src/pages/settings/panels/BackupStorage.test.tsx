@@ -210,6 +210,8 @@ describe('BackupStoragePanel approval gates & Local PC migration', () => {
     expect(localStorage.getItem('edutech-admissions_sunrise')).toContain('Arif')
     expect(localStorage.getItem('edutech-fees_sunrise')).toContain('Monthly Tuition')
     expect(useAppStore.getState().settings.storageSettings?.mode).toBe('local_computer')
-    expect(screen.getByText(/4 files & all server records cleaned/i)).toBeTruthy()
+    await waitFor(() => {
+      expect(screen.getByText(/4 files & all server records cleaned/i)).toBeTruthy()
+    })
   })
 })

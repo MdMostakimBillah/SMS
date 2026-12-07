@@ -147,7 +147,9 @@ beforeAll(async () => {
   })
 
   for (const [key, email] of Object.entries(EMAILS)) {
-    jars[key as keyof typeof EMAILS] = await login(app, email, FIXTURE_PASSWORD)
+    const { res, jar } = await login(app, email, FIXTURE_PASSWORD)
+    if (res.status !== 200) throw new Error(`fixture login failed for ${key}: ${res.status}`)
+    jars[key as keyof typeof EMAILS] = jar
   }
 })
 
@@ -171,15 +173,16 @@ describe('GET /api/hr', () => {
     expect(res.body.facilities[0].name).toBe('Transport')
   })
 
-  it('allows public query by slug with resolved school', async () => {
-    const res = await get(undefined, '/api/hr?slug=school-a-hr')
-    expect(res.status).toBe(200)
-    expect(res.body.increments).toHaveLength(1)
-    expect(res.body.monthlySalaryConfigs).toHaveLength(1)
+  it('rejects unauthenticated requests and enforces cross-tenant read isolation', async () => {
+    const unauth = await get(undefined, '/api/hr?slug=school-a-hr')
+    expect(unauth.status).toBe(401)
+
+    const crossTenant = await get(jars.adminB, '/api/hr?slug=school-a-hr')
+    expect(crossTenant.status).toBe(403)
   })
 
-  it('returns 404 if queried with unknown slug', async () => {
-    const res = await get(undefined, '/api/hr?slug=does-not-exist')
+  it('returns 404 if super admin queries an unknown slug', async () => {
+    const res = await get(jars.super, '/api/hr?slug=does-not-exist')
     expect(res.status).toBe(404)
   })
 })

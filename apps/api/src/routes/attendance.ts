@@ -11,7 +11,7 @@ export function attendanceRouter(prisma: PrismaClient, jwtSecret: string) {
    * GET /api/attendance
    * Fetch attendance and device configuration for the active institution.
    */
-  router.get('/', async (req: Request, res: Response) => {
+  router.get('/', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const school = await resolveTargetSchool(prisma, req, jwtSecret, {
         id: true,
@@ -23,8 +23,7 @@ export function attendanceRouter(prisma: PrismaClient, jwtSecret: string) {
         return res.status(404).json({ error: 'Institution not found' })
       }
 
-      const authReq = req as AuthenticatedRequest
-      if (authReq.schoolId && authReq.userRole && authReq.userRole !== 'super_admin' && authReq.schoolId !== school.id) {
+      if (req.userRole !== 'super_admin' && req.schoolId !== school.id) {
         return res.status(403).json({ error: 'Forbidden: cross-tenant access denied' })
       }
 

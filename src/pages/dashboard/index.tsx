@@ -216,6 +216,8 @@ export default function DashboardPage() {
         useAttendanceStore.getState().syncFromServer(effectiveSlug),
         useStoreStore.getState().syncFromServer(effectiveSlug),
         useInstitutionPaymentStore.getState().syncFromServer(effectiveSlug),
+        useTodoStore.getState().syncFromServer(effectiveSlug),
+        useMessageStore.getState().syncFromServer(effectiveSlug),
         useSmsStore.getState().fetchInstitutionBalance(effectiveSlug || explicitSchoolTarget || undefined),
         refreshSchoolSubscription(),
       ])

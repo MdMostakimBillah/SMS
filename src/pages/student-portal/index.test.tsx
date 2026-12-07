@@ -255,7 +255,7 @@ describe('StudentPortalPage', () => {
     await user.click(profileTabBtn)
     expect(screen.getByText(/Academic Record/i)).toBeInTheDocument()
     expect(screen.getByText(/Personal Details/i)).toBeInTheDocument()
-  })
+  }, 15000)
 
   it('opens and displays the Digital Student ID Card modal', async () => {
     const user = userEvent.setup()

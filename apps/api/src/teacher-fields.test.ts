@@ -246,9 +246,10 @@ describe('teacher field coverage (Phase 7 contract extension)', () => {
     expect(res.body.error).toMatch(/departmentId/i)
   })
 
-  it('superadmin still cannot write (extended fields did not change policy)', async () => {
+  it('superadmin write without target or platform school is rejected with 400 (cannot create orphan row)', async () => {
     const res = await post(jars.super!, '/api/teachers', { nameEn: 'Super Field Write' })
-    expect(res.status).toBe(403)
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/school id required/i)
   })
 
   it('nameEn is required; invalid email body -> 400', async () => {

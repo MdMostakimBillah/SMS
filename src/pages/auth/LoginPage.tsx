@@ -220,7 +220,7 @@ export default function LoginPage() {
 
   const handleResendCode = async () => {
     try {
-      const res = await authApi.sendLoginOtp(email)
+      const res = await authApi.sendLoginOtp(email, verificationToken)
       const vCode = res?.code || res?.verificationCode || res?.demoCode || ''
       if (vCode) {
         await sendVerificationCode(email, vCode, 'login')

@@ -12,3 +12,8 @@ process.env.DIRECT_URL = testDbUrl
 // Cookies must be readable over plain HTTP in tests
 process.env.COOKIE_SECURE = 'false'
 process.env.NODE_ENV = 'test'
+
+// Isolate test super-admin fixtures from local dev .env credentials.
+// Assign explicit values (do not delete) so Prisma's implicit .env loader won't re-populate them.
+process.env.SUPER_ADMIN_EMAIL = ''
+process.env.SUPER_ADMIN_SECURITY_PIN = '849201'

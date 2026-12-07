@@ -92,6 +92,9 @@ export default function InstitutionRegister() {
   const addInstitution = useSuperAdminStore((s) => s.addInstitution)
   const institutions = useSuperAdminStore((s) => s.institutions) ?? []
   const storePackages = useSuperAdminStore((s) => s.packages)
+  useEffect(() => {
+    void useSuperAdminStore.getState().syncPackagesFromServer()
+  }, [])
   const allPackages = useMemo(() => {
     const list = storePackages && storePackages.length > 0 ? storePackages : PACKAGES
     return list.filter((p) => p.isActive !== false)

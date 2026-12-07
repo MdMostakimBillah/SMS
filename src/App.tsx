@@ -1,6 +1,5 @@
 import { Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import AppLayout from '@/components/layouts/AppLayout'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { RouteLoadingTracker } from '@/components/ui/RouteLoadingTracker'
 import { UpdateToast } from '@/components/ui/UpdateToast'
@@ -14,6 +13,7 @@ import { lazyWithRetry } from '@/lib/lazyWithRetry'
 import { BrandLoadingScreen } from '@/components/ui/BrandLoadingScreen'
 import { LOGIN_PATH, LOGIN_ROUTE } from '@/lib/constants'
 
+const AppLayout = lazyWithRetry(() => import('@/components/layouts/AppLayout'))
 const LoginPage = lazyWithRetry(() => import('@/pages/auth/LoginPage'))
 const InstitutionRegister = lazyWithRetry(() => import('@/pages/auth/InstitutionRegister'))
 const InstitutionLoginRoute = lazyWithRetry(() => import('@/pages/auth/InstitutionLoginRoute'))
@@ -95,7 +95,7 @@ function AppContent() {
         <Route path="/i/:slug/login" element={<F><InstitutionLoginRoute /></F>} />
 
         <Route element={<ProtectedRoute />}>
-          <Route element={<AppLayout />}>
+          <Route element={<F><AppLayout /></F>}>
             <Route path="/i/:slug/:role/dashboard" element={<F><DashboardPage /></F>} />
             <Route path="/i/:slug/:role/students" element={<F><StudentsPage /></F>} />
             <Route path="/i/:slug/:role/students/admission" element={<F><StudentAdmission /></F>} />
@@ -168,14 +168,14 @@ function AppContent() {
         </Route>
 
         <Route element={<RoleProtectedRoute allowedRoles={['super_admin']} />}>
-          <Route element={<AppLayout />}>
+          <Route element={<F><AppLayout /></F>}>
             <Route path="/super-admin" element={<F><SuperAdminPage /></F>} />
             <Route path="/super-admin/:subpage" element={<F><SuperAdminPage /></F>} />
           </Route>
         </Route>
 
         <Route element={<RoleProtectedRoute allowedRoles={['super_admin']} />}>
-          <Route element={<AppLayout />}>
+          <Route element={<F><AppLayout /></F>}>
             <Route path="/super-admin/admin/dashboard" element={<F><DashboardPage /></F>} />
             <Route path="/super-admin/admin/students" element={<F><StudentsPage /></F>} />
             <Route path="/super-admin/admin/students/admission" element={<F><StudentAdmission /></F>} />
@@ -229,7 +229,7 @@ function AppContent() {
         </Route>
 
         <Route element={<ViewingRoute />}>
-          <Route element={<AppLayout />}>
+          <Route element={<F><AppLayout /></F>}>
             <Route path="/super-admin/viewing/:role/dashboard" element={<F><DashboardPage /></F>} />
             <Route path="/super-admin/viewing/:role/students" element={<F><StudentsPage /></F>} />
             <Route path="/super-admin/viewing/:role/students/admission" element={<F><StudentAdmission /></F>} />

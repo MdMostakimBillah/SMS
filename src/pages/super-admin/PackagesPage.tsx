@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react'
+import { useState, useMemo, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import {
   CreditCard, Plus, Search, RefreshCcw,
@@ -21,6 +21,11 @@ export default function PackagesPage({ isBn }: Props) {
   const deletePackage = useSuperAdminStore((s) => s.deletePackage)
   const setDefaultPackage = useSuperAdminStore((s) => s.setDefaultPackage)
   const resetPackagesToDefault = useSuperAdminStore((s) => s.resetPackagesToDefault)
+  const syncPackagesFromServer = useSuperAdminStore((s) => s.syncPackagesFromServer)
+
+  useEffect(() => {
+    void syncPackagesFromServer()
+  }, [syncPackagesFromServer])
 
   const [activeTab, setActiveTab] = useState<'all' | 'cloud' | 'system_only'>('all')
   const [search, setSearch] = useState('')

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useMemo } from 'react'
 import { Outlet, useNavigate } from 'react-router-dom'
 import { useAppStore } from '@/store/appStore'
 import { useClassStore, mapSchoolToInstitutionSettings, generateLightColors, generateDarkColors } from '@/store/classStore'
@@ -31,7 +31,12 @@ import { isLocalComputerMode } from '@/lib/storageMode'
 import { completeSwitchToCloudOnClient } from '@/lib/storageMigration'
 import { mapPublicSchoolToInstitution, resolveInstitutionRecord } from '@/lib/institutionResolver'
 import { prefetchAllRoutes } from '@/lib/prefetchRoutes'
-import { SubscriptionPaymentPanel } from '@/pages/settings/panels/SubscriptionPaymentPanel'
+
+const SubscriptionPaymentPanel = lazy(() =>
+  import('@/pages/settings/panels/SubscriptionPaymentPanel').then((m) => ({
+    default: m.SubscriptionPaymentPanel,
+  }))
+)
 
 export default function AppLayout() {
   const isBn = useBn()
@@ -84,9 +89,9 @@ export default function AppLayout() {
     document.documentElement.setAttribute('data-lang', language)
   }, [language])
 
-  // Warm Service Worker cache with all route chunks during idle time for offline usage
+  // Warm Service Worker cache for Local PC offline mode during idle time without choking morning Cloud traffic
   useEffect(() => {
-    if (user) {
+    if (user && isLocalComputerMode()) {
       prefetchAllRoutes()
     }
   }, [user])
@@ -482,7 +487,9 @@ export default function AppLayout() {
                 </button>
               </div>
 
-              <SubscriptionPaymentPanel isBn={isBn} onBack={() => setShowPaymentModal(false)} />
+              <Suspense fallback={<div className="p-6 text-center text-[0.75rem] text-[var(--text-muted)]">{isBn ? 'লোড হচ্ছে...' : 'Loading payment panel...'}</div>}>
+                <SubscriptionPaymentPanel isBn={isBn} onBack={() => setShowPaymentModal(false)} />
+              </Suspense>
             </div>
           </div>
         )}

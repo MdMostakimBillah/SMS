@@ -212,6 +212,72 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
   })
 
   /**
+   * Public SaaS packages catalog stored in PostgreSQL SystemConfig.
+   * Returns { packages: null } when untouched so clients fall back cleanly to defaults.
+   */
+  router.get('/packages', async (_req: Request, res: Response) => {
+    try {
+      const cfg = await prisma.systemConfig.findUnique({ where: { key: 'system_packages' } })
+      if (!cfg?.value) {
+        return res.json({ packages: null })
+      }
+      const parsed = JSON.parse(cfg.value)
+      res.json({ packages: Array.isArray(parsed) ? parsed : null })
+    } catch (err) {
+      console.error('[schools] get packages failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /**
+   * Update platform packages catalog (Super Admin only).
+   */
+  router.put('/packages', requireAuth(prisma, jwtSecret), requireRole('super_admin'), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const packageSchema = z.object({
+        id: z.string().optional(),
+        name: z.string().min(1).max(120),
+        nameBn: z.string().max(120).optional().default(''),
+        description: z.string().max(1000).optional(),
+        descriptionBn: z.string().max(1000).optional(),
+        hostingType: z.enum(['all', 'cloud', 'system_only', 'local_pc', 'personal_vps']).optional(),
+        maxStudents: z.number().int().min(0),
+        maxTeachers: z.number().int().min(0),
+        maxClasses: z.number().int().min(0),
+        pricePerStudent: z.number().min(0),
+        price: z.number().min(0),
+        duration: z.number().int().min(0),
+        features: z.array(z.string()).optional(),
+        featuresBn: z.array(z.string()).optional(),
+        isPopular: z.boolean().optional(),
+        isActive: z.boolean().optional(),
+        isDefaultSystemUse: z.boolean().optional(),
+        isDefaultCloud: z.boolean().optional(),
+      })
+      const parsed = z.object({ packages: z.array(packageSchema).min(1).max(50) }).safeParse(req.body)
+      if (!parsed.success) {
+        return res.status(400).json({ error: 'Invalid packages payload', details: parsed.error.errors })
+      }
+      await prisma.systemConfig.upsert({
+        where: { key: 'system_packages' },
+        create: { key: 'system_packages', value: JSON.stringify(parsed.data.packages) },
+        update: { value: JSON.stringify(parsed.data.packages) },
+      })
+      audit({
+        action: 'super_admin.packages.update',
+        actorId: req.userId,
+        actorRole: req.userRole,
+        outcome: 'success',
+        detail: { count: parsed.data.packages.length },
+      })
+      res.json({ success: true, packages: parsed.data.packages })
+    } catch (err) {
+      console.error('[schools] save packages failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /**
    * List all schools in the system.
    * Accessible exclusively by Super Admin with authentication.
    */
@@ -653,6 +719,110 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
       })
     } catch (err) {
       console.error('[schools] save permissions failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /** Tenant-scoped Todos persistence in SystemConfig (`school_todos_<schoolId>`). */
+  router.get('/:slug/todos', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const slug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug
+      const school = await prisma.school.findFirst({
+        where: { OR: [{ id: slug }, { domain: slug }] },
+        select: { id: true, storageMode: true },
+      })
+      if (!school) return res.status(404).json({ error: 'Institution not found' })
+      if (req.userRole !== 'super_admin' && req.schoolId !== school.id) {
+        return res.status(403).json({ error: 'Forbidden' })
+      }
+      if (school.storageMode === 'local_computer') {
+        return res.json({ storageMode: 'local_computer', todos: [] })
+      }
+      const cfg = await prisma.systemConfig.findUnique({ where: { key: `school_todos_${school.id}` } })
+      const todos = cfg?.value ? JSON.parse(cfg.value) : []
+      res.json({ todos: Array.isArray(todos) ? todos : [] })
+    } catch (err) {
+      console.error('[schools] get todos failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  router.put('/:slug/todos', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const slug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug
+      const school = await prisma.school.findFirst({
+        where: { OR: [{ id: slug }, { domain: slug }] },
+        select: { id: true, storageMode: true },
+      })
+      if (!school) return res.status(404).json({ error: 'Institution not found' })
+      if (req.userRole !== 'super_admin' && req.schoolId !== school.id) {
+        return res.status(403).json({ error: 'Forbidden' })
+      }
+      if (school.storageMode === 'local_computer') {
+        return res.json({ success: true, storageMode: 'local_computer', todos: [] })
+      }
+      const todos = Array.isArray(req.body?.todos) ? req.body.todos.slice(0, 2000) : []
+      const cfgKey = `school_todos_${school.id}`
+      await prisma.systemConfig.upsert({
+        where: { key: cfgKey },
+        create: { key: cfgKey, value: JSON.stringify(todos) },
+        update: { value: JSON.stringify(todos) },
+      })
+      res.json({ success: true, todos })
+    } catch (err) {
+      console.error('[schools] save todos failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /** Tenant-scoped Messages persistence in SystemConfig (`school_messages_<schoolId>`). */
+  router.get('/:slug/messages', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const slug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug
+      const school = await prisma.school.findFirst({
+        where: { OR: [{ id: slug }, { domain: slug }] },
+        select: { id: true, storageMode: true },
+      })
+      if (!school) return res.status(404).json({ error: 'Institution not found' })
+      if (req.userRole !== 'super_admin' && req.schoolId !== school.id) {
+        return res.status(403).json({ error: 'Forbidden' })
+      }
+      if (school.storageMode === 'local_computer') {
+        return res.json({ storageMode: 'local_computer', messages: [] })
+      }
+      const cfg = await prisma.systemConfig.findUnique({ where: { key: `school_messages_${school.id}` } })
+      const messages = cfg?.value ? JSON.parse(cfg.value) : []
+      res.json({ messages: Array.isArray(messages) ? messages : [] })
+    } catch (err) {
+      console.error('[schools] get messages failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  router.put('/:slug/messages', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const slug = Array.isArray(req.params.slug) ? req.params.slug[0] : req.params.slug
+      const school = await prisma.school.findFirst({
+        where: { OR: [{ id: slug }, { domain: slug }] },
+        select: { id: true, storageMode: true },
+      })
+      if (!school) return res.status(404).json({ error: 'Institution not found' })
+      if (req.userRole !== 'super_admin' && req.schoolId !== school.id) {
+        return res.status(403).json({ error: 'Forbidden' })
+      }
+      if (school.storageMode === 'local_computer') {
+        return res.json({ success: true, storageMode: 'local_computer', messages: [] })
+      }
+      const messages = Array.isArray(req.body?.messages) ? req.body.messages.slice(0, 5000) : []
+      const cfgKey = `school_messages_${school.id}`
+      await prisma.systemConfig.upsert({
+        where: { key: cfgKey },
+        create: { key: cfgKey, value: JSON.stringify(messages) },
+        update: { value: JSON.stringify(messages) },
+      })
+      res.json({ success: true, messages })
+    } catch (err) {
+      console.error('[schools] save messages failed:', err instanceof Error ? err.message : err)
       res.status(500).json({ error: 'Internal server error' })
     }
   })

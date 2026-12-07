@@ -83,7 +83,7 @@ export function createApp({ prisma, jwtSecret, corsOrigin, storage = null, licen
   app.use(
     rateLimit({
       windowMs: 60 * 1000,
-      limit: 300,
+      limit: Number(process.env.RATE_LIMIT_GLOBAL_PER_MIN || 2000),
       standardHeaders: true,
       legacyHeaders: false,
       message: { error: 'Too many requests, please try again later' },
@@ -190,9 +190,18 @@ export function createApp({ prisma, jwtSecret, corsOrigin, storage = null, licen
     res.status(404).json({ error: 'Not found' })
   })
 
-  // Centralized error handler — no stack traces or internals leak to clients
+  // Centralized error handler — handle malformed JSON / oversized bodies cleanly without stack leaks
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Express identifies error handlers by the 4-arg signature
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (!res.headersSent && typeof err === 'object' && err !== null) {
+      const e = err as { status?: number; statusCode?: number; type?: string }
+      if (e.type === 'entity.parse.failed' || (err instanceof SyntaxError && e.status === 400)) {
+        return res.status(400).json({ error: 'Invalid JSON request body' })
+      }
+      if (e.type === 'entity.too.large' || e.status === 413 || e.statusCode === 413) {
+        return res.status(413).json({ error: 'Request payload too large' })
+      }
+    }
     console.error('[api] unhandled error:', err instanceof Error ? err.message : err)
     if (!res.headersSent) {
       res.status(500).json({ error: 'Internal server error' })

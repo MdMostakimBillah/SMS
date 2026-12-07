@@ -73,6 +73,20 @@ export function noticeRouter(prisma: PrismaClient, jwtSecret: string) {
   const router = Router()
   const auth = requireAuth(prisma, jwtSecret)
 
+  /** Resolve write tenant: school-scoped roles stay pinned to session; super_admin may target explicitly. */
+  const resolveWriteSchoolId = (req: AuthenticatedRequest): string | null => {
+    if (req.userRole === 'super_admin') {
+      return (
+        (typeof req.body?.schoolId === 'string' && req.body.schoolId.trim()) ||
+        (typeof req.query?.schoolId === 'string' && req.query.schoolId.trim()) ||
+        (typeof req.headers['x-school-id'] === 'string' && req.headers['x-school-id'].trim()) ||
+        req.schoolId ||
+        null
+      )
+    }
+    return req.schoolId || null
+  }
+
   router.get('/', auth, requireRole('school_admin', 'hr_admin', 'teacher', 'student', 'super_admin'), async (req: AuthenticatedRequest, res: Response) => {
     try {
       const requested = typeof req.query.schoolId === 'string' && req.query.schoolId ? req.query.schoolId : undefined
@@ -105,7 +119,8 @@ export function noticeRouter(prisma: PrismaClient, jwtSecret: string) {
 
   router.post('/', auth, requireRole('school_admin', 'hr_admin', 'super_admin'), requireSchool, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const schoolId = req.schoolId as string // trusted session state — never the body
+      const schoolId = resolveWriteSchoolId(req)
+      if (!schoolId) return res.status(400).json({ error: 'School ID required' })
       const body = createNoticeSchema.parse(req.body)
 
       const notice = await prisma.notice.create({
@@ -139,8 +154,12 @@ export function noticeRouter(prisma: PrismaClient, jwtSecret: string) {
 
   router.put('/:id', auth, requireRole('school_admin', 'hr_admin', 'super_admin'), requireSchool, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const schoolId = req.schoolId as string
+      const targetSchoolId = resolveWriteSchoolId(req)
+      if (req.userRole !== 'super_admin' && !targetSchoolId) {
+        return res.status(403).json({ error: 'No tenant context' })
+      }
       const id = req.params.id as string
+      const where = req.userRole === 'super_admin' && !targetSchoolId ? { id } : { id, schoolId: targetSchoolId as string }
 
       const body = updateNoticeSchema.parse(req.body)
       const data: Prisma.NoticeUpdateManyMutationInput = {}
@@ -161,19 +180,19 @@ export function noticeRouter(prisma: PrismaClient, jwtSecret: string) {
 
       if (Object.keys(data).length > 0) {
         // Atomic tenant-scoped write (same TOCTOU-closing pattern as teachers).
-        const { count } = await prisma.notice.updateMany({ where: { id, schoolId }, data })
+        const { count } = await prisma.notice.updateMany({ where, data })
         if (count === 0) {
-          audit({ action: 'notice.update', actorId: req.userId, actorRole: req.userRole, schoolId, resourceId: id, outcome: 'not_found' })
+          audit({ action: 'notice.update', actorId: req.userId, actorRole: req.userRole, schoolId: targetSchoolId ?? undefined, resourceId: id, outcome: 'not_found' })
           return res.status(404).json({ error: 'Notice not found' })
         }
       }
 
-      const notice = await prisma.notice.findFirst({ where: { id, schoolId } })
+      const notice = await prisma.notice.findFirst({ where })
       if (!notice) {
-        audit({ action: 'notice.update', actorId: req.userId, actorRole: req.userRole, schoolId, resourceId: id, outcome: 'not_found' })
+        audit({ action: 'notice.update', actorId: req.userId, actorRole: req.userRole, schoolId: targetSchoolId ?? undefined, resourceId: id, outcome: 'not_found' })
         return res.status(404).json({ error: 'Notice not found' })
       }
-      audit({ action: 'notice.update', actorId: req.userId, actorRole: req.userRole, schoolId, resourceId: id, outcome: 'success' })
+      audit({ action: 'notice.update', actorId: req.userId, actorRole: req.userRole, schoolId: notice.schoolId, resourceId: id, outcome: 'success' })
       res.json(notice)
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -185,16 +204,20 @@ export function noticeRouter(prisma: PrismaClient, jwtSecret: string) {
 
   router.delete('/:id', auth, requireRole('school_admin', 'hr_admin', 'super_admin'), requireSchool, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const schoolId = req.schoolId as string
+      const targetSchoolId = resolveWriteSchoolId(req)
+      if (req.userRole !== 'super_admin' && !targetSchoolId) {
+        return res.status(403).json({ error: 'No tenant context' })
+      }
       const id = req.params.id as string
+      const where = req.userRole === 'super_admin' && !targetSchoolId ? { id } : { id, schoolId: targetSchoolId as string }
 
       // Atomic tenant-scoped delete (see PUT). Cross-tenant IDs -> 404.
-      const { count } = await prisma.notice.deleteMany({ where: { id, schoolId } })
+      const { count } = await prisma.notice.deleteMany({ where })
       if (count === 0) {
-        audit({ action: 'notice.delete', actorId: req.userId, actorRole: req.userRole, schoolId, resourceId: id, outcome: 'not_found' })
+        audit({ action: 'notice.delete', actorId: req.userId, actorRole: req.userRole, schoolId: targetSchoolId ?? undefined, resourceId: id, outcome: 'not_found' })
         return res.status(404).json({ error: 'Notice not found' })
       }
-      audit({ action: 'notice.delete', actorId: req.userId, actorRole: req.userRole, schoolId, resourceId: id, outcome: 'success' })
+      audit({ action: 'notice.delete', actorId: req.userId, actorRole: req.userRole, schoolId: targetSchoolId ?? undefined, resourceId: id, outcome: 'success' })
       res.json({ success: true })
     } catch {
       res.status(500).json({ error: 'Internal server error' })
@@ -210,7 +233,8 @@ export function noticeRouter(prisma: PrismaClient, jwtSecret: string) {
    */
   router.post('/import', auth, requireRole('school_admin', 'hr_admin', 'super_admin'), requireSchool, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const schoolId = req.schoolId as string
+      const schoolId = resolveWriteSchoolId(req)
+      if (!schoolId) return res.status(400).json({ error: 'School ID required' })
       const parsed = importSchema.parse(req.body)
 
       const localIds = parsed.items.map((i) => i.localId)
@@ -304,7 +328,8 @@ export function noticeRouter(prisma: PrismaClient, jwtSecret: string) {
 
   router.post('/categories', auth, requireRole('school_admin', 'hr_admin', 'super_admin'), requireSchool, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const schoolId = req.schoolId as string
+      const schoolId = resolveWriteSchoolId(req)
+      if (!schoolId) return res.status(400).json({ error: 'School ID required' })
       const body = createCategorySchema.parse(req.body)
 
       const category = await prisma.noticeCategory.create({ data: { schoolId, name: body.name } })
@@ -325,7 +350,8 @@ export function noticeRouter(prisma: PrismaClient, jwtSecret: string) {
   // same semantics as the legacy local store's removeCategory.
   router.delete('/categories/:name', auth, requireRole('school_admin', 'hr_admin', 'super_admin'), requireSchool, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const schoolId = req.schoolId as string
+      const schoolId = resolveWriteSchoolId(req)
+      if (!schoolId) return res.status(400).json({ error: 'School ID required' })
       const name = decodeURIComponent(req.params.name as string)
 
       const result = await prisma.$transaction(async (tx) => {

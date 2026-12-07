@@ -288,22 +288,34 @@ describe('classStore actions', () => {
     )
   })
 
-  it('in local_computer mode, syncFromServer and syncToServer still sync to database for dual persistence', async () => {
+  it('in local_computer mode, syncFromServer hydrates from localStorage without calling server API', async () => {
     sessionStorage.setItem('edutech_storage_mode', 'local_computer')
+    sessionStorage.setItem('edutech_inst_slug', 'test-slug')
     useClassStore.setState({
+      classes: [],
       institution: {
         ...useClassStore.getState().institution,
         storageMode: 'local_computer',
       },
     })
+    localStorage.setItem(
+      'edutech-classes_test-slug',
+      JSON.stringify({
+        state: {
+          classes: [{ id: 'LOC-1', name: 'Local Class 1', sections: [] }],
+          routines: [],
+          sessionClasses: { '2025-26': [{ id: 'LOC-1', name: 'Local Class 1', sections: [] }] },
+          sessionRoutines: { '2025-26': [] },
+          institution: { currentSession: '2025-26', storageMode: 'local_computer' },
+        },
+      })
+    )
     vi.mocked(classesApi.get).mockClear()
-    vi.mocked(classesApi.update).mockClear()
 
     await useClassStore.getState().syncFromServer('test-slug')
-    expect(classesApi.get).toHaveBeenCalledWith('test-slug', '2025-26')
-
-    await useClassStore.getState().syncToServer()
-    expect(classesApi.update).toHaveBeenCalled()
+    expect(classesApi.get).not.toHaveBeenCalled()
+    expect(useClassStore.getState().classes).toHaveLength(1)
+    expect(useClassStore.getState().classes[0].id).toBe('LOC-1')
   })
 
   it('in local_computer mode, creating new session and switching isolates session classes and routines in localStorage', () => {

@@ -1191,9 +1191,11 @@ function PackagePicker({ value, onChange, isBn }: { value: InstitutionPackage; o
         <div className="flex items-start gap-2">
           <CreditCard size={14} className="text-[var(--brand)] mt-0.5 shrink-0" />
           <div>
-            <p className="text-[0.6875rem] font-semibold text-[var(--text-primary)]">{isBn ? 'পেমেন্ট' : 'Payment'}</p>
+            <p className="text-[0.6875rem] font-semibold text-[var(--text-primary)]">{isBn ? 'পেমেন্ট ও বিলিং' : 'Billing & Trial'}</p>
             <p className="text-[0.5625rem] text-[var(--text-muted)] mt-0.5">
-              {isBn ? 'পেমেন্ট গেটওয়ে শীঘ্রই যোগ করা হবে। এখন ফ্রি ট্রায়াল উপভোগ করুন!' : 'Payment gateway coming soon. Enjoy free trial for now!'}
+              {isBn
+                ? 'প্রতিষ্ঠানটি ফ্রি ট্রায়ালে শুরু হবে এবং সেটিংস → সাবস্ক্রিপশন ও প্যাকেজ পেমেন্ট থেকে বিকাশ/নগদ/রকেট/উপায় বা ব্যাংকে নবায়ন করতে পারবে।'
+                : 'Starts on trial. Institutions can pay & renew anytime via bKash, Nagad, Rocket, Upay or Bank in Settings → Subscription.'}
             </p>
           </div>
         </div>

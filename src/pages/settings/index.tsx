@@ -8,7 +8,7 @@ import {
   Mail, Bell, Shield, Key,
   Calendar,
   Trash2, Star,
-  Monitor, Code, Activity, Users, HardDrive, CreditCard,
+  Monitor, Activity, Users, HardDrive, CreditCard,
 } from 'lucide-react'
 import { SettingsGroup } from './components/SettingsGroup'
 import { SettingsRow } from './components/SettingsRow'
@@ -20,15 +20,12 @@ import { ShortcutsNavPanel } from './panels/ShortcutsNav'
 import { DefaultHomePagePanel } from './panels/DefaultHomePage'
 import { BackupEmailPanel } from './panels/BackupEmail'
 import { LoginAlertsPanel } from './panels/LoginAlerts'
-import { AuthenticatorAppPanel } from './panels/AuthenticatorApp'
-import { ChangeLoginMethodPanel } from './panels/ChangeLoginMethod'
 import { AccessModesPanel } from './panels/AccessModes'
 import { SessionManagementPanel } from './panels/SessionManagement'
 import { EmailPasswordPanel } from './panels/EmailPassword'
 import { DangerZonePanel } from './panels/DangerZone'
 import { BookmarkSettingsPanel } from './panels/BookmarkSettings'
 import { ActiveSessionsPanel } from './panels/ActiveSessions'
-import { ApiKeysPanel } from './panels/ApiKeys'
 import { NotificationPreferencesPanel } from './panels/NotificationPreferences'
 import { ActivityLogPanel } from './panels/ActivityLog'
 import { StaffPermissionsPanel } from './panels/StaffPermissions'
@@ -126,8 +123,6 @@ function SettingsContent({ isBn, isInstAdmin, isSuperAdmin }: { isBn: boolean; i
     items: [
       { key: 'backup-email', icon: Mail, iconBg: '#10b98115', iconColor: '#10b981', title: 'Backup Email', titleBn: 'ব্যাকআপ ইমেইল', description: 'Receive recovery links via a backup address', descriptionBn: 'ব্যাকআপ ঠিকানার মাধ্যমে পুনরুদ্ধার লিংক পান' },
       { key: 'login-alerts', icon: Bell, iconBg: '#ef444415', iconColor: '#ef4444', title: 'Login Alerts', titleBn: 'লগইন সতর্কতা', description: 'Get notified whenever your account is accessed', descriptionBn: 'অ্যাকাউন্ট অ্যাক্সেস হলে সতর্কতা পান', rightLabel: 'On', rightLabelBn: 'চালু' },
-      { key: 'authenticator', icon: Shield, iconBg: '#6366f115', iconColor: '#6366f1', title: 'Authenticator App', titleBn: 'প্রমাণীকরণ অ্যাপ', description: 'Connect Google Authenticator or Authy', descriptionBn: 'Google Authenticator বা Authy সংযুক্ত করুন', rightLabel: 'Off', rightLabelBn: 'বন্ধ' },
-      { key: 'login-method', icon: Key, iconBg: '#f59e0b15', iconColor: '#f59e0b', title: 'Change Login Method', titleBn: 'লগইন পদ্ধতি পরিবর্তন', description: 'Switch between password or passkey login', descriptionBn: 'পাসওয়ার্ড বা পাসকির মধ্যে পরিবর্তন করুন', rightLabel: 'Password', rightLabelBn: 'পাসওয়ার্ড' },
     ],
   }
 
@@ -150,7 +145,6 @@ function SettingsContent({ isBn, isInstAdmin, isSuperAdmin }: { isBn: boolean; i
     titleBn: 'উন্নত',
     items: [
       { key: 'active-sessions', icon: Monitor, iconBg: '#3b82f615', iconColor: '#3b82f6', title: 'Active Sessions', titleBn: 'সক্রিয় সেশন', description: 'View and manage logged-in devices', descriptionBn: 'লগইন করা ডিভাইস দেখুন ও পরিচালনা করুন' },
-      { key: 'api-keys', icon: Code, iconBg: '#10b98115', iconColor: '#10b981', title: 'API Keys', titleBn: 'API কী', description: 'Manage API access keys', descriptionBn: 'API অ্যাক্সেস কী পরিচালনা করুন' },
       { key: 'notification-prefs', icon: Bell, iconBg: '#f59e0b15', iconColor: '#f59e0b', title: 'Notification Preferences', titleBn: 'নোটিফিকেশন পছন্দ', description: 'Choose notification channels', descriptionBn: 'নোটিফিকেশন চ্যানেল নির্বাচন করুন' },
       { key: 'activity-log', icon: Activity, iconBg: '#8b5cf615', iconColor: '#8b5cf6', title: 'Activity Log', titleBn: 'কার্যক্রম লগ', description: 'View recent account activity', descriptionBn: 'সাম্প্রতিক অ্যাকাউন্ট কার্যক্রম দেখুন' },
     ],
@@ -224,8 +218,6 @@ function SettingsContent({ isBn, isInstAdmin, isSuperAdmin }: { isBn: boolean; i
       case 'default-home': return <DefaultHomePagePanel isBn={isBn} onBack={handleBack} />
       case 'backup-email': return <BackupEmailPanel isBn={isBn} onBack={handleBack} />
       case 'login-alerts': return <LoginAlertsPanel isBn={isBn} onBack={handleBack} />
-      case 'authenticator': return <AuthenticatorAppPanel isBn={isBn} onBack={handleBack} />
-      case 'login-method': return <ChangeLoginMethodPanel isBn={isBn} onBack={handleBack} />
       case 'access-modes': return <AccessModesPanel isBn={isBn} onBack={handleBack} />
       case 'session-mgmt': return <SessionManagementPanel isBn={isBn} onBack={handleBack} />
       case 'roles-permissions': return <RolesList isBn={isBn} onBack={handleBack} onCreateRole={() => { openPanel(null); setCreatingRole(true) }} onEditRole={(id) => { openPanel(null); setEditingRoleId(id) }} onOpenStaffAccess={() => openPanel('staff-permissions')} />
@@ -240,7 +232,6 @@ function SettingsContent({ isBn, isInstAdmin, isSuperAdmin }: { isBn: boolean; i
       case 'danger-zone': return <DangerZonePanel isBn={isBn} onBack={handleBack} />
       case 'bookmarks': return <BookmarkSettingsPanel isBn={isBn} onBack={handleBack} />
       case 'active-sessions': return <ActiveSessionsPanel isBn={isBn} onBack={handleBack} />
-      case 'api-keys': return <ApiKeysPanel isBn={isBn} onBack={handleBack} />
       case 'notification-prefs': return <NotificationPreferencesPanel isBn={isBn} onBack={handleBack} />
       case 'activity-log': return <ActivityLogPanel isBn={isBn} onBack={handleBack} />
       default: return null

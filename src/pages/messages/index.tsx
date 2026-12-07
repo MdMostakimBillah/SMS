@@ -67,6 +67,7 @@ export default function MessagesPage() {
 
   useEffect(() => {
     void useSmsStore.getState().fetchInstitutionBalance(instId !== 'inst-default' ? instId : instSlug)
+    void useMessageStore.getState().syncFromServer(instSlug)
     const t = setTimeout(() => setIsLoading(false), 400)
     return () => clearTimeout(t)
   }, [instId, instSlug])

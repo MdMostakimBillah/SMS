@@ -15,7 +15,7 @@ import {
 } from '../middleware/auth.js'
 import { requireRole } from '../middleware/rbac.js'
 import { requireTrustedOrigin } from '../middleware/origin.js'
-import { audit } from '../audit.js'
+import { audit, getAuditHistory } from '../audit.js'
 import type { MediaStorage } from '../storage.js'
 import { uploadBase64Media } from '../lib/media-helper.js'
 import { authPool } from '../lib/better-auth.js'
@@ -30,12 +30,16 @@ import {
   resolveEmployeeMetaForUser,
   type EmployeeUserMeta,
 } from '../lib/employeeAuth.js'
+import { SCHOOL_AUTH_SELECT, asCleanString } from '../lib/resolveSchool.js'
+
+const NO_CONTROL_CHARS = /^[^\x00-\x1f\x7f]+$/
+const NO_NULL_BYTE = /^[^\x00]+$/
 
 const loginSchema = z.object({
-  email: z.string().min(1).max(254),
-  password: z.string().min(1).max(128),
+  email: z.string().trim().min(1, 'Email or ID is required').max(254).regex(NO_CONTROL_CHARS, 'Invalid characters in email or ID'),
+  password: z.string().min(1, 'Password is required').max(128).regex(NO_NULL_BYTE, 'Invalid password input'),
   securityPin: z.string().max(32).optional(),
-  verificationToken: z.string().optional(),
+  verificationToken: z.string().max(2048).optional(),
   institution: z.string().max(150).optional(),
 })
 
@@ -128,12 +132,13 @@ const updateCredentialsSchema = z.object({
 const resetPasswordSchema = z.object({
   email: z.string().email().max(254),
   newPassword: z.string().min(8).max(128),
-  emailVerified: z.boolean(),
+  code: z.string().min(4).max(12),
+  emailVerified: z.boolean().optional(),
 })
 
 const emailLoginSchema = z.object({
   email: z.string().email().max(254),
-  code: z.string().min(4).max(12).optional(),
+  code: z.string().min(4).max(12),
   verified: z.boolean().optional(),
   institution: z.string().max(100).optional(),
 })
@@ -273,12 +278,27 @@ function isUniqueViolation(err: unknown): boolean {
 export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: string, storage?: MediaStorage | null) {
   const router = Router()
 
+  // Keyed per (client IP + account identifier) so 10/min protects individual accounts from
+  // brute-force without locking out an entire school/campus behind one shared NAT IP at 10 AM.
   const loginLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 10,
+    keyGenerator: (req) => {
+      const id = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
+      return `${req.ip || 'unknown'}:${id || 'anon'}`
+    },
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many login attempts, please try again later' },
+  })
+
+  // Secondary high-ceiling per-IP guard to block credential-stuffing storms against random emails
+  const loginIpBurstLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: Number(process.env.RATE_LIMIT_LOGIN_IP_PER_MIN || 300),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many login requests from this network, please try again shortly' },
   })
 
   async function issueSession(res: Response, user: User): Promise<void> {
@@ -339,7 +359,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
   })
 
   /** Login — server-authoritative. Never reveals whether the account exists. */
-  router.post('/login', requireTrustedOrigin(corsOrigin), loginLimiter, async (req: Request, res: Response) => {
+  router.post('/login', requireTrustedOrigin(corsOrigin), loginIpBurstLimiter, loginLimiter, async (req: Request, res: Response) => {
     try {
       const parsed = loginSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -421,13 +441,13 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
             detail: { step: 'challenge_issued', provider: 'neon_auth_better_auth' },
           })
 
-          sendOtpEmail(user.email, verificationCode, 'login').catch(() => {})
+          const emailSent = await sendOtpEmail(user.email, verificationCode, 'login').catch(() => false)
+          const exposeDevOtp = process.env.NODE_ENV !== 'production' && !emailSent
 
           return res.status(200).json({
             requiresVerification: true,
             verificationToken,
-            verificationCode,
-            code: verificationCode,
+            ...(exposeDevOtp ? { verificationCode, code: verificationCode } : {}),
             message: 'Super administrator security verification required',
           })
         }
@@ -585,6 +605,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         if (!user.schoolId) {
           const platformSchool = await prisma.school.findFirst({
             where: { domain: { in: ['edutech', 'main'] } },
+            select: SCHOOL_AUTH_SELECT,
           })
           if (platformSchool) {
             user.schoolId = platformSchool.id
@@ -598,6 +619,13 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       }
 
       await issueSession(res, user)
+      audit({
+        action: 'auth.login.success',
+        actorId: user.id,
+        actorRole: user.role,
+        schoolId: user.schoolId,
+        outcome: 'success',
+      })
       if (user.school) {
         const usage = await prisma.mediaObject?.aggregate({
           where: { schoolId: user.school.id, deletedAt: null },
@@ -624,7 +652,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
     try {
       const user = await prisma.user.findUnique({
         where: { id: req.userId! },
-        include: { school: true },
+        include: { school: { select: SCHOOL_AUTH_SELECT } },
       })
       if (!user || !user.isActive) {
         return res.status(401).json({ error: 'Authentication required' })
@@ -654,6 +682,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         if (!user.schoolId) {
           const platformSchool = await prisma.school.findFirst({
             where: { domain: { in: ['edutech', 'main'] } },
+            select: SCHOOL_AUTH_SELECT,
           })
           if (platformSchool) {
             user.schoolId = platformSchool.id
@@ -699,6 +728,13 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         })
         await authPool.query('DELETE FROM neon_auth.session WHERE id = $1 OR token = $1', [req.sessionId]).catch(() => {})
       }
+      audit({
+        action: 'auth.logout',
+        actorId: req.userId,
+        actorRole: req.userRole,
+        schoolId: req.schoolId,
+        outcome: 'success',
+      })
     } catch (err) {
       console.error('[auth] logout revoke failed:', err instanceof Error ? err.message : err)
     }
@@ -710,12 +746,156 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
     res.json({ success: true })
   })
 
+  /** List active server sessions for the authenticated user. */
+  router.get('/sessions', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const now = new Date()
+      const rows = await prisma.session.findMany({
+        where: {
+          userId: req.userId,
+          revokedAt: null,
+          expiresAt: { gt: now },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, createdAt: true, expiresAt: true },
+      })
+      res.json({
+        sessions: rows.map((s) => ({
+          id: s.id,
+          current: s.id === req.sessionId,
+          createdAt: s.createdAt.toISOString(),
+          expiresAt: s.expiresAt.toISOString(),
+        })),
+      })
+    } catch (err) {
+      console.error('[auth] get sessions error:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /** Revoke a specific other session for the authenticated user. */
+  router.delete('/sessions/:id', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const targetId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id
+      if (!targetId) {
+        return res.status(400).json({ error: 'Session ID is required' })
+      }
+      if (targetId === req.sessionId) {
+        return res.status(400).json({ error: 'Cannot revoke the active current session; use logout instead' })
+      }
+      const updated = await prisma.session.updateMany({
+        where: { id: targetId, userId: req.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      })
+      if (updated.count === 0) {
+        return res.status(404).json({ error: 'Session not found' })
+      }
+      audit({
+        action: 'auth.session.revoke',
+        actorId: req.userId,
+        actorRole: req.userRole,
+        schoolId: req.schoolId,
+        resourceId: targetId,
+        outcome: 'success',
+      })
+      res.json({ success: true })
+    } catch (err) {
+      console.error('[auth] revoke session error:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /** Revoke all other sessions except the active current session. */
+  router.post('/sessions/revoke-others', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const updated = await prisma.session.updateMany({
+        where: {
+          userId: req.userId,
+          revokedAt: null,
+          ...(req.sessionId ? { id: { not: req.sessionId } } : {}),
+        },
+        data: { revokedAt: new Date() },
+      })
+      audit({
+        action: 'auth.session.revoke_others',
+        actorId: req.userId,
+        actorRole: req.userRole,
+        schoolId: req.schoolId,
+        outcome: 'success',
+        detail: { revokedCount: updated.count },
+      })
+      res.json({ success: true, revokedCount: updated.count })
+    } catch (err) {
+      console.error('[auth] revoke other sessions error:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /** Return real account & institutional activity events from audit stream + Postgres sessions. */
+  router.get('/activity', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const memEvents = getAuditHistory({
+        userId: req.userId,
+        userRole: req.userRole,
+        schoolId: req.schoolId,
+        limit: 40,
+      }).map((ev, i) => ({
+        id: `aud-${ev.ts}-${i}`,
+        action: ev.action,
+        actorRole: ev.actorRole || null,
+        resourceId: ev.resourceId || null,
+        outcome: ev.outcome,
+        timestamp: ev.ts,
+      }))
+
+      const dbSessions = await prisma.session.findMany({
+        where: { userId: req.userId },
+        orderBy: { createdAt: 'desc' },
+        take: 15,
+        select: { id: true, createdAt: true, revokedAt: true },
+      })
+
+      const sessionEvents = dbSessions.flatMap((s) => {
+        const list = [
+          {
+            id: `sess-in-${s.id}`,
+            action: 'auth.session.started',
+            actorRole: req.userRole || null,
+            resourceId: s.id,
+            outcome: 'success',
+            timestamp: s.createdAt.toISOString(),
+          },
+        ]
+        if (s.revokedAt) {
+          list.push({
+            id: `sess-out-${s.id}`,
+            action: 'auth.session.ended',
+            actorRole: req.userRole || null,
+            resourceId: s.id,
+            outcome: 'success',
+            timestamp: s.revokedAt.toISOString(),
+          })
+        }
+        return list
+      })
+
+      const combined = [...memEvents, ...sessionEvents]
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+        .slice(0, 50)
+
+      res.json({ logs: combined })
+    } catch (err) {
+      console.error('[auth] activity log error:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
   /**
    * Check if an admin email is available in the database before sending OTP.
    */
-  router.get('/check-email', async (req: Request, res: Response) => {
+  router.get('/check-email', verifyPathLimiter, async (req: Request, res: Response) => {
     try {
-      const email = ((req.query.email as string) || '').trim().toLowerCase()
+      const email = (asCleanString(req.query.email) || '').toLowerCase()
       if (!email || !email.includes('@')) {
         return res.status(400).json({ available: false, error: 'Valid email address is required' })
       }
@@ -1254,7 +1434,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
       const user = await prisma.user.findUnique({
         where: { id: req.userId! },
-        include: { school: true },
+        include: { school: { select: SCHOOL_AUTH_SELECT } },
       })
       if (!user) {
         return res.status(404).json({ error: 'User not found' })
@@ -1316,7 +1496,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
           updatedUser = await tx.user.update({
             where: { id: user.id },
             data: updateData,
-            include: { school: true },
+            include: { school: { select: SCHOOL_AUTH_SELECT } },
           })
 
           if (newHash) {
@@ -1410,12 +1590,12 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         detail: { email, isSuperAdmin },
       })
 
-      sendOtpEmail(email, code, 'reset').catch(() => {})
+      const emailSent = await sendOtpEmail(email, code, 'reset').catch(() => false)
+      const exposeDevOtp = process.env.NODE_ENV !== 'production' && !emailSent
 
       res.json({
         success: true,
-        code,
-        demoCode: code,
+        ...(exposeDevOtp ? { code, demoCode: code } : {}),
         message: 'Verification code generated',
       })
     } catch (err) {
@@ -1424,19 +1604,58 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
     }
   })
 
-  // Reset password via verified email (for users who forgot their password)
+  // Reset password via verified OTP code (for users who forgot their password)
   router.post('/reset-password', loginLimiter, async (req: Request, res: Response) => {
     try {
       const parsed = resetPasswordSchema.safeParse(req.body)
       if (!parsed.success) {
         return res.status(400).json({ error: 'Validation failed', details: parsed.error.errors })
       }
-      const { email, newPassword, emailVerified } = parsed.data
-      if (!emailVerified) {
-        return res.status(400).json({ error: 'Email verification is required to reset password' })
+      const { email, newPassword, code } = parsed.data
+      const targetEmail = email.trim().toLowerCase()
+      const cleanCode = code.trim().toUpperCase()
+
+      let otpVerified = false
+      const resetKey = `reset:${targetEmail}`
+      const memEntry = loginOtpStore.get(resetKey)
+      if (memEntry) {
+        if (memEntry.expiresAt < Date.now()) {
+          loginOtpStore.delete(resetKey)
+          return res.status(400).json({ error: 'Verification code expired' })
+        }
+        const expectedBuf = Buffer.from(memEntry.code.trim().toUpperCase())
+        const providedBuf = Buffer.from(cleanCode)
+        if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+          memEntry.attempts++
+          if (memEntry.attempts >= 5) {
+            loginOtpStore.delete(resetKey)
+            return res.status(400).json({ error: 'Too many invalid attempts. Please request a new code.' })
+          }
+          return res.status(400).json({ error: 'Invalid verification code' })
+        }
+        otpVerified = true
+      } else {
+        try {
+          const neonRes = await authPool.query(
+            `SELECT value FROM neon_auth.verification WHERE identifier = $1 AND "expiresAt" > NOW() ORDER BY "createdAt" DESC LIMIT 1`,
+            [resetKey]
+          )
+          if (neonRes.rows.length > 0) {
+            const expectedBuf = Buffer.from(String(neonRes.rows[0].value).trim().toUpperCase())
+            const providedBuf = Buffer.from(cleanCode)
+            if (expectedBuf.length === providedBuf.length && timingSafeEqual(expectedBuf, providedBuf)) {
+              otpVerified = true
+            }
+          }
+        } catch {
+          /* neon_auth optional in local/test */
+        }
       }
 
-      const targetEmail = email.trim().toLowerCase()
+      if (!otpVerified) {
+        return res.status(400).json({ error: 'Invalid or expired verification code' })
+      }
+
       const user = await prisma.user.findUnique({
         where: { email: targetEmail },
       })
@@ -1451,6 +1670,13 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         if (envSuper && targetEmail !== envSuper) {
           return res.status(403).json({ error: 'Cannot reset super admin password for unlisted email' })
         }
+      }
+
+      loginOtpStore.delete(resetKey)
+      try {
+        await authPool.query(`DELETE FROM neon_auth.verification WHERE identifier = $1`, [resetKey])
+      } catch {
+        /* ignore */
       }
 
       const newHash = await hash(newPassword, ARGON2_OPTIONS)
@@ -1485,7 +1711,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
   /**
    * Send login OTP for other mail services (Proton Mail, Outlook, Yahoo, custom domain)
-   * or Super Admin verification code via Neon Authentication / Better Auth.
+   * or Super Admin verification resend (when a valid sa_verify token is supplied).
    */
   router.post('/send-login-otp', loginLimiter, async (req: Request, res: Response) => {
     try {
@@ -1494,26 +1720,50 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         return res.status(400).json({ error: 'Valid email address is required' })
       }
 
+      const verificationToken = typeof req.body?.verificationToken === 'string' ? req.body.verificationToken.trim() : ''
+      let allowSuperAdminResend = false
+      if (verificationToken) {
+        try {
+          const decoded = jwt.verify(verificationToken, jwtSecret) as { email?: string; type?: string }
+          if (decoded.type === 'sa_verify' && decoded.email?.toLowerCase() === email) {
+            allowSuperAdminResend = true
+          }
+        } catch {
+          return res.status(401).json({ error: 'Verification session expired. Please sign in again.' })
+        }
+      }
+
       const code = Math.floor(100000 + Math.random() * 900000).toString()
       loginOtpStore.set(email, {
         code,
         expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes
         attempts: 0,
       })
-      loginOtpStore.set(`super_admin:${email}`, {
-        code,
-        expiresAt: Date.now() + 10 * 60 * 1000,
-        attempts: 0,
-      })
+      if (allowSuperAdminResend) {
+        loginOtpStore.set(`super_admin:${email}`, {
+          code,
+          expiresAt: Date.now() + 10 * 60 * 1000,
+          attempts: 0,
+        })
+      }
 
       // Store in neon_auth.verification table
       try {
-        await authPool.query(
-          `DELETE FROM neon_auth.verification WHERE identifier = $1 OR identifier = $2;
-           INSERT INTO neon_auth.verification ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt")
-           VALUES (gen_random_uuid(), $1, $3, NOW() + INTERVAL '10 minutes', NOW(), NOW());`,
-          [email, `super_admin_verify:${email}`, code]
-        )
+        if (allowSuperAdminResend) {
+          await authPool.query(
+            `DELETE FROM neon_auth.verification WHERE identifier = $1 OR identifier = $2;
+             INSERT INTO neon_auth.verification ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt")
+             VALUES (gen_random_uuid(), $1, $3, NOW() + INTERVAL '10 minutes', NOW(), NOW());`,
+            [email, `super_admin_verify:${email}`, code]
+          )
+        } else {
+          await authPool.query(
+            `DELETE FROM neon_auth.verification WHERE identifier = $1;
+             INSERT INTO neon_auth.verification ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt")
+             VALUES (gen_random_uuid(), $1, $2, NOW() + INTERVAL '10 minutes', NOW(), NOW());`,
+            [email, code]
+          )
+        }
       } catch (err) {
         console.warn('[auth] neon_auth.verification send-login-otp sync failed:', err)
       }
@@ -1524,14 +1774,13 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         detail: { email, provider: 'neon_auth_better_auth' },
       })
 
-      sendOtpEmail(email, code, 'login').catch(() => {})
+      const emailSent = await sendOtpEmail(email, code, 'login').catch(() => false)
+      const exposeDevOtp = process.env.NODE_ENV !== 'production' && !emailSent
 
       res.json({
         success: true,
         message: 'Verification code generated',
-        code,
-        verificationCode: code,
-        demoCode: code,
+        ...(exposeDevOtp ? { code, verificationCode: code, demoCode: code } : {}),
       })
     } catch (err) {
       console.error('[auth] send-login-otp failed:', err instanceof Error ? err.message : err)
@@ -1543,54 +1792,75 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
   /**
    * Passwordless / Other Mail authentication (e.g. Proton Mail, Outlook, custom domain).
-   * Verifies OTP, matches account or provisions user, and dual-issues session cookies.
+   * Verifies OTP, matches existing account/teacher/student, and dual-issues session cookies.
    */
-  router.post('/email-login', requireTrustedOrigin(corsOrigin), loginLimiter, async (req: Request, res: Response) => {
+  router.post('/email-login', requireTrustedOrigin(corsOrigin), loginIpBurstLimiter, loginLimiter, async (req: Request, res: Response) => {
     try {
       const parsed = emailLoginSchema.safeParse(req.body)
       if (!parsed.success) {
         return res.status(400).json({ error: 'Validation failed', details: parsed.error.errors })
       }
       const targetEmail = parsed.data.email.trim().toLowerCase()
-      const { code, verified, institution } = parsed.data
+      const { code, institution } = parsed.data
+      const cleanCode = code.trim().toUpperCase()
 
-      // Verify OTP code
-      if (code) {
-        const entry = loginOtpStore.get(targetEmail)
-        if (!entry) {
-          if (!verified) {
-            return res.status(400).json({ error: 'Verification code expired or not requested' })
-          }
-        } else {
-          if (entry.expiresAt < Date.now()) {
-            loginOtpStore.delete(targetEmail)
-            return res.status(400).json({ error: 'Verification code expired' })
-          }
-          if (entry.code.toUpperCase() !== code.trim().toUpperCase()) {
-            entry.attempts++
-            if (entry.attempts >= 5) {
-              loginOtpStore.delete(targetEmail)
-              return res.status(400).json({ error: 'Too many invalid attempts. Please request a new code.' })
-            }
-            return res.status(400).json({ error: 'Invalid verification code' })
-          }
+      // Verify OTP code authoritatively (no client-side verified flag bypass)
+      let otpValid = false
+      const entry = loginOtpStore.get(targetEmail)
+      if (entry) {
+        if (entry.expiresAt < Date.now()) {
           loginOtpStore.delete(targetEmail)
+          return res.status(400).json({ error: 'Verification code expired' })
         }
-      } else if (!verified) {
-        return res.status(400).json({ error: 'Verification code or proof is required' })
+        const expectedBuf = Buffer.from(entry.code.trim().toUpperCase())
+        const providedBuf = Buffer.from(cleanCode)
+        if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+          entry.attempts++
+          if (entry.attempts >= 5) {
+            loginOtpStore.delete(targetEmail)
+            return res.status(400).json({ error: 'Too many invalid attempts. Please request a new code.' })
+          }
+          return res.status(400).json({ error: 'Invalid verification code' })
+        }
+        otpValid = true
+        loginOtpStore.delete(targetEmail)
+      } else {
+        try {
+          const neonRes = await authPool.query(
+            `SELECT value FROM neon_auth.verification WHERE identifier = $1 AND "expiresAt" > NOW() ORDER BY "createdAt" DESC LIMIT 1`,
+            [targetEmail]
+          )
+          if (neonRes.rows.length > 0) {
+            const expectedBuf = Buffer.from(String(neonRes.rows[0].value).trim().toUpperCase())
+            const providedBuf = Buffer.from(cleanCode)
+            if (expectedBuf.length === providedBuf.length && timingSafeEqual(expectedBuf, providedBuf)) {
+              otpValid = true
+            }
+          }
+        } catch {
+          /* ignore */
+        }
       }
+
+      if (!otpValid) {
+        return res.status(400).json({ error: 'Invalid or expired verification code' })
+      }
+
+      const instScope = institution
+        ? { school: { OR: [{ domain: institution }, { id: institution }] } }
+        : {}
 
       // 1. Check existing user
       let user = await prisma.user.findUnique({
         where: { email: targetEmail },
-        include: { school: true },
+        include: { school: { select: SCHOOL_AUTH_SELECT } },
       })
 
       // 2. Check Teacher
       if (!user) {
         const teacher = await prisma.teacher.findFirst({
-          where: { email: { equals: targetEmail, mode: 'insensitive' } },
-          include: { school: true },
+          where: { email: { equals: targetEmail, mode: 'insensitive' }, ...instScope },
+          include: { school: { select: SCHOOL_AUTH_SELECT } },
         })
         if (teacher) {
           user = await prisma.user.create({
@@ -1602,7 +1872,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
               passwordHash: await hash(randomUUID(), ARGON2_OPTIONS),
               isActive: true,
             },
-            include: { school: true },
+            include: { school: { select: SCHOOL_AUTH_SELECT } },
           })
         }
       }
@@ -1610,8 +1880,8 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       // 3. Check Student
       if (!user) {
         const student = await prisma.student.findFirst({
-          where: { email: { equals: targetEmail, mode: 'insensitive' } },
-          include: { school: true },
+          where: { email: { equals: targetEmail, mode: 'insensitive' }, ...instScope },
+          include: { school: { select: SCHOOL_AUTH_SELECT } },
         })
         if (student) {
           user = await prisma.user.create({
@@ -1623,61 +1893,27 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
               passwordHash: await hash(randomUUID(), ARGON2_OPTIONS),
               isActive: true,
             },
-            include: { school: true },
+            include: { school: { select: SCHOOL_AUTH_SELECT } },
           })
         }
       }
 
-      // 4. Check Super Admin
+      // 4. Check exact Super Admin match from environment configuration only
       if (!user) {
         const envSuper = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase()
-        if ((envSuper && targetEmail === envSuper) || targetEmail.includes('superadmin')) {
-          const existingSuper = await prisma.user.findFirst({ where: { role: 'super_admin' }, include: { school: true } })
-          if (existingSuper) {
-            user = existingSuper
-          } else {
-            user = await prisma.user.create({
-              data: {
-                email: targetEmail,
-                name: 'Super Admin',
-                role: 'super_admin',
-                passwordHash: await hash(randomUUID(), ARGON2_OPTIONS),
-                isActive: true,
-              },
-              include: { school: true },
-            })
-          }
+        if (envSuper && targetEmail === envSuper) {
+          user = await prisma.user.findFirst({ where: { role: 'super_admin' }, include: { school: { select: SCHOOL_AUTH_SELECT } } })
         }
       }
 
-      // 5. Match or Auto-provision School Admin
       if (!user) {
-        let matchedSchool = null
-        if (institution) {
-          matchedSchool = await prisma.school.findFirst({
-            where: {
-              OR: [
-                { domain: institution },
-                { id: institution },
-              ],
-            },
-          })
-        }
-        if (!matchedSchool) {
-          matchedSchool = await prisma.school.findFirst()
-        }
+        return res.status(401).json({ error: 'No active account found for this email' })
+      }
 
-        user = await prisma.user.create({
-          data: {
-            email: targetEmail,
-            name: targetEmail.split('@')[0],
-            role: 'school_admin',
-            schoolId: matchedSchool?.id ?? null,
-            passwordHash: await hash(randomUUID(), ARGON2_OPTIONS),
-            isActive: true,
-          },
-          include: { school: true },
-        })
+      try {
+        await authPool.query(`DELETE FROM neon_auth.verification WHERE identifier = $1`, [targetEmail])
+      } catch {
+        /* ignore */
       }
 
       if (!user.isActive) {

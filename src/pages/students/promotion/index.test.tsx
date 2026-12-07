@@ -5,6 +5,12 @@ import ClassPromotionPage from './index'
 import { useAdmissionStore, type StudentAdmission } from '@/store/admissionStore'
 import { useClassStore } from '@/store/classStore'
 
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({
+    user: { id: 'admin-1', email: 'admin@test.local', name: 'Admin', role: 'school_admin', schoolId: 'school-1', schoolName: 'Test School', avatar: null },
+  }),
+}))
+
 vi.mock('@/hooks/usePermission', () => ({
   usePermission: () => ({
     canCreate: () => true,

@@ -28,6 +28,7 @@ function requireEnv(name: string): string {
   return value
 }
 
+requireEnv('DATABASE_URL')
 const JWT_SECRET = requireEnv('JWT_SECRET')
 const CORS_ORIGIN = requireEnv('CORS_ORIGIN')
 if (JWT_SECRET.length < 32) {

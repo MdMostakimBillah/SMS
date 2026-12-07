@@ -336,16 +336,14 @@ describe('School Branding & Institution Tab API', () => {
       await prisma.user.deleteMany({ where: { id: superAdminUserId } })
     })
 
-    it('super admin /me returns connected school metadata from database', async () => {
+    it('super admin /me unlinks non-platform tenant schools to preserve global isolation', async () => {
       const res = await request(app)
         .get('/api/auth/me')
         .set('Cookie', cookieHeader(superAdminJar))
 
       expect(res.status).toBe(200)
       expect(res.body.user.role).toBe('super_admin')
-      expect(res.body.user.schoolId).toBe(schoolId)
-      expect(res.body.user.school).toBeDefined()
-      expect(res.body.user.school.domain).toBe(SLUG)
+      expect(res.body.user.schoolId).toBeNull()
     })
 
     it('super admin can update school branding, logo, and banner in R2 storage', async () => {
