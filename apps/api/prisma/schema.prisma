@@ -95,10 +95,12 @@ model User {
   passwordHash String   @map("password_hash")
   name         String?
   role         UserRole @default(teacher)
-  schoolId     String?  @map("school_id")
-  isActive     Boolean  @default(true) @map("is_active")
-  avatar       String?
-  createdAt    DateTime @default(now()) @map("created_at")
+  schoolId       String?  @map("school_id")
+  isActive       Boolean  @default(true) @map("is_active")
+  avatar         String?
+  theme          String?
+  themeUpdatedAt Float    @default(0) @map("theme_updated_at")
+  createdAt      DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   school School? @relation(fields: [schoolId], references: [id], onDelete: SetNull)

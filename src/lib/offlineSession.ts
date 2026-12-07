@@ -12,6 +12,8 @@ export interface OfflineUser {
   staffId?: string
   photo?: string | null
   studentId?: string
+  theme?: 'light' | 'dark' | 'system' | null
+  themeUpdatedAt?: number
 }
 
 export interface OfflineSessionData {

@@ -237,7 +237,13 @@ export interface PublicUser {
   schoolExpiresAt?: Date | null
   staffId?: string | null
   avatar: string | null
+  theme?: 'light' | 'dark' | 'system' | null
+  themeUpdatedAt?: number
   school?: any
+}
+
+function normalizeUserTheme(raw: unknown): 'light' | 'dark' | 'system' | null {
+  return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : null
 }
 
 function toPublicUser(user: User & { school?: any }, employeeMeta?: EmployeeUserMeta | string): PublicUser {
@@ -245,6 +251,8 @@ function toPublicUser(user: User & { school?: any }, employeeMeta?: EmployeeUser
     typeof employeeMeta === 'string'
       ? { staffId: employeeMeta, photo: null, nameEn: null, nameBn: null }
       : employeeMeta
+  const rawTheme = (user as User & { theme?: string | null; themeUpdatedAt?: number | null }).theme
+  const rawThemeUpdatedAt = (user as User & { themeUpdatedAt?: number | null }).themeUpdatedAt
   return {
     id: user.id,
     email: user.email,
@@ -258,6 +266,8 @@ function toPublicUser(user: User & { school?: any }, employeeMeta?: EmployeeUser
     schoolExpiresAt: user.school?.expiresAt ?? null,
     ...(meta?.staffId ? { staffId: meta.staffId } : {}),
     avatar: user.avatar || meta?.photo || null,
+    theme: normalizeUserTheme(rawTheme),
+    themeUpdatedAt: Number(rawThemeUpdatedAt || 0),
     school: user.school ?? null,
   }
 }
@@ -2054,6 +2064,77 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       }
     }
   )
+
+  const updateThemeSchema = z.object({
+    theme: z.enum(['light', 'dark', 'system']),
+    updatedAt: z.number().finite().nonnegative().optional(),
+  })
+
+  /** Read the signed-in user's account-level theme preference across all devices. */
+  router.get('/theme', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: req.userId! },
+        select: { id: true, theme: true, themeUpdatedAt: true },
+      })
+      if (!user) {
+        return res.status(404).json({ error: 'User not found' })
+      }
+      res.json({
+        theme: normalizeUserTheme(user.theme),
+        updatedAt: Number(user.themeUpdatedAt || 0),
+      })
+    } catch (err) {
+      console.error('[auth] get theme failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /** Persist the signed-in user's theme preference scoped strictly to their account (req.userId). */
+  router.put('/theme', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const parsed = updateThemeSchema.safeParse(req.body)
+      if (!parsed.success) {
+        return res.status(400).json({ error: 'Invalid theme payload', details: parsed.error.errors })
+      }
+
+      const incomingUpdatedAt = parsed.data.updatedAt ?? Date.now()
+      const current = await prisma.user.findUnique({
+        where: { id: req.userId! },
+        select: { id: true, theme: true, themeUpdatedAt: true },
+      })
+      if (!current) {
+        return res.status(404).json({ error: 'User not found' })
+      }
+
+      const currentUpdatedAt = Number(current.themeUpdatedAt || 0)
+      if (parsed.data.updatedAt !== undefined && currentUpdatedAt > incomingUpdatedAt) {
+        return res.json({
+          success: true,
+          theme: normalizeUserTheme(current.theme),
+          updatedAt: currentUpdatedAt,
+        })
+      }
+
+      const updated = await prisma.user.update({
+        where: { id: req.userId! },
+        data: {
+          theme: parsed.data.theme,
+          themeUpdatedAt: incomingUpdatedAt,
+        },
+        select: { id: true, theme: true, themeUpdatedAt: true },
+      })
+
+      res.json({
+        success: true,
+        theme: normalizeUserTheme(updated.theme),
+        updatedAt: Number(updated.themeUpdatedAt || incomingUpdatedAt),
+      })
+    } catch (err) {
+      console.error('[auth] update theme failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
 
   return router
 }

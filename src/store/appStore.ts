@@ -5,6 +5,7 @@ import {
   createNamespacedStorage,
   registerStoreReset,
   registerStoreLoad,
+  withoutPersistWrites,
   getStorageKey,
   getSlug,
 } from '@/lib/storage'
@@ -22,6 +23,7 @@ import {
   notifyBookmarkContextReset,
   notifyBookmarkContextLoaded,
 } from '@/lib/bookmarkBridge'
+import { notifyThemeChanged } from '@/lib/themeBridge'
 import { normalizeBookmarkPath } from '@/lib/navCatalog'
 import {
   savePermanentTelegramConfig,
@@ -86,6 +88,7 @@ interface SettingsState {
 
 interface AppState {
   theme: Theme
+  themeUpdatedAt: number
   language: Language
   sidebarOpen: boolean
   sidebarCollapsed: boolean
@@ -100,7 +103,7 @@ interface AppState {
   feeCardsOrder: string[]
   quickAccessCardsOrder: string[]
   settings: SettingsState
-  setTheme: (theme: Theme) => void
+  setTheme: (theme: Theme, options?: { updatedAt?: number; skipServerSync?: boolean }) => void
   setLanguage: (language: Language) => void
   toggleSidebar: () => void
   setSidebarCollapsed: (collapsed: boolean) => void
@@ -171,6 +174,7 @@ export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
       theme: 'dark',
+      themeUpdatedAt: 0,
       language: 'en',
       sidebarOpen: false,
       sidebarCollapsed: false,
@@ -186,15 +190,11 @@ export const useAppStore = create<AppState>()(
       quickAccessCardsOrder: [],
       settings: { ...DEFAULT_SETTINGS },
 
-      setTheme: (theme) => {
-        set({ theme })
-        const isDark =
-          theme === 'dark' ||
-          (theme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-        if (typeof document !== 'undefined') {
-          document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light')
-          document.documentElement.classList.toggle('dark', isDark)
-        }
+      setTheme: (theme, options) => {
+        const ts = options?.updatedAt ?? Date.now()
+        set({ theme, themeUpdatedAt: ts })
+        applyDocumentTheme(theme)
+        notifyThemeChanged(theme, ts, { skipServer: options?.skipServerSync })
       },
 
       setLanguage: (language) => set({ language }),
@@ -357,8 +357,12 @@ export const useAppStore = create<AppState>()(
       name: 'edutech-settings',
       storage: createNamespacedStorage('edutech-settings', 'edutech-settings', { perUser: true }),
       version: 1,
+      onRehydrateStorage: () => (state) => {
+        if (state?.theme) applyDocumentTheme(state.theme)
+      },
       partialize: (state) => ({
         theme: state.theme,
+        themeUpdatedAt: state.themeUpdatedAt,
         language: state.language,
         sidebarCollapsed: state.sidebarCollapsed,
         sidebarPosition: state.sidebarPosition,
@@ -418,18 +422,35 @@ function validateLicenseState(key: string): void {
   })
 }
 
+export function applyDocumentTheme(theme: Theme): void {
+  if (typeof document === 'undefined') return
+  const isDark =
+    theme === 'dark' ||
+    (theme === 'system' &&
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches)
+  document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light')
+  document.documentElement.classList.toggle('dark', isDark)
+}
+
+const RESET_APP_DEFAULTS = {
+  theme: 'dark' as Theme,
+  themeUpdatedAt: 0,
+  pageVisits: [] as PageVisit[],
+  bookmarks: [] as string[],
+  bookmarksUpdatedAt: 0,
+  sidebarOrder: [] as SidebarItem[],
+  teacherCardsOrder: [] as string[],
+  studentCardsOrder: [] as string[],
+  feeCardsOrder: [] as string[],
+  quickAccessCardsOrder: [] as string[],
+}
+
 registerStoreReset(() => {
   useAppStore.setState({
-    theme: 'dark',
+    ...RESET_APP_DEFAULTS,
     sidebarOpen: false,
-    pageVisits: [],
-    bookmarks: [],
-    bookmarksUpdatedAt: 0,
-    sidebarOrder: [],
-    teacherCardsOrder: [],
-    studentCardsOrder: [],
-    feeCardsOrder: [],
-    quickAccessCardsOrder: [],
     settings: { ...DEFAULT_SETTINGS },
   })
   applyPermanentConfigToStores()
@@ -437,19 +458,7 @@ registerStoreReset(() => {
 })
 
 registerStoreLoad(() => {
-  const key = getStorageKey('edutech-settings')
-  useAppStore.setState({
-    theme: 'dark',
-    pageVisits: [],
-    bookmarks: [],
-    bookmarksUpdatedAt: 0,
-    sidebarOrder: [],
-    teacherCardsOrder: [],
-    studentCardsOrder: [],
-    feeCardsOrder: [],
-    quickAccessCardsOrder: [],
-    settings: { ...DEFAULT_SETTINGS },
-  })
+  const key = getStorageKey('edutech-settings', { perUser: true })
   try {
     let raw = localStorage.getItem(key)
     // Migration: try old key without userId if new key has no data (strip bookmarks so accounts stay isolated)
@@ -474,10 +483,23 @@ registerStoreLoad(() => {
         }
       }
     }
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (parsed.state) useAppStore.setState(parsed.state)
-    }
+
+    const parsed = raw ? JSON.parse(raw) : null
+    const loadedState = parsed?.state
+      ? {
+          ...RESET_APP_DEFAULTS,
+          settings: { ...DEFAULT_SETTINGS },
+          ...parsed.state,
+        }
+      : {
+          ...RESET_APP_DEFAULTS,
+          settings: { ...DEFAULT_SETTINGS },
+        }
+
+    // Hydrate without triggering Zustand persist writes back over storage on load.
+    withoutPersistWrites(() => {
+      useAppStore.setState(loadedState)
+    })
 
     // Reconcile account-scoped Local PC bookmark layers (localStorage mirror + IndexedDB)
     const bmKey = getStorageKey('edutech-bookmarks')
@@ -523,6 +545,7 @@ registerStoreLoad(() => {
 
     applyPermanentConfigToStores()
   } catch { /* ignore */ }
+  applyDocumentTheme(useAppStore.getState().theme)
   notifyBookmarkContextLoaded()
 })
 

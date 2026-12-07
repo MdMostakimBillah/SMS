@@ -1,9 +1,13 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { useAppStore } from './appStore'
+import { setSlug, clearSlug, setUserId, clearUserId, loadAllStores } from '@/lib/storage'
 
 describe('appStore', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
+    clearUserId()
+    clearSlug()
     useAppStore.setState({ theme: 'dark', language: 'bn', sidebarOpen: false })
   })
 
@@ -84,5 +88,60 @@ describe('appStore', () => {
 
     useAppStore.getState().clearBookmarks()
     expect(useAppStore.getState().bookmarks).toEqual([])
+  })
+
+  it('preserves user light theme across loadAllStores and setSlug reload sequence', () => {
+    setSlug('msc')
+    setUserId('alice@msc.com')
+
+    useAppStore.getState().setTheme('light')
+    expect(useAppStore.getState().theme).toBe('light')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+
+    // Simulate reload: reset in memory, then run loadAllStores / setSlug
+    loadAllStores()
+    setSlug('msc')
+
+    expect(useAppStore.getState().theme).toBe('light')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    const raw = JSON.parse(localStorage.getItem('edutech-settings_msc_alice@msc.com') || '{}')
+    expect(raw.state?.theme).toBe('light')
+  })
+
+  it('isolates theme strictly per account on the same institution and globally without slug', () => {
+    setSlug('msc')
+    setUserId('alice@msc.com')
+    useAppStore.getState().setTheme('light')
+
+    // Switch to Bob on same institution -> should not inherit Alice's light theme
+    setUserId('bob@msc.com')
+    expect(useAppStore.getState().theme).toBe('dark')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    useAppStore.getState().setTheme('dark')
+
+    // Switch back to Alice -> Alice still has light
+    setUserId('alice@msc.com')
+    expect(useAppStore.getState().theme).toBe('light')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+
+    // Switch to Bob again -> Bob still has dark
+    setUserId('bob@msc.com')
+    expect(useAppStore.getState().theme).toBe('dark')
+
+    // Global (slug-less) account isolation
+    clearSlug()
+    clearUserId()
+    setUserId('super1@platform.com')
+    loadAllStores()
+    useAppStore.getState().setTheme('light')
+    expect(JSON.parse(localStorage.getItem('edutech-settings_user_super1@platform.com') || '{}').state?.theme).toBe('light')
+
+    setUserId('super2@platform.com')
+    loadAllStores()
+    expect(useAppStore.getState().theme).toBe('dark')
+
+    setUserId('super1@platform.com')
+    loadAllStores()
+    expect(useAppStore.getState().theme).toBe('light')
   })
 })

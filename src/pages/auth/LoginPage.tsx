@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useParams, useLocation, Navigate } from 'react-router-dom'
 import { LogIn, Eye, EyeOff, Mail, Lock, X, Clock } from 'lucide-react'
 import { BrandLogo } from '@/components/ui/BrandLogo'
+import { getGuestTheme, setGuestTheme } from '@/lib/guestTheme'
 import { useAuth } from '@/contexts/AuthContext'
-import { useAppStore } from '@/store/appStore'
 import { getDashboardPath } from '@/lib/navUtils'
 import { isValidLoginSecret, setLoginSecret, clearLoginSecret, verifyLoginSecretStatus } from '@/lib/loginPath'
 import { authApi } from '@/lib/api'
@@ -11,22 +11,6 @@ import { sendVerificationCode } from '@/lib/emailService'
 import { BackgroundPaths } from '@/components/ui/BackgroundPaths'
 import { ForgotPasswordModal } from './ForgotPasswordModal'
 import { SuperAdminSecurityPinForm } from './SuperAdminSecurityPinForm'
-
-function getInitialTheme(): 'light' | 'dark' {
-  try {
-    const stored = localStorage.getItem('edutech-settings')
-    if (stored) {
-      const parsed = JSON.parse(stored)
-      const t = parsed?.state?.theme
-      if (t === 'light') return 'light'
-      if (t === 'dark') return 'dark'
-    }
-  } catch { /* ignore */ }
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  }
-  return 'light'
-}
 
 export default function LoginPage() {
   const { user, login, error, clearError, isLockedOut, lockoutRemaining } = useAuth()
@@ -51,9 +35,8 @@ export default function LoginPage() {
   const [forgotModalOpen, setForgotModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [isBn] = useState(() => document.documentElement.dataset.lang === 'bn')
-  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme)
+  const [theme, setTheme] = useState<'light' | 'dark'>(getGuestTheme)
   const isDark = theme === 'dark'
-  const setAppTheme = useAppStore((s) => s.setTheme)
 
   useEffect(() => {
     let active = true
@@ -171,8 +154,7 @@ export default function LoginPage() {
   const toggleTheme = () => {
     const next = isDark ? 'light' : 'dark'
     setTheme(next)
-    document.documentElement.setAttribute('data-theme', next)
-    setAppTheme(next)
+    setGuestTheme(next)
   }
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)

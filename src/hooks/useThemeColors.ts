@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useClassStore } from '@/store/classStore'
 import type { ThemeColors } from '@/store/classStore'
-import { useAppStore } from '@/store/appStore'
+import { useAppStore, applyDocumentTheme } from '@/store/appStore'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 
 const cssVarMap: Record<keyof import('@/store/classStore').ThemeColors, string> = {
@@ -179,6 +179,7 @@ export function useThemeColors() {
     if (theme === 'system') {
       const mq = window.matchMedia('(prefers-color-scheme: dark)')
       const handler = (e: MediaQueryListEvent) => {
+        applyDocumentTheme('system')
         const c = e.matches ? darkColors : lightColors
         if (c) applyThemeColors(c)
       }

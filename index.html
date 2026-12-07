@@ -25,20 +25,37 @@
       html[data-theme='dark'] #splash { background: #0f0f0f !important; }
     </style>
     <script>
-      // Read the persisted theme synchronously and apply it before first
-      // paint. Mirrors src/lib/storage.ts getStorageKey('edutech-settings'):
-      // base, base_slug, or base_slug_userId (zustand {state:{theme}} envelope).
+      // Read the persisted account-scoped theme synchronously and apply it before
+      // first paint so reloads preserve the signed-in account's exact preference.
       (function () {
         try {
           var theme = null;
           var slug = null, userId = null;
           try {
-            slug = sessionStorage.getItem('edutech_inst_slug');
-            userId = sessionStorage.getItem('edutech_user_id');
+            slug = sessionStorage.getItem('edutech_inst_slug') || localStorage.getItem('edutech_inst_slug');
+            userId = sessionStorage.getItem('edutech_user_id') || localStorage.getItem('edutech_user_id');
+            if (!slug && window.location && window.location.pathname) {
+              var m = window.location.pathname.match(/^\/i\/([^/]+)/);
+              if (m && m[1] && m[1] !== 'super-admin') slug = m[1];
+            }
+            if (!userId) {
+              var offRaw = localStorage.getItem('edutech_offline_session');
+              if (offRaw) {
+                var off = JSON.parse(offRaw);
+                if (off && off.user && (off.user.email || off.user.id)) {
+                  userId = off.user.email || off.user.id;
+                }
+                if (!slug && off && off.slug) slug = off.slug;
+              }
+            }
           } catch (e) { /* storage unavailable */ }
-          var keys = ['edutech-settings'];
-          if (slug && userId) keys.unshift('edutech-settings_' + slug + '_' + userId);
-          if (slug) keys.unshift('edutech-settings_' + slug);
+          var keys = [];
+          if (slug && userId) keys.push('edutech-settings_' + slug + '_' + userId);
+          if (userId) keys.push('edutech-settings_user_' + userId);
+          if (!userId) {
+            if (slug) keys.push('edutech-settings_' + slug);
+            keys.push('edutech-settings');
+          }
           for (var i = 0; i < keys.length; i++) {
             try {
               var raw = localStorage.getItem(keys[i]);
@@ -48,20 +65,27 @@
               if (t === 'light' || t === 'dark' || t === 'system') { theme = t; break; }
             } catch (e) { /* try next key */ }
           }
-          // Fallback: any other namespaced copy (older migrations).
-          if (!theme) {
+          if (!theme && !userId) {
             try {
-              for (var j = 0; j < localStorage.length; j++) {
-                var k = localStorage.key(j);
-                if (!k || k.indexOf('edutech-settings') !== 0) continue;
-                var p = JSON.parse(localStorage.getItem(k) || 'null');
-                var t2 = (p && p.state && p.state.theme) || (p && p.theme);
-                if (t2 === 'light' || t2 === 'dark' || t2 === 'system') { theme = t2; break; }
+              var guestTheme = localStorage.getItem('edutech_guest_theme');
+              if (guestTheme === 'light' || guestTheme === 'dark' || guestTheme === 'system') {
+                theme = guestTheme;
               }
             } catch (e) { /* ignore */ }
           }
-          var dark = theme === 'dark' || (theme !== 'light' && window.matchMedia &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var dark;
+          if (theme === 'dark') {
+            dark = true;
+          } else if (theme === 'light') {
+            dark = false;
+          } else if (theme === 'system') {
+            dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          } else if (userId) {
+            // Match appStore default ('dark') for signed-in users with no saved preference yet
+            dark = true;
+          } else {
+            dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          }
           document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
           document.documentElement.classList.toggle('dark', dark);
           try { document.documentElement.style.colorScheme = dark ? 'dark' : 'light'; } catch (e) {}

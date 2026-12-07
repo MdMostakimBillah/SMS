@@ -12,29 +12,14 @@ import { BackgroundPaths } from '@/components/ui/BackgroundPaths'
 import { authApi, resolveMediaUrl } from '@/lib/api'
 import { BrandLoadingScreen } from '@/components/ui/BrandLoadingScreen'
 import NotFoundPage from '@/pages/NotFound'
-
-function getInitialTheme(): 'light' | 'dark' {
-  try {
-    const stored = localStorage.getItem('edutech-settings')
-    if (stored) {
-      const parsed = JSON.parse(stored)
-      const t = parsed?.state?.theme
-      if (t === 'light') return 'light'
-      if (t === 'dark') return 'dark'
-    }
-  } catch { /* ignore */ }
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  }
-  return 'light'
-}
+import { getGuestTheme, setGuestTheme } from '@/lib/guestTheme'
 
 export default function InstitutionLanding() {
   const { slug } = useParams<{ slug: string }>()
   const isBn = useBn()
   const navigate = useNavigate()
   const institutions = useSuperAdminStore((s) => s.institutions)
-  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme)
+  const [theme, setTheme] = useState<'light' | 'dark'>(getGuestTheme)
   const isDark = theme === 'dark'
 
   const institution = useMemo(() => {
@@ -89,7 +74,7 @@ export default function InstitutionLanding() {
   const toggleTheme = () => {
     const next = isDark ? 'light' : 'dark'
     setTheme(next)
-    document.documentElement.setAttribute('data-theme', next)
+    setGuestTheme(next)
   }
 
   useEffect(() => {

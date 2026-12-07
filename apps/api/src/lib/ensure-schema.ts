@@ -56,6 +56,10 @@ export async function ensureDatabaseSchema(prisma: PrismaClient): Promise<void> 
         ALTER TABLE "schools" ADD COLUMN IF NOT EXISTS "sms_allocated" INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE "schools" ADD COLUMN IF NOT EXISTS "sms_used" INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE "schools" ADD COLUMN IF NOT EXISTS "sms_balance" INTEGER NOT NULL DEFAULT 0;
+
+        -- Per-account cross-device UI theme preferences
+        ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "theme" TEXT;
+        ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "theme_updated_at" DOUBLE PRECISION NOT NULL DEFAULT 0;
       END $$;
     `)
     console.log('[schema] Schools table columns verified.')

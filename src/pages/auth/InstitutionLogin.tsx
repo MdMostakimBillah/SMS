@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { Mail, Lock, Eye, EyeOff, LogIn, X, Clock } from 'lucide-react'
 import { BrandLogo } from '@/components/ui/BrandLogo'
 import { useBn } from '@/hooks/useBn'
-import { useAppStore } from '@/store/appStore'
+import { useAppStore, applyDocumentTheme } from '@/store/appStore'
+import { getGuestTheme, setGuestTheme } from '@/lib/guestTheme'
 import { AuthContext, doesLoginUserMatchSlug } from '@/contexts/AuthContext'
 import { authApi, ApiError, resolveMediaUrl } from '@/lib/api'
 import { BackgroundPaths } from '@/components/ui/BackgroundPaths'
@@ -151,7 +152,6 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
   const navigate = useNavigate()
   const authCtx = useContext(AuthContext)
   const storeInstitutions = useSuperAdminStore((s) => s.institutions) ?? []
-  const setAppTheme = useAppStore((s) => s.setTheme)
   const setAppLanguage = useAppStore((s) => s.setLanguage)
 
   const [dbInstitution, setDbInstitution] = useState<Institution | null>(null)
@@ -206,18 +206,7 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
   const [forgotModalOpen, setForgotModalOpen] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    // Use the user's global theme preference, not the institution's default
-    try {
-      const stored = localStorage.getItem('edutech-settings')
-      if (stored) {
-        const parsed = JSON.parse(stored)
-        const t = parsed?.state?.theme
-        if (t === 'dark' || t === 'light') return t
-      }
-    } catch { /* ignore */ }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  })
+  const [theme, setTheme] = useState<'light' | 'dark'>(getGuestTheme)
   const isDark = theme === 'dark'
   const [isLockedOut, setIsLockedOut] = useState(isCurrentlyLockedOut())
   const [lockoutRemaining, setLockoutRemaining] = useState(getLockoutRemaining())
@@ -245,8 +234,7 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
   const toggleTheme = () => {
     const next = isDark ? 'light' : 'dark'
     setTheme(next)
-    document.documentElement.setAttribute('data-theme', next)
-    setAppTheme(next)
+    setGuestTheme(next)
   }
 
   // Lockout timer
@@ -422,8 +410,14 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
         const mapped = mapSchoolToInstitutionSettings(s, useClassStore.getState().institution)
         useClassStore.getState().updateInstitution(mapped)
         setLocalStorageMode(mapped.storageMode || s.storageMode || 'cloud', mapped.serverUrl || s.serverUrl || '', targetSlug)
-        const isCurrentDark = theme === 'dark'
+        const accountTheme = useAppStore.getState().theme
+        applyDocumentTheme(accountTheme)
+        const isCurrentDark =
+          accountTheme === 'dark' ||
+          (accountTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
         applyThemeColors(isCurrentDark ? generateDarkColors(brand) : generateLightColors(brand))
+      } else {
+        applyDocumentTheme(useAppStore.getState().theme)
       }
 
       if (userRole === 'super_admin') {

@@ -14,6 +14,7 @@ import { sendVerificationCode } from '@/lib/emailService'
 import { compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUpload'
 import { loadInstitutionData } from '@/pages/auth/InstitutionLogin'
 import { setLocalStorageMode } from '@/lib/storageMode'
+import { getGuestTheme, setGuestTheme } from '@/lib/guestTheme'
 import { BackgroundPaths } from '@/components/ui/BackgroundPaths'
 import { authApi, ApiError } from '@/lib/api'
 import { OtpInput } from '@/components/shared/OtpInput'
@@ -38,19 +39,6 @@ const PRESET_COLORS = ['#6366f1', '#3b82f6', '#14b8a6', '#22c55e', '#f59e0b', '#
 
 function hasEmoji(str: string): boolean {
   return /[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{200D}\u{20E3}\u{E0020}-\u{E007F}]/u.test(str)
-}
-
-function getInitialTheme(): 'light' | 'dark' {
-  try {
-    const stored = localStorage.getItem('edutech-settings')
-    if (stored) {
-      const parsed = JSON.parse(stored)
-      const t = parsed?.state?.theme
-      if (t === 'light') return 'light'
-      if (t === 'dark') return 'dark'
-    }
-  } catch { /* ignore */ }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
 interface RegForm {
@@ -107,7 +95,7 @@ export default function InstitutionRegister() {
   const [step, setStep] = useState(0)
   const [form, setForm] = useState<RegForm>(defaultForm)
   const [showPassword, setShowPassword] = useState(false)
-  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme)
+  const [theme, setTheme] = useState<'light' | 'dark'>(getGuestTheme)
   const isDark = theme === 'dark'
 
   // Email verification
@@ -186,7 +174,7 @@ export default function InstitutionRegister() {
   const toggleTheme = () => {
     const next = isDark ? 'light' : 'dark'
     setTheme(next)
-    document.documentElement.setAttribute('data-theme', next)
+    setGuestTheme(next)
   }
 
   // Instantly apply brand color to all CSS vars when changed

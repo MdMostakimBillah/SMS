@@ -2,6 +2,11 @@ import { createContext, useContext, useState, useEffect, useCallback, useMemo, u
 import { authApi, ApiError, type SessionUser } from '@/lib/api'
 import { nsRemove, setUserId, stageUserId, loadAllStores, clearUserId, clearSlug, setSlug, getSlug } from '@/lib/storage'
 import { flushPendingBookmarkSync } from '@/lib/bookmarkSync'
+import {
+  reconcileAccountTheme,
+  refreshAccountThemeFromServer,
+  flushPendingThemeSync,
+} from '@/lib/themeSync'
 import { useClassStore, mapSchoolToInstitutionSettings, generateLightColors, generateDarkColors } from '@/store/classStore'
 import { useAppStore } from '@/store/appStore'
 import { applyThemeColors, clearThemeColors } from '@/hooks/useThemeColors'
@@ -141,8 +146,10 @@ function serverUserToUser(u: SessionUser): User {
     subdomain: u.schoolDomain || null,
     schoolDomain: u.schoolDomain || null,
     staffId: u.staffId || undefined,
-    school: u.school || null,
     photo: u.avatar,
+    theme: u.theme ?? null,
+    themeUpdatedAt: u.themeUpdatedAt ?? 0,
+    school: u.school || null,
   }
 }
 
@@ -181,7 +188,7 @@ async function resolveSessionSchoolContext(rawUser: SessionUser, userObj: User):
     }
   }
 
-  if (userChanged && getSlug() && getSlug() === prevSlug) {
+  if (userChanged && getSlug() === prevSlug) {
     loadAllStores()
   }
 }
@@ -194,7 +201,7 @@ function resolveOfflineSessionContext(offline: { user: User; slug?: string | nul
   } else if (offline.slug) {
     setSlug(offline.slug)
   }
-  if (userChanged && getSlug() && getSlug() === prevSlug) {
+  if (userChanged && getSlug() === prevSlug) {
     loadAllStores()
   }
 }
@@ -421,9 +428,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [isLockedOut])
 
   const logout = useCallback(() => {
-    // Flush any queued account bookmark changes to Provider Cloud BEFORE revoking session
-    void flushPendingBookmarkSync()
-      .catch(() => false)
+    // Flush any queued account bookmark & theme changes to Provider Cloud BEFORE revoking session
+    void Promise.allSettled([flushPendingBookmarkSync(), flushPendingThemeSync()])
       .finally(() => {
         authApi.logout().catch(() => { /* already gone */ })
       })
@@ -479,6 +485,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await authApi.me()
       const userObj = serverUserToUser(res.user)
       await resolveSessionSchoolContext(res.user, userObj)
+      void reconcileAccountTheme(res.user.theme, res.user.themeUpdatedAt)
       setUser(userObj)
       setSessionSource('server')
       loginTimestampRef.current = Date.now()
@@ -571,6 +578,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (res.user.role !== 'super_admin' && res.user.school) {
             syncUserSchool(res.user.school, res.user)
           }
+          void reconcileAccountTheme(res.user.theme, res.user.themeUpdatedAt)
         })
         .catch((err) => {
           if (err instanceof ApiError && err.status === 401) {
@@ -602,6 +610,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (res.user.role !== 'super_admin' && res.user.school) {
             syncUserSchool(res.user.school, res.user)
           }
+          void reconcileAccountTheme(res.user.theme, res.user.themeUpdatedAt)
         })
         .catch((err) => {
           if (err instanceof ApiError && err.status === 401) {
@@ -616,6 +625,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return () => window.removeEventListener('online', handleOnline)
     }
   }, [logout])
+
+  // Keep signed-in account theme synchronized when switching back from another device (e.g. mobile -> desktop)
+  useEffect(() => {
+    if (sessionSource !== 'server' || typeof window === 'undefined') return
+    let lastCheckedAt = 0
+    const syncOnFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      const now = Date.now()
+      if (now - lastCheckedAt < 5000) return
+      lastCheckedAt = now
+      void refreshAccountThemeFromServer()
+    }
+    window.addEventListener('focus', syncOnFocus)
+    document.addEventListener('visibilitychange', syncOnFocus)
+    return () => {
+      window.removeEventListener('focus', syncOnFocus)
+      document.removeEventListener('visibilitychange', syncOnFocus)
+    }
+  }, [sessionSource])
 
   const setLockoutState = useCallback((locked: boolean, remaining: number) => {
     setIsLockedOut(locked)
@@ -665,6 +693,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const userObj = serverUserToUser(res.user)
       await resolveSessionSchoolContext(res.user, userObj)
+      void reconcileAccountTheme(res.user.theme, res.user.themeUpdatedAt)
       setUser(userObj)
       setSessionSource('server')
       loginTimestampRef.current = Date.now()

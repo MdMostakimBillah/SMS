@@ -138,6 +138,8 @@ export interface SessionUser {
   schoolDomain?: string | null
   staffId?: string | null
   avatar: string | null
+  theme?: 'light' | 'dark' | 'system' | null
+  themeUpdatedAt?: number
   school?: any
 }
 
@@ -289,6 +291,16 @@ export const authApi = {
 
   /** Restore the current session from the HttpOnly cookie after a page reload. */
   me: () => apiRequest<AuthResponse>('/api/auth/me'),
+
+  /** Read the authenticated account's cross-device theme preference. */
+  getTheme: () => apiRequest<{ theme: 'light' | 'dark' | 'system' | null; updatedAt: number }>('/api/auth/theme'),
+
+  /** Persist the authenticated account's theme preference across devices. */
+  updateTheme: (data: { theme: 'light' | 'dark' | 'system'; updatedAt?: number }) =>
+    apiRequest<{ success: boolean; theme: 'light' | 'dark' | 'system' | null; updatedAt: number }>('/api/auth/theme', {
+      method: 'PUT',
+      body: data,
+    }),
 
   /** Revokes the server-side session and clears cookies. */
   logout: () => apiRequest<{ success: boolean }>('/api/auth/logout', { method: 'POST' }),

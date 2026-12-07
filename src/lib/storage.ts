@@ -54,22 +54,6 @@ export function getSlug(): string | null {
       const viewingId = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_viewing_id') : null
       return viewingId || null
     }
-    if (typeof localStorage !== 'undefined') {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i)
-        if (key && (key.startsWith('edutech-classes_') || key.startsWith('edutech-teachers_') || key.startsWith('edutech-admissions_'))) {
-          const parts = key.split('_')
-          const discovered = parts[1]
-          if (discovered && !discovered.includes('_')) {
-            try {
-              sessionStorage.setItem('edutech_inst_slug', discovered)
-              localStorage.setItem('edutech_inst_slug', discovered)
-            } catch { /* ignore */ }
-            return discovered
-          }
-        }
-      }
-    }
     return null
   } catch {
     return null
@@ -98,7 +82,12 @@ function getUserId(): string | null {
 
 export function stageUserId(userId: string): boolean {
   const prev = getUserId()
-  if (prev === userId) return false
+  if (prev === userId) {
+    try {
+      sessionStorage.setItem('edutech_user_id', userId)
+    } catch { /* ignore */ }
+    return false
+  }
   flushPendingWrites()
   try {
     sessionStorage.setItem('edutech_user_id', userId)
@@ -131,10 +120,11 @@ export function clearUserId(): void {
   } catch { /* ignore */ }
 }
 
-export function getStorageKey(base: string): string {
+export function getStorageKey(base: string, opts?: { perUser?: boolean }): string {
   const slug = getSlug()
   const userId = getUserId()
   if (slug && userId) return `${base}_${slug}_${userId}`
+  if (opts?.perUser && userId) return `${base}_user_${userId}`
   if (slug) return `${base}_${slug}`
   return base
 }
@@ -218,6 +208,20 @@ let isResettingStores = false
 
 export function isStoreResetInProgress(): boolean {
   return isResettingStores
+}
+
+/**
+ * Runs a state hydration callback while suppressing Zustand persist writes so
+ * reading from localStorage never overwrites persisted user data with defaults.
+ */
+export function withoutPersistWrites(fn: () => void): void {
+  const prev = isResettingStores
+  isResettingStores = true
+  try {
+    fn()
+  } finally {
+    isResettingStores = prev
+  }
 }
 
 export function registerStoreReset(resetFn: () => void): void {
@@ -336,6 +340,7 @@ export function createNamespacedStorage<T>(base: string, fallback?: string, opts
     if (isPerUser) {
       const userId = getUserId()
       if (slug && userId) return `${base}_${slug}_${userId}`
+      if (userId) return `${base}_user_${userId}`
       if (slug) return `${base}_${slug}`
       return (fallback || base)
     }
