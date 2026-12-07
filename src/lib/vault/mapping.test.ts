@@ -658,5 +658,47 @@ describe('normalizeVaultJsonForStore', () => {
     expect(keyMatchesInstitution('edutech-classes', 'myschool')).toBe(true)
     expect(keyToVaultPath('edutech-classes', 'myschool')).toBe('myschool/classes.json')
   })
+
+  it('preserves periodDurations and existing routines when loading routines.json into class store', () => {
+    const existing = JSON.stringify({
+      state: {
+        institution: { currentSession: '2025-26' },
+        classes: [{ id: 'CLS-01', name: 'Ten', sections: [{ id: 'SEC-A', name: 'A' }] }],
+        routines: [
+          {
+            classId: 'CLS-01',
+            sectionId: 'SEC-A',
+            periodDuration: 45,
+            periodDurations: [45, 40],
+            weekendDays: [5],
+            periods: [[{ subjectId: 'SUB-1', teacherId: 'TCH-1' }]],
+          },
+        ],
+      },
+      version: 7,
+    })
+
+    // Empty routines.json must not wipe existing populated routines
+    const preserved = JSON.parse(normalizeVaultJsonForStore('edutech-classes_demo', '[]', existing, 'demo/routines.json'))
+    expect(preserved.state.routines).toHaveLength(1)
+    expect(preserved.state.routines[0].periodDurations).toEqual([45, 40])
+
+    // Populated routines.json retains periodDurations
+    const updatedRoutinesRaw = JSON.stringify([
+      {
+        classId: 'CLS-01',
+        sectionId: 'SEC-A',
+        periodDuration: 50,
+        periodDurations: [50, 45, 40],
+        weekendDays: [5, 6],
+        periods: [[{ subjectId: 'SUB-2', teacherId: 'TCH-2' }]],
+      },
+    ])
+    const updated = JSON.parse(normalizeVaultJsonForStore('edutech-classes_demo', updatedRoutinesRaw, existing, 'demo/routines.json'))
+    expect(updated.state.routines).toHaveLength(1)
+    expect(updated.state.routines[0].periodDuration).toBe(50)
+    expect(updated.state.routines[0].periodDurations).toEqual([50, 45, 40])
+    expect(updated.state.routines[0].periods[0][0].subjectId).toBe('SUB-2')
+  })
 })
 

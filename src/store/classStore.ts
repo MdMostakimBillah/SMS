@@ -460,6 +460,46 @@ interface ClassState {
 }
 
 let serverSyncTimer: any = null
+let pendingServerSyncGet: (() => ClassState) | null = null
+
+async function executeClassServerSync(get: () => ClassState) {
+  if (isLocalComputerMode()) return
+  try {
+    const s = get()
+    const anyClasses = s.classes.length > 0 || Object.values(s.sessionClasses || {}).some((c) => c && c.length > 0)
+    const anyRoutines = s.routines.length > 0 || Object.values(s.sessionRoutines || {}).some((r) => r && r.length > 0)
+    // Double check: if classes and routines are empty across all sessions, and not an explicit user delete, and not yet synced, abort
+    if (!anyClasses && !anyRoutines && !isRecentExplicitDelete() && !s.serverSynced) {
+      return
+    }
+    const effectiveSlug = getSlug() || (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('edutech_viewing_id') || sessionStorage.getItem('edutech_school_id')) : undefined) || undefined
+    await classesApi.update({
+      classes: s.classes,
+      routines: s.routines,
+      sessionClasses: s.sessionClasses,
+      sessionRoutines: s.sessionRoutines,
+      sessions: s.institution.sessions,
+      currentSession: s.institution.currentSession,
+      schoolId: effectiveSlug,
+    })
+  } catch {
+    // Warning only
+  }
+}
+
+export function flushClassServerSync(): void {
+  if (!serverSyncTimer || !pendingServerSyncGet) return
+  clearTimeout(serverSyncTimer)
+  serverSyncTimer = null
+  const get = pendingServerSyncGet
+  pendingServerSyncGet = null
+  void executeClassServerSync(get)
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('pagehide', flushClassServerSync)
+}
+
 function queueServerSync(get: () => ClassState) {
   if (isLocalComputerMode()) return
   try {
@@ -470,33 +510,87 @@ function queueServerSync(get: () => ClassState) {
     if (!state.serverSynced && !hasAnyClasses && !hasAnyRoutines) {
       return
     }
+    pendingServerSyncGet = get
     if (serverSyncTimer) clearTimeout(serverSyncTimer)
-    serverSyncTimer = setTimeout(async () => {
-      try {
-        const s = get()
-        const anyClasses = s.classes.length > 0 || Object.values(s.sessionClasses || {}).some((c) => c && c.length > 0)
-        const anyRoutines = s.routines.length > 0 || Object.values(s.sessionRoutines || {}).some((r) => r && r.length > 0)
-        // Double check: if classes and routines are empty across all sessions, and not an explicit user delete, and not yet synced, abort
-        if (!anyClasses && !anyRoutines && !isRecentExplicitDelete() && !s.serverSynced) {
-          return
-        }
-        const effectiveSlug = getSlug() || (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('edutech_viewing_id') || sessionStorage.getItem('edutech_school_id')) : undefined) || undefined
-        await classesApi.update({
-          classes: s.classes,
-          routines: s.routines,
-          sessionClasses: s.sessionClasses,
-          sessionRoutines: s.sessionRoutines,
-          sessions: s.institution.sessions,
-          currentSession: s.institution.currentSession,
-          schoolId: effectiveSlug,
-        })
-      } catch (err) {
-        // Warning only
-      }
+    serverSyncTimer = setTimeout(() => {
+      serverSyncTimer = null
+      pendingServerSyncGet = null
+      void executeClassServerSync(get)
     }, 400)
   } catch {
     /* ignore */
   }
+}
+
+function hasFilledRoutineSlots(r?: ClassRoutine | null): boolean {
+  if (!r || !Array.isArray(r.periods)) return false
+  return r.periods.some((day) => Array.isArray(day) && day.some((slot) => Boolean(slot?.subjectId)))
+}
+
+function mergeRoutineLists(localList: ClassRoutine[] = [], serverList: ClassRoutine[] = []): { merged: ClassRoutine[]; hasLocalAdditions: boolean } {
+  if (!serverList || serverList.length === 0) {
+    return { merged: localList || [], hasLocalAdditions: (localList?.length || 0) > 0 }
+  }
+  if (!localList || localList.length === 0) {
+    return { merged: serverList, hasLocalAdditions: false }
+  }
+
+  const keyOf = (r: ClassRoutine) => `${r.classId}__${r.sectionId || ''}`
+  const localMap = new Map(localList.map((r) => [keyOf(r), r]))
+  let hasLocalAdditions = false
+
+  const merged: ClassRoutine[] = serverList.map((srv) => {
+    const loc = localMap.get(keyOf(srv))
+    if (!loc) return srv
+
+    const locHasSlots = hasFilledRoutineSlots(loc)
+    const srvHasSlots = hasFilledRoutineSlots(srv)
+    if (locHasSlots && !srvHasSlots) {
+      hasLocalAdditions = true
+      return {
+        ...srv,
+        ...loc,
+        periodDurations: loc.periodDurations ?? srv.periodDurations,
+        weekendDays: loc.weekendDays ?? srv.weekendDays,
+      }
+    }
+
+    const maxDays = Math.max(srv.periods?.length || 0, loc.periods?.length || 0)
+    const mergedPeriods = Array.from({ length: maxDays }, (_, d) => {
+      const sDay = srv.periods?.[d] || []
+      const lDay = loc.periods?.[d] || []
+      const maxPeriods = Math.max(sDay.length, lDay.length)
+      return Array.from({ length: maxPeriods }, (__, p) => {
+        const sSlot = sDay[p]
+        const lSlot = lDay[p]
+        if (sSlot?.subjectId) return sSlot
+        if (lSlot?.subjectId) {
+          hasLocalAdditions = true
+          return lSlot
+        }
+        return sSlot || lSlot || { subjectId: '', teacherId: '' }
+      })
+    })
+
+    return {
+      ...loc,
+      ...srv,
+      periodDuration: srv.periodDuration || loc.periodDuration || 40,
+      periodDurations: (srv.periodDurations?.length ? srv.periodDurations : loc.periodDurations),
+      weekendDays: srv.weekendDays?.length ? srv.weekendDays : (loc.weekendDays || [5]),
+      periods: mergedPeriods,
+    }
+  })
+
+  const serverKeys = new Set(serverList.map(keyOf))
+  for (const loc of localList) {
+    if (!serverKeys.has(keyOf(loc))) {
+      merged.push(loc)
+      hasLocalAdditions = true
+    }
+  }
+
+  return { merged, hasLocalAdditions }
 }
 
 const defaultInstitution: InstitutionSettings = {
@@ -910,16 +1004,25 @@ export const useClassStore = create<ClassState>()(
             try {
               const parsed = JSON.parse(raw)
               const st = parsed?.state ?? parsed
-              if (st && ((st.classes && st.classes.length > 0) || (st.sessionClasses && Object.keys(st.sessionClasses).length > 0))) {
+              if (
+                st &&
+                ((st.classes && st.classes.length > 0) ||
+                  (st.routines && st.routines.length > 0) ||
+                  (st.sessionClasses && Object.keys(st.sessionClasses).length > 0) ||
+                  (st.sessionRoutines && Object.keys(st.sessionRoutines).length > 0))
+              ) {
                 const currentSess = st.institution?.currentSession || _get().institution.currentSession || '2025-26'
                 const activeClasses = (st.classes && st.classes.length > 0)
                   ? st.classes
                   : (st.sessionClasses?.[currentSess] || Object.values(st.sessionClasses || {})[0] || [])
+                const activeRoutines = (st.routines && st.routines.length > 0)
+                  ? st.routines
+                  : (st.sessionRoutines?.[currentSess] || Object.values(st.sessionRoutines || {})[0] || [])
                 set({
                   classes: activeClasses,
-                  routines: st.routines || [],
+                  routines: activeRoutines,
                   sessionClasses: st.sessionClasses || { [currentSess]: activeClasses },
-                  sessionRoutines: st.sessionRoutines || {},
+                  sessionRoutines: st.sessionRoutines || { [currentSess]: activeRoutines },
                   ...(st.institution ? { institution: { ..._get().institution, ...st.institution } } : {}),
                 })
               }
@@ -1047,13 +1150,27 @@ export const useClassStore = create<ClassState>()(
                   mergedSessionRoutines[sess] = list
                 }
               }
-              for (const [sess, list] of Object.entries(res.sessionRoutines || {})) {
+              if (state.routines.length > 0 && (!mergedSessionRoutines[activeSession] || mergedSessionRoutines[activeSession].length === 0)) {
+                mergedSessionRoutines[activeSession] = state.routines
+              }
+              const serverSessionRoutines = res.sessionRoutines && Object.keys(res.sessionRoutines).length > 0
+                ? res.sessionRoutines
+                : (Array.isArray(res.routines) && res.routines.length > 0 ? { [activeSession]: res.routines } : {})
+              for (const [sess, list] of Object.entries(serverSessionRoutines)) {
                 if (allowedSessions.has(sess)) {
-                  mergedSessionRoutines[sess] = list
+                  const localForSess = mergedSessionRoutines[sess] || []
+                  const { merged, hasLocalAdditions } = mergeRoutineLists(localForSess, list || [])
+                  mergedSessionRoutines[sess] = merged
+                  if (hasLocalAdditions) needsPush = true
+                }
+              }
+              for (const [sess, list] of Object.entries(mergedSessionRoutines)) {
+                if (!serverSessionRoutines[sess] && Array.isArray(list) && list.length > 0) {
+                  needsPush = true
                 }
               }
               const activeClasses = mergedSessionClasses[activeSession] || []
-              const activeRoutines = mergedSessionRoutines[activeSession] || []
+              const activeRoutines = mergedSessionRoutines[activeSession] || (Array.isArray(res.routines) ? res.routines : [])
               set((prev) => ({
                 classes: activeClasses,
                 routines: activeRoutines,
@@ -1099,10 +1216,21 @@ export const useClassStore = create<ClassState>()(
                   newSessionRoutines[sess] = list
                 }
               }
-              newSessionRoutines[defaultSession] = res.routines || []
+              let needsRoutinePush = false
+              const serverRoutinesBySess = res.sessionRoutines && Object.keys(res.sessionRoutines).length > 0
+                ? res.sessionRoutines
+                : { [defaultSession]: res.routines || [] }
+              for (const [sess, list] of Object.entries(serverRoutinesBySess)) {
+                if (allowedSessions.has(sess)) {
+                  const localForSess = newSessionRoutines[sess] || (sess === activeSession ? state.routines : [])
+                  const { merged, hasLocalAdditions } = mergeRoutineLists(localForSess, list || [])
+                  newSessionRoutines[sess] = merged
+                  if (hasLocalAdditions) needsRoutinePush = true
+                }
+              }
 
               const activeClasses = isCurrentSameAsServerDefault ? mergedActiveClasses : (newSessionClasses[activeSession] || [])
-              const activeRoutines = isCurrentSameAsServerDefault ? (res.routines || []) : (newSessionRoutines[activeSession] || [])
+              const activeRoutines = newSessionRoutines[activeSession] || (isCurrentSameAsServerDefault ? (res.routines || []) : [])
               set((prev) => ({
                 classes: activeClasses,
                 routines: activeRoutines,
@@ -1119,10 +1247,18 @@ export const useClassStore = create<ClassState>()(
                 serverSynced: true,
                 syncing: false,
               }))
-              if (state.classes.some((lc) => (lc.subjectIds?.length ?? 0) > 0 || (lc.sections || []).some((ls) => (ls.subjectIds?.length ?? 0) > 0))) {
+              if (
+                needsRoutinePush ||
+                state.classes.some((lc) => (lc.subjectIds?.length ?? 0) > 0 || (lc.sections || []).some((ls) => (ls.subjectIds?.length ?? 0) > 0))
+              ) {
                 void queueServerSync(_get)
               }
-            } else if (state.classes.length > 0 || Object.keys(state.sessionClasses).length > 0) {
+            } else if (
+              state.classes.length > 0 ||
+              Object.keys(state.sessionClasses).length > 0 ||
+              state.routines.length > 0 ||
+              Object.values(state.sessionRoutines || {}).some((r) => Array.isArray(r) && r.length > 0)
+            ) {
               // Local store has classes/routines but database is empty: push local classes to server
               await classesApi.update({
                 classes: state.classes,
@@ -1288,9 +1424,14 @@ registerStoreLoad(() => {
         if (effectiveClasses.length === 0 && st.sessionClasses) {
           effectiveClasses = st.sessionClasses[curSession] || Object.values(st.sessionClasses)[0] || []
         }
+        let effectiveRoutines = st.routines || []
+        if (effectiveRoutines.length === 0 && st.sessionRoutines) {
+          effectiveRoutines = st.sessionRoutines[curSession] || Object.values(st.sessionRoutines)[0] || []
+        }
         useClassStore.setState({
           ...st,
           classes: effectiveClasses,
+          routines: effectiveRoutines,
         })
       }
     } else if (slug) {

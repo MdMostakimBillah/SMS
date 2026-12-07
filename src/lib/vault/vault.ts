@@ -519,7 +519,8 @@ export function shouldBlockDomainOverwrite(subPath: string, incomingText: string
           hasAnyClassesAcrossSessions = true
         }
         const inCounts = extractDomainCounts(incomingText, subPath)
-        if (inCounts.classes > 0 || hasAnyClassesAcrossSessions) {
+        const diskCountsPre = extractDomainCounts(diskText, subPath)
+        if ((inCounts.classes > 0 || hasAnyClassesAcrossSessions) && !(diskCountsPre.routines > 0 && inCounts.routines === 0)) {
           return { blocked: false }
         }
       } catch { /* ignore */ }

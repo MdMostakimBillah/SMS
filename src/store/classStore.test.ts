@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { resetExplicitDeleteForTests, isRecentExplicitDelete } from '@/lib/vault/bridge'
 import {
   useClassStore,
+  flushClassServerSync,
   extractClassNumber,
   getClassOptions,
   buildSectionsMap,
@@ -488,5 +489,107 @@ describe('classStore actions', () => {
     expect(cls).toBeDefined()
     expect(cls?.subjectIds).toEqual(['SUB-L1', 'SUB-L2'])
     expect(cls?.sections[0].subjectIds).toEqual(['SUB-L1'])
+  })
+
+  it('cloud mode saves routine slots and periodDurations to server and merges without wiping during syncFromServer', async () => {
+    vi.mocked(classesApi.update).mockResolvedValue({ success: true })
+    sessionStorage.setItem('edutech_inst_slug', 'cloud-school')
+    sessionStorage.setItem('edutech_storage_mode_cloud-school', 'cloud')
+    sessionStorage.setItem('edutech_storage_mode', 'cloud')
+
+    useClassStore.getState().setRoutineSlot('CLS-1', 0, 0, {
+      subjectId: 'SUB-MATH',
+      teacherId: 'TCH-1',
+      teacherName: 'Hasan',
+      sectionId: 'SEC-A',
+    })
+    useClassStore.getState().updateRoutine('CLS-1', {
+      sectionId: 'SEC-A',
+      periodDuration: 45,
+      periodDurations: [45, 40, 40],
+    })
+    flushClassServerSync()
+
+    expect(classesApi.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        routines: expect.arrayContaining([
+          expect.objectContaining({
+            classId: 'CLS-1',
+            sectionId: 'SEC-A',
+            periodDuration: 45,
+            periodDurations: [45, 40, 40],
+          }),
+        ]),
+        sessionRoutines: expect.objectContaining({
+          '2025-26': expect.arrayContaining([
+            expect.objectContaining({ classId: 'CLS-1', sectionId: 'SEC-A' }),
+          ]),
+        }),
+      })
+    )
+
+    // Subsequent server hydration returning empty sessionRoutines must not erase unsynced local routines
+    vi.mocked(classesApi.get).mockResolvedValueOnce({
+      classes: [{ id: 'CLS-1', name: 'Class 1', sections: [{ id: 'SEC-A', name: 'A' }] }] as any,
+      routines: [],
+      sessionClasses: { '2025-26': [{ id: 'CLS-1', name: 'Class 1', sections: [{ id: 'SEC-A', name: 'A' }] }] } as any,
+      sessionRoutines: { '2025-26': [] },
+      sessions: ['2025-26'],
+    })
+
+    await useClassStore.getState().syncFromServer('cloud-school')
+    expect(useClassStore.getState().routines).toHaveLength(1)
+    expect(useClassStore.getState().routines[0].periods[0][0]).toEqual(
+      expect.objectContaining({ subjectId: 'SUB-MATH', teacherId: 'TCH-1' })
+    )
+    expect(useClassStore.getState().routines[0].periodDurations).toEqual([45, 40, 40])
+  })
+
+  it('local_computer mode persists routines locally without server calls and hydrates from sessionRoutines', async () => {
+    sessionStorage.setItem('edutech_inst_slug', 'local-pc-school')
+    sessionStorage.setItem('edutech_storage_mode_local-pc-school', 'local_computer')
+    sessionStorage.setItem('edutech_storage_mode', 'local_computer')
+    vi.clearAllMocks()
+
+    useClassStore.getState().setRoutineSlot('CLS-2', 1, 2, {
+      subjectId: 'SUB-ENG',
+      teacherId: 'TCH-2',
+      teacherName: 'Nadia',
+      sectionId: 'SEC-B',
+    })
+    useClassStore.getState().updateRoutine('CLS-2', {
+      sectionId: 'SEC-B',
+      periodDuration: 50,
+      periodDurations: [50, 50],
+    })
+    flushClassServerSync()
+    expect(classesApi.update).not.toHaveBeenCalled()
+
+    const savedRaw = localStorage.getItem('edutech-classes_local-pc-school')
+    expect(savedRaw).toBeTruthy()
+    const saved = JSON.parse(savedRaw!)
+    expect(saved.state.routines).toHaveLength(1)
+    expect(saved.state.sessionRoutines['2025-26']).toHaveLength(1)
+
+    // Simulate reload where top-level `routines` is empty but `sessionRoutines` holds the routine
+    useClassStore.setState({ routines: [], sessionRoutines: {} })
+    localStorage.setItem(
+      'edutech-classes_local-pc-school',
+      JSON.stringify({
+        state: {
+          ...saved.state,
+          routines: [],
+        },
+        version: 7,
+      })
+    )
+
+    await useClassStore.getState().syncFromServer('local-pc-school')
+    expect(classesApi.get).not.toHaveBeenCalled()
+    expect(useClassStore.getState().routines).toHaveLength(1)
+    expect(useClassStore.getState().routines[0].periods[1][2]).toEqual(
+      expect.objectContaining({ subjectId: 'SUB-ENG', sectionId: 'SEC-B' })
+    )
+    expect(useClassStore.getState().routines[0].periodDurations).toEqual([50, 50])
   })
 })

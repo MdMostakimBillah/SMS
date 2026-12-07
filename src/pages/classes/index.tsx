@@ -12,7 +12,7 @@ import { useTabSlider } from '@/hooks/useTabSlider'
 import { useQueryView } from '@/hooks/useQueryView'
 import { usePermission } from '@/hooks/usePermission'
 import { useNavChain, useNavChainClearOnMount } from '@/hooks/useNavChain'
-import { useClassStore, mapSchoolToInstitutionSettings, generateLightColors, generateDarkColors, populateClassesFromStudents } from '@/store/classStore'
+import { useClassStore, flushClassServerSync, mapSchoolToInstitutionSettings, generateLightColors, generateDarkColors, populateClassesFromStudents } from '@/store/classStore'
 import { useShallow } from 'zustand/shallow'
 import { useTeacherStore } from '@/store/teacherStore'
 import { useAdmissionStore } from '@/store/admissionStore'
@@ -135,6 +135,10 @@ export default function ClassesPage() {
     useClassStore.getState().syncFromServer(slug || undefined).catch(() => {})
     useTeacherStore.getState().syncFromServer().catch(() => {})
     useAdmissionStore.getState().syncFromServer().catch(() => {})
+    return () => {
+      flushPendingWrites()
+      flushClassServerSync()
+    }
   }, [user?.subdomain, user?.schoolId, user?.role])
 
   // Automatically recover and populate classes from enrolled student records if classes are empty

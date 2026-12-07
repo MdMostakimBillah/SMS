@@ -243,6 +243,9 @@ export function classRouter(prisma: PrismaClient, jwtSecret: string) {
         select: {
           id: true,
           storageMode: true,
+          classesData: true,
+          routinesData: true,
+          sessions: true,
         },
       })
 
@@ -254,7 +257,47 @@ export function classRouter(prisma: PrismaClient, jwtSecret: string) {
         return res.status(403).json({ error: 'Forbidden' })
       }
 
-      const routinesData = typeof req.body.routines === 'object' ? JSON.stringify(req.body.routines) : String(req.body.routines || '[]')
+      if (Array.isArray(req.body.routines) && req.body.routines.length > 50000) {
+        return res.status(400).json({ error: 'Routines limit exceeded (max 50,000)' })
+      }
+
+      const incomingRoutines = Array.isArray(req.body.routines) ? req.body.routines : []
+      let routinesData: string
+      if (req.body.sessionRoutines && typeof req.body.sessionRoutines === 'object') {
+        routinesData = JSON.stringify({
+          sessionRoutines: req.body.sessionRoutines,
+          routines: incomingRoutines,
+        })
+      } else {
+        let existingParsed: any = null
+        try {
+          if (school.routinesData) {
+            existingParsed = typeof school.routinesData === 'string' ? JSON.parse(school.routinesData) : school.routinesData
+          }
+        } catch {
+          existingParsed = null
+        }
+
+        if (existingParsed && typeof existingParsed === 'object' && !Array.isArray(existingParsed) && existingParsed.sessionRoutines) {
+          let activeSession = asCleanString(req.body.session) || asCleanString(req.query.session)
+          if (!activeSession && school.classesData) {
+            try {
+              const cd = typeof school.classesData === 'string' ? JSON.parse(school.classesData) : school.classesData
+              activeSession = cd?.currentSession
+            } catch {}
+          }
+          if (!activeSession) activeSession = '2025-26'
+          routinesData = JSON.stringify({
+            sessionRoutines: {
+              ...existingParsed.sessionRoutines,
+              [activeSession]: incomingRoutines,
+            },
+            routines: incomingRoutines,
+          })
+        } else {
+          routinesData = typeof req.body.routines === 'object' ? JSON.stringify(req.body.routines) : String(req.body.routines || '[]')
+        }
+      }
 
       const updated = await prisma.school.update({
         where: { id: school.id },
@@ -262,14 +305,18 @@ export function classRouter(prisma: PrismaClient, jwtSecret: string) {
         select: { routinesData: true },
       })
 
-      let parsedRoutines = []
+      let parsedRaw: any = []
       try {
-        if (updated.routinesData) parsedRoutines = JSON.parse(updated.routinesData)
+        if (updated.routinesData) parsedRaw = JSON.parse(updated.routinesData)
       } catch {}
+      const parsedRoutines = Array.isArray(parsedRaw) ? parsedRaw : (parsedRaw?.routines || [])
 
       res.json({
         success: true,
         routines: parsedRoutines,
+        ...(parsedRaw && !Array.isArray(parsedRaw) && parsedRaw.sessionRoutines
+          ? { sessionRoutines: parsedRaw.sessionRoutines }
+          : {}),
       })
     } catch (err) {
       console.error('[classes] routines PUT failed:', err instanceof Error ? err.message : err)

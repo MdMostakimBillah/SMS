@@ -395,6 +395,17 @@ export function dataUrlToUint8Array(dataUrl: string): { bytes: Uint8Array; mime:
  * - Single item object: { id: "...", nameEn: "..." }
  * - Standard Zustand persist structure: { state: ..., version: number }
  */
+function normalizeRoutineList(rawRoutines: any[]): any[] {
+  return rawRoutines.map((raw: any) => ({
+    classId: String(raw.classId || '').trim(),
+    sectionId: String(raw.sectionId || '').trim(),
+    periodDuration: Number(raw.periodDuration) || 40,
+    ...(Array.isArray(raw.periodDurations) ? { periodDurations: raw.periodDurations } : {}),
+    weekendDays: Array.isArray(raw.weekendDays) ? raw.weekendDays : [5],
+    periods: Array.isArray(raw.periods) ? raw.periods : [],
+  }))
+}
+
 export function normalizeVaultJsonForStore(
   key: string,
   text: string,
@@ -792,24 +803,29 @@ export function normalizeVaultJsonForStore(
       (parsed && typeof parsed === 'object' && parsed.routines && !parsed.classes)
 
     if (isRoutine && (filePath?.includes('routines') || !Array.isArray(parsed) || (parsed.length > 0 && parsed[0].periodDuration !== undefined))) {
+      const curSession = existingState.institution?.currentSession || '2025-26'
       const rawRoutines = Array.isArray(parsed)
         ? parsed
         : (parsed.routines || parsed.state?.routines || [])
-      const normalizedRoutines = rawRoutines.map((raw: any) => ({
-        classId: String(raw.classId || '').trim(),
-        sectionId: String(raw.sectionId || '').trim(),
-        periodDuration: Number(raw.periodDuration) || 40,
-        weekendDays: Array.isArray(raw.weekendDays) ? raw.weekendDays : [5],
-        periods: Array.isArray(raw.periods) ? raw.periods : [],
-      }))
-      const curSession = existingState.institution?.currentSession || '2025-26'
+      const normalizedRoutines = normalizeRoutineList(rawRoutines)
+      const incomingSessionRoutines = parsed?.sessionRoutines || parsed?.state?.sessionRoutines
+      const mergedSessionRoutines: Record<string, any[]> = { ...(existingState.sessionRoutines || {}) }
+      if (incomingSessionRoutines && typeof incomingSessionRoutines === 'object') {
+        for (const [sess, list] of Object.entries(incomingSessionRoutines)) {
+          if (Array.isArray(list)) mergedSessionRoutines[sess] = normalizeRoutineList(list)
+        }
+      }
+      const effectiveRoutines =
+        normalizedRoutines.length > 0
+          ? normalizedRoutines
+          : (mergedSessionRoutines[curSession]?.length ? mergedSessionRoutines[curSession] : (existingState.routines || []))
+      if (effectiveRoutines.length > 0 || !(curSession in mergedSessionRoutines)) {
+        mergedSessionRoutines[curSession] = effectiveRoutines
+      }
       const finalState = {
         ...existingState,
-        routines: normalizedRoutines,
-        sessionRoutines: {
-          ...(existingState.sessionRoutines || {}),
-          [curSession]: normalizedRoutines,
-        },
+        routines: effectiveRoutines,
+        sessionRoutines: mergedSessionRoutines,
         serverSynced: true,
         syncing: false,
       }
@@ -956,13 +972,7 @@ export function normalizeVaultJsonForStore(
 
     let normalizedRoutines = existingState.routines || []
     if (rawRoutines) {
-      normalizedRoutines = rawRoutines.map((raw: any) => ({
-        classId: String(raw.classId || '').trim(),
-        sectionId: String(raw.sectionId || '').trim(),
-        periodDuration: Number(raw.periodDuration) || 40,
-        weekendDays: Array.isArray(raw.weekendDays) ? raw.weekendDays : [5],
-        periods: Array.isArray(raw.periods) ? raw.periods : [],
-      }))
+      normalizedRoutines = normalizeRoutineList(rawRoutines)
     }
 
     const parsedInner = parsed.state || (typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {})

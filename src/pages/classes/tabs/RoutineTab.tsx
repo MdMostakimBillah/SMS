@@ -104,9 +104,21 @@ export default React.memo(function RoutineTab({
   const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects])
   const routineMap = useMemo(() => new Map(routines.map((r) => [`${r.classId}__${r.sectionId}`, r])), [routines])
 
-  const cls = classMap.get(selectedClass)
+  const effectiveClassId = classMap.has(selectedClass) ? selectedClass : (classes[0]?.id || '')
+
+  useEffect(() => {
+    if (classes.length === 0) return
+    if (!selectedClass || !classMap.has(selectedClass)) {
+      setSelectedClass(classes[0].id)
+      setSelectedSection('')
+    }
+  }, [classes, classMap, selectedClass])
+
+  const cls = classMap.get(effectiveClassId)
   const sections = cls?.sections || []
-  const effectiveSection = selectedSection || sections[0]?.id || ''
+  const effectiveSection = selectedSection && sections.some((s: any) => s.id === selectedSection)
+    ? selectedSection
+    : (sections[0]?.id || '')
 
   const editSlotFilteredSubjects = useMemo(() => {
     if (!editSlot || !cls) return subjects
@@ -122,7 +134,7 @@ export default React.memo(function RoutineTab({
     return subjects
   }, [editSlot, cls, effectiveSection, subjects])
 
-  const routine = routineMap.get(`${selectedClass}__${effectiveSection}`)
+  const routine = routineMap.get(`${effectiveClassId}__${effectiveSection}`)
   const defaultDuration = routine?.periodDuration || 40
   const weekendDays = routine?.weekendDays || [5]
 
@@ -211,10 +223,10 @@ export default React.memo(function RoutineTab({
   const getTeacherName = (id: string) => teacherMap.get(id)?.nameEn || id
 
   const handleSaveSlot = () => {
-    if (editSlot && slotForm.subjectId) {
+    if (editSlot && slotForm.subjectId && effectiveClassId) {
       const teacherObj = teacherMap.get(slotForm.teacherId)
       const teacherName = teacherObj ? (isBn ? teacherObj.nameBn || teacherObj.nameEn : teacherObj.nameEn) : ''
-      setRoutineSlot(selectedClass, editSlot.day, editSlot.period, {
+      setRoutineSlot(effectiveClassId, editSlot.day, editSlot.period, {
         ...slotForm,
         teacherName,
         sectionId: effectiveSection,
@@ -225,8 +237,9 @@ export default React.memo(function RoutineTab({
   }
 
   const handlePeriodDurationChange = (val: number) => {
+    if (!effectiveClassId) return
     const safeTotal = Math.max(1, Math.min(20, totalPeriods || 7))
-    updateRoutine(selectedClass, {
+    updateRoutine(effectiveClassId, {
       sectionId: effectiveSection,
       periodDuration: val,
       periodDurations: Array.from({ length: safeTotal }, () => val),
@@ -234,22 +247,25 @@ export default React.memo(function RoutineTab({
   }
 
   const handlePeriodDurationUpdate = (periodIndex: number, val: number) => {
+    if (!effectiveClassId) return
     const newDurations = [...periodDurations]
     while (newDurations.length <= periodIndex) newDurations.push(defaultDuration)
     newDurations[periodIndex] = val
-    updateRoutine(selectedClass, { sectionId: effectiveSection, periodDurations: newDurations })
+    updateRoutine(effectiveClassId, { sectionId: effectiveSection, periodDurations: newDurations })
   }
 
   const toggleWeekend = (dayIndex: number) => {
+    if (!effectiveClassId) return
     const newWeekends = weekendDays.includes(dayIndex) ? weekendDays.filter((d: number) => d !== dayIndex) : [...weekendDays, dayIndex]
-    updateRoutine(selectedClass, { sectionId: effectiveSection, weekendDays: newWeekends })
+    updateRoutine(effectiveClassId, { sectionId: effectiveSection, weekendDays: newWeekends })
   }
 
   const handleCopyDay = () => {
+    if (!effectiveClassId) return
     const sourceSlots = resolvedPeriods[copyFrom] || []
     sourceSlots.forEach((slot: any, periodIdx: number) => {
       if (slot?.subjectId) {
-        setRoutineSlot(selectedClass, copyTo, periodIdx, { ...slot, sectionId: effectiveSection })
+        setRoutineSlot(effectiveClassId, copyTo, periodIdx, { ...slot, sectionId: effectiveSection })
       }
     })
     setShowCopyDay(false)
@@ -260,7 +276,7 @@ export default React.memo(function RoutineTab({
   }
 
   const exportExcel = useCallback(() => {
-    const clsObj = classMap.get(selectedClass)
+    const clsObj = classMap.get(effectiveClassId)
     const secObj = clsObj?.sections.find((s: any) => s.id === effectiveSection)
     const secName = secObj?.name || ''
     const className = isBn ? clsObj?.nameBn : clsObj?.name
@@ -305,7 +321,7 @@ export default React.memo(function RoutineTab({
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'Routine')
     XLSX.writeFile(wb, `routine_${className}_${secName}_${new Date().toISOString().split('T')[0]}.xlsx`)
-  }, [classMap, selectedClass, effectiveSection, activeDays, totalPeriods, resolvedPeriods, institution, isBn])
+  }, [classMap, effectiveClassId, effectiveSection, activeDays, totalPeriods, resolvedPeriods, institution, isBn])
 
   const routineGridData: RoutineGridData = useMemo(() => {
     const periodTimes = Array.from({ length: totalPeriods }, (_, p) => getPeriodTime(p))
@@ -339,7 +355,7 @@ export default React.memo(function RoutineTab({
             {isBn ? 'শ্রেণি নির্বাচন' : 'Select Class'}
           </div>
           <select
-            value={selectedClass}
+            value={effectiveClassId}
             onChange={(e) => {
               setSelectedClass(e.target.value)
               setSelectedSection('')
@@ -833,7 +849,7 @@ export default React.memo(function RoutineTab({
             {canDelete('classes.routine') && (
             <button
               onClick={() => {
-                clearRoutineSlot(selectedClass, editSlot.day, editSlot.period, effectiveSection)
+                clearRoutineSlot(effectiveClassId, editSlot.day, editSlot.period, effectiveSection)
                 setEditSlot(null)
               }}
               style={{
@@ -1021,7 +1037,7 @@ export default React.memo(function RoutineTab({
 
   return (
                           <td key={d.index} style={{ padding: '0.25rem', textAlign: 'center', verticalAlign: 'top' }}>
-                            {canEdit('classes.routine') && (
+                            {canEdit('classes.routine') ? (
                             <button
                               onClick={() => {
                                 setEditSlot({ day: d.index, period: p })
@@ -1061,7 +1077,26 @@ export default React.memo(function RoutineTab({
                                 <span style={{ fontSize: '0.625rem', color: 'var(--text-muted)' }}>+</span>
                               )}
                             </button>
-                            )}
+                            ) : hasSubject ? (
+                              <div
+                                style={{
+                                  width: '100%',
+                                  minHeight: '3rem',
+                                  padding: '0.375rem',
+                                  borderRadius: '0.375rem',
+                                  border: '1px solid var(--purple)',
+                                  background: 'var(--purple-light)',
+                                  textAlign: 'center',
+                                }}
+                              >
+                                <div style={{ fontSize: '0.625rem', fontWeight: 600, color: 'var(--purple)', lineHeight: 1.2 }}>
+                                  {getSubjectName(slot.subjectId)}
+                                </div>
+                                <div style={{ fontSize: '0.5625rem', color: 'var(--text-muted)', marginTop: '0.125rem', lineHeight: 1.2 }}>
+                                  {slot.teacherName || getTeacherName(slot.teacherId)}
+                                </div>
+                              </div>
+                            ) : null}
                           </td>
                         )
                       })}

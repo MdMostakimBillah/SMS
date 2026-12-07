@@ -79,4 +79,53 @@ describe('ClassesPage', () => {
 
     expect(screen.getByText('Class 2')).toBeInTheDocument()
   })
+
+  it('auto-selects first class and renders hydrated routine slots when classes load asynchronously', () => {
+    const props = {
+      routines: [
+        {
+          classId: 'cls-async',
+          sectionId: 'sec-async',
+          periodDuration: 40,
+          weekendDays: [5],
+          periods: [[{ subjectId: 'sub-math', teacherId: 'tch-1', teacherName: 'Karim Sir' }]],
+        },
+      ],
+      teachers: [{ id: 'tch-1', nameEn: 'Karim Sir', status: 'active', subjectIds: ['sub-math'] }],
+      subjects: [{ id: 'sub-math', name: 'Mathematics' }],
+      institution: { startTime: '08:00', endTime: '14:00', breaks: [] },
+      updateRoutine: () => {},
+      setRoutineSlot: () => {},
+      clearRoutineSlot: () => {},
+      isBn: false,
+      isMobile: false,
+    }
+
+    const { rerender } = render(
+      <TestWrapper>
+        <RoutineTab classes={[]} {...props} />
+      </TestWrapper>
+    )
+
+    rerender(
+      <TestWrapper>
+        <RoutineTab
+          classes={[
+            {
+              id: 'cls-async',
+              name: 'Class 8',
+              nameBn: 'অষ্টম',
+              startTime: '08:00',
+              endTime: '14:00',
+              sections: [{ id: 'sec-async', name: 'A' }],
+            },
+          ]}
+          {...props}
+        />
+      </TestWrapper>
+    )
+
+    expect(screen.getByText('Mathematics')).toBeInTheDocument()
+    expect(screen.getByText('Karim Sir')).toBeInTheDocument()
+  })
 })
