@@ -20,6 +20,7 @@ import {
   UserCheck,
   ChevronDown,
   MoreVertical,
+  MessageSquare,
 } from 'lucide-react'
 import { XLSX } from '@/lib/excelExport'
 import { isMale, isFemale, matchesGender, formatGender } from '@/lib/gender'
@@ -32,6 +33,7 @@ import { useAdmissionStore } from '@/store/admissionStore'
 import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
 import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classStore'
 import { PDFOptionsModal } from '@/components/shared/PDFOptionsModal'
+import { SendStudentMessageModal } from '@/pages/students/all/modals/SendStudentMessageModal'
 import { InactivationModal } from '@/components/shared/InactivationModal'
 import { ReactivationModal } from '@/components/shared/ReactivationModal'
 import { generateListPDF } from '@/pages/students/admission/listPdfTemplate'
@@ -64,7 +66,9 @@ export default function AllStudentsPage() {
   }, [syncFromServer])
   const { classes, institution } = useClassStore()
   const isBn = useBn()
-  const { canEdit, canExport } = usePermission()
+  const { canEdit, canExport, canCreate } = usePermission()
+  const canSendMessage = canCreate('messages') || canEdit('students.all')
+  const canShowExport = canExport('students.all')
 
   const scopedClasses = useMemo(() => {
     if (!isOwnClassScope) return classes
@@ -116,6 +120,7 @@ export default function AllStudentsPage() {
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<string[]>([])
   const [showPDF, setShowPDF] = useState(false)
+  const [showSendMessage, setShowSendMessage] = useState(false)
   const [viewSt, setViewSt] = useState<StudentAdmission | null>(null)
   const [showActionMenu, setShowActionMenu] = useState(false)
   const [inactiveTarget, setInactiveTarget] = useState<StudentAdmission | null>(null)
@@ -134,7 +139,7 @@ export default function AllStudentsPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [showActionMenu])
 
-  useScrollLock(showPDF || viewSt !== null || inactiveTarget !== null || reactivateTarget !== null)
+  useScrollLock(showPDF || showSendMessage || viewSt !== null || inactiveTarget !== null || reactivateTarget !== null)
 
   const filtered = useMemo(
     () =>
@@ -298,6 +303,18 @@ export default function AllStudentsPage() {
           students={selected.length > 0 ? filtered.filter((s) => selected.includes(s.id)) : filtered}
           onClose={() => setShowPDF(false)}
           onDownload={handlePDF}
+        />
+      )}
+
+      {showSendMessage && (
+        <SendStudentMessageModal
+          open={showSendMessage}
+          isBn={isBn}
+          filteredStudents={filtered}
+          selectedStudents={filtered.filter((s) => selected.includes(s.id))}
+          classNameMap={classNameMap}
+          institution={institution}
+          onClose={() => setShowSendMessage(false)}
         />
       )}
 
@@ -663,8 +680,10 @@ export default function AllStudentsPage() {
                 </span>
               )}
             </div>
-            <div style={{ position: 'relative', display: 'flex', gap: '0.375rem' }}>
+            {(canShowExport || canSendMessage) && (
+            <div ref={actionMenuRef} style={{ position: 'relative', display: 'flex', gap: '0.375rem' }}>
               <button
+                type="button"
                 onClick={() => setShowActionMenu(!showActionMenu)}
                 className="flex items-center gap-[0.3125rem] px-3 py-[0.4375rem] rounded-lg bg-[var(--brand-light)] border border-[var(--brand)] text-[var(--brand)] text-xs cursor-pointer font-medium"
               >
@@ -674,7 +693,6 @@ export default function AllStudentsPage() {
               </button>
               {showActionMenu && (
                 <div
-                  ref={actionMenuRef}
                   style={{
                     position: 'absolute',
                     top: '100%',
@@ -689,8 +707,9 @@ export default function AllStudentsPage() {
                     overflow: 'hidden',
                   }}
                 >
-                  {canExport('students.all') && (
+                  {canShowExport && (
                     <button
+                      type="button"
                       onClick={() => {
                         exportExcel()
                         setShowActionMenu(false)
@@ -716,37 +735,74 @@ export default function AllStudentsPage() {
                       {isBn ? 'এক্সেল ডাউনলোড' : 'Download Excel'}
                     </button>
                   )}
-                  <div style={{ height: '1px', background: 'var(--border)', margin: '0 0.5rem' }} />
-                  {canExport('students.all') && (
-                    <button
-                      onClick={() => {
-                        setShowPDF(true)
-                        setShowActionMenu(false)
-                      }}
-                      style={{
-                        width: '100%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.5rem',
-                        padding: '0.625rem 0.875rem',
-                        border: 'none',
-                        background: 'transparent',
-                        color: 'var(--text-primary)',
-                        fontSize: '0.8125rem',
-                        cursor: 'pointer',
-                        fontFamily: 'inherit',
-                        textAlign: 'left',
-                      }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--red-light)')}
-                      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                    >
-                      <FileText size={14} style={{ color: 'var(--red)' }} />
-                      {isBn ? 'পিডিএফ ডাউনলোড' : 'Download PDF'}
-                    </button>
+                  {canShowExport && (
+                    <>
+                      <div style={{ height: '1px', background: 'var(--border)', margin: '0 0.5rem' }} />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPDF(true)
+                          setShowActionMenu(false)
+                        }}
+                        style={{
+                          width: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.5rem',
+                          padding: '0.625rem 0.875rem',
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'var(--text-primary)',
+                          fontSize: '0.8125rem',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                          textAlign: 'left',
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--red-light)')}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                      >
+                        <FileText size={14} style={{ color: 'var(--red)' }} />
+                        {isBn ? 'পিডিএফ ডাউনলোড' : 'Download PDF'}
+                      </button>
+                    </>
+                  )}
+                  {canSendMessage && (
+                    <>
+                      {canShowExport && (
+                        <div style={{ height: '1px', background: 'var(--border)', margin: '0 0.5rem' }} />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSendMessage(true)
+                          setShowActionMenu(false)
+                        }}
+                        style={{
+                          width: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.5rem',
+                          padding: '0.625rem 0.875rem',
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'var(--text-primary)',
+                          fontSize: '0.8125rem',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                          textAlign: 'left',
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--brand-light)')}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                      >
+                        <MessageSquare size={14} style={{ color: 'var(--brand)' }} />
+                        {isBn ? 'বার্তা পাঠান' : 'Send Message'}
+                      </button>
+                    </>
                   )}
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
       </div>

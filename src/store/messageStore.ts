@@ -99,6 +99,8 @@ export function sendTemplateSMS(data: {
 interface MessageState {
   messages: Message[]
   addMessage: (m: Message) => void
+  addMessages: (items: Message[]) => void
+  updateMessageStatus: (id: string, status: MessageStatus) => void
   markRead: (id: string) => void
   markAllRead: (inbox: boolean) => void
   deleteMessage: (id: string) => void
@@ -125,6 +127,17 @@ export const useMessageStore = create<MessageState>()(
 
       addMessage: (m) => {
         set((state) => ({ messages: [m, ...state.messages] }))
+        queueMessagesSync(get)
+      },
+      addMessages: (items) => {
+        if (items.length === 0) return
+        set((state) => ({ messages: [...items, ...state.messages] }))
+        queueMessagesSync(get)
+      },
+      updateMessageStatus: (id, status) => {
+        set((state) => ({
+          messages: state.messages.map((m) => (m.id === id ? { ...m, status } : m)),
+        }))
         queueMessagesSync(get)
       },
       markRead: (id) => {

@@ -861,11 +861,17 @@ button {
 
 @keyframes spin {
   from {
-    transform: translate(-50%, -50%) rotate(0deg);
+    transform: rotate(0deg);
   }
   to {
-    transform: translate(-50%, -50%) rotate(360deg);
+    transform: rotate(360deg);
   }
+}
+
+button .animate-spin,
+[role="button"] .animate-spin {
+  transform-origin: center;
+  flex-shrink: 0;
 }
 
 @keyframes sunPulse {
