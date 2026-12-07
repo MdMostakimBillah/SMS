@@ -30,7 +30,7 @@ import {
   resolveEmployeeMetaForUser,
   type EmployeeUserMeta,
 } from '../lib/employeeAuth.js'
-import { SCHOOL_AUTH_SELECT, asCleanString } from '../lib/resolveSchool.js'
+import { SCHOOL_AUTH_SELECT, asCleanString, doesUserBelongToInstitution } from '../lib/resolveSchool.js'
 
 const NO_CONTROL_CHARS = /^[^\x00-\x1f\x7f]+$/
 const NO_NULL_BYTE = /^[^\x00]+$/
@@ -366,13 +366,15 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         return res.status(400).json({ error: 'Validation failed', details: parsed.error.errors })
       }
       const email = parsed.data.email.trim().toLowerCase()
+      const requestedInstitution = asCleanString(parsed.data.institution)
 
-      const user = await findLoginUserWithEmployeeFallback(prisma, parsed.data.email, parsed.data.institution)
+      const user = await findLoginUserWithEmployeeFallback(prisma, parsed.data.email, requestedInstitution)
 
       // Always run a verification to avoid a timing side channel on account existence
       const passwordValid = await verify(user?.passwordHash ?? DUMMY_PASSWORD_HASH, parsed.data.password)
+      const institutionAllowed = doesUserBelongToInstitution(user, requestedInstitution)
 
-      if (!user || !user.isActive || !passwordValid) {
+      if (!user || !user.isActive || !passwordValid || !institutionAllowed) {
         return res.status(401).json({ error: 'Invalid credentials' })
       }
 
@@ -1846,8 +1848,16 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         return res.status(400).json({ error: 'Invalid or expired verification code' })
       }
 
-      const instScope = institution
-        ? { school: { OR: [{ domain: institution }, { id: institution }] } }
+      const requestedInstitution = asCleanString(institution)
+      const instScope = requestedInstitution
+        ? {
+            school: {
+              OR: [
+                { domain: { equals: requestedInstitution, mode: 'insensitive' as const } },
+                { id: requestedInstitution },
+              ],
+            },
+          }
         : {}
 
       // 1. Check existing user
@@ -1855,6 +1865,9 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         where: { email: targetEmail },
         include: { school: { select: SCHOOL_AUTH_SELECT } },
       })
+      if (user && requestedInstitution && !doesUserBelongToInstitution(user, requestedInstitution)) {
+        user = null
+      }
 
       // 2. Check Teacher
       if (!user) {
@@ -1898,15 +1911,15 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         }
       }
 
-      // 4. Check exact Super Admin match from environment configuration only
-      if (!user) {
+      // 4. Check exact Super Admin match from environment configuration only (platform login only)
+      if (!user && !requestedInstitution) {
         const envSuper = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase()
         if (envSuper && targetEmail === envSuper) {
           user = await prisma.user.findFirst({ where: { role: 'super_admin' }, include: { school: { select: SCHOOL_AUTH_SELECT } } })
         }
       }
 
-      if (!user) {
+      if (!user || !doesUserBelongToInstitution(user, requestedInstitution)) {
         return res.status(401).json({ error: 'No active account found for this email' })
       }
 

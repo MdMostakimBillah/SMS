@@ -248,4 +248,77 @@ describe('AuthContext — Phase 7 server restore & Offline-First', () => {
       expect(screen.getByTestId('emp-user')).toHaveTextContent('teacher|ET0001|demo-inst')
     })
   })
+
+  it('rejects another institution employee local account when logging in on /i/msc/login', async () => {
+    // Seed a teacher under school-other AND in unscoped legacy key
+    setSlug('other-school')
+    useTeacherStore.setState({
+      teachers: [
+        {
+          id: 'ET-OTHER',
+          nameEn: 'Other Teacher',
+          nameBn: 'অন্য শিক্ষক',
+          email: 'other@other.bd',
+          phone: '01722000002',
+          designation: 'Lecturer',
+          departmentId: 'dept-1',
+          status: 'active',
+          joiningDate: '2026-01-01',
+        } as any,
+      ],
+    })
+    useUserAccountStore.getState().syncFromTeachers(
+      useTeacherStore.getState().teachers,
+      { id: 'other-school', name: 'Other School', slug: 'other-school' }
+    )
+    localStorage.setItem(
+      'edutech-user-accounts',
+      JSON.stringify({
+        state: {
+          accounts: [
+            {
+              id: 'acc-legacy-other',
+              username: 'ET-OTHER',
+              password: 'OtherPassword99',
+              role: 'teacher',
+              schoolId: 'other-school',
+              staffId: 'ET-OTHER',
+              studentId: 'ET-OTHER',
+              status: 'active',
+            },
+          ],
+        },
+      })
+    )
+    clearSlug()
+
+    // Attempt login on /i/msc/login with other-school employee credentials
+    window.history.pushState({}, '', '/i/msc/login')
+    mockedAuthApi.me.mockRejectedValue(new ApiError('Unauthorized', 401))
+    mockedAuthApi.login.mockRejectedValue(new ApiError('Invalid credentials', 401))
+
+    function CrossSchoolHarness() {
+      const { user, error, login } = useAuth()
+      return (
+        <div>
+          <div data-testid="cross-user">{user ? user.email : 'anonymous'}</div>
+          <div data-testid="cross-error">{error || 'none'}</div>
+          <button onClick={() => { login('ET-OTHER', 'OtherPassword99').catch(() => {}) }}>attempt-cross-login</button>
+        </div>
+      )
+    }
+
+    render(
+      <AuthProvider>
+        <CrossSchoolHarness />
+      </AuthProvider>
+    )
+
+    fireEvent.click(await screen.findByText('attempt-cross-login'))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('cross-error')).toHaveTextContent(/Invalid credentials/i)
+    })
+    expect(screen.getByTestId('cross-user')).toHaveTextContent('anonymous')
+  })
 })

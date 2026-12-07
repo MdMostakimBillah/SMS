@@ -4,8 +4,8 @@ import { Mail, Lock, Eye, EyeOff, LogIn, X, Clock } from 'lucide-react'
 import { BrandLogo } from '@/components/ui/BrandLogo'
 import { useBn } from '@/hooks/useBn'
 import { useAppStore } from '@/store/appStore'
-import { AuthContext } from '@/contexts/AuthContext'
-import { authApi, resolveMediaUrl } from '@/lib/api'
+import { AuthContext, doesLoginUserMatchSlug } from '@/contexts/AuthContext'
+import { authApi, ApiError, resolveMediaUrl } from '@/lib/api'
 import { BackgroundPaths } from '@/components/ui/BackgroundPaths'
 import { BrandLoadingScreen } from '@/components/ui/BrandLoadingScreen'
 import { useSuperAdminStore, type Institution } from '@/store/superAdminStore'
@@ -13,7 +13,7 @@ import { mapPublicSchoolToInstitution } from '@/lib/institutionResolver'
 import { useClassStore, defaultThemeColors, defaultThemeColorsDark, type ThemeColors, mapSchoolToInstitutionSettings } from '@/store/classStore'
 import { setSlug } from '@/lib/storage'
 import { setLocalStorageMode } from '@/lib/storageMode'
-import { applyThemeColors } from '@/hooks/useThemeColors'
+import { applyThemeColors, clearThemeColors } from '@/hooks/useThemeColors'
 import { presets } from '@/components/shared/ColorSettings'
 import { getVaultStatus, vaultReconnect } from '@/lib/vault/vault'
 import { ForgotPasswordModal } from './ForgotPasswordModal'
@@ -139,7 +139,8 @@ function loadInstitutionData(inst: Institution, opts: LoadInstitutionOptions = {
     bannerPosition: prev?.bannerPosition || { x: 0, y: 0 },
   })
   if (effectiveStorageMode === 'local_computer' || effectiveStorageMode === 'local_server') {
-    setLocalStorageMode(effectiveStorageMode, inst.serverUrl || prev?.serverUrl || '')
+    const targetSlug = inst.slug || inst.subdomain || undefined
+    setLocalStorageMode(effectiveStorageMode, inst.serverUrl || prev?.serverUrl || '', targetSlug)
   }
 }
 
@@ -178,9 +179,6 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
         if (res?.school) {
           const s = res.school
           const inst = mapPublicSchoolToInstitution(s, effectiveSubdomain, inStore)
-          if (s.storageMode) {
-            setLocalStorageMode(s.storageMode, s.serverUrl || '')
-          }
           setDbInstitution(inst)
           useSuperAdminStore.getState().addInstitution(inst)
         }
@@ -225,13 +223,24 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
   const [lockoutRemaining, setLockoutRemaining] = useState(getLockoutRemaining())
   const lockoutTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  // Apply institution's language on mount (theme is handled by global appStore)
+  // Apply target institution's language & brand theme on login page without leaking a previous account's colors
   useEffect(() => {
-    if (!institution) return
+    if (!institution) {
+      if (effectiveSubdomain) {
+        clearThemeColors()
+      }
+      return
+    }
     const lang = institution.language || 'en'
     setAppLanguage(lang)
     document.documentElement.dataset.lang = lang
-  }, [institution])
+    const brand = institution.brandColor
+    if (brand) {
+      applyThemeColors(isDark ? generateDarkColors(brand) : generateLightColors(brand))
+    } else {
+      clearThemeColors()
+    }
+  }, [institution, effectiveSubdomain, isDark])
 
   const toggleTheme = () => {
     const next = isDark ? 'light' : 'dark'
@@ -362,12 +371,26 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
     setLoading(true)
 
     try {
+      const routeSlugMatch =
+        typeof window !== 'undefined' && window.location?.pathname
+          ? window.location.pathname.match(/^\/i\/([^/]+)/)
+          : null
+      const routeSlug = routeSlugMatch?.[1] && routeSlugMatch[1] !== 'super-admin' ? routeSlugMatch[1] : undefined
+      const loginInstitutionScope = (subdomain || routeSlug || '').trim() || undefined
+
       let u: any
       if (authCtx?.login) {
-        u = await authCtx.login(email, password)
+        u = await authCtx.login(email, password, undefined, undefined, loginInstitutionScope)
       } else {
-        const res = await authApi.login(email, password)
+        const res = await authApi.login(email, password, undefined, undefined, loginInstitutionScope)
         u = res?.user
+      }
+
+      if (loginInstitutionScope) {
+        if (!u || u.requiresVerification || !doesLoginUserMatchSlug(u, loginInstitutionScope, institution?.id)) {
+          void authApi.logout().catch(() => {})
+          throw new ApiError('Invalid credentials', 401)
+        }
       }
       clearLoginAttempts()
 
@@ -398,7 +421,7 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
         const brand = s.brandColor || '#6366f1'
         const mapped = mapSchoolToInstitutionSettings(s, useClassStore.getState().institution)
         useClassStore.getState().updateInstitution(mapped)
-        setLocalStorageMode(mapped.storageMode || s.storageMode || 'cloud', mapped.serverUrl || s.serverUrl || '')
+        setLocalStorageMode(mapped.storageMode || s.storageMode || 'cloud', mapped.serverUrl || s.serverUrl || '', targetSlug)
         const isCurrentDark = theme === 'dark'
         applyThemeColors(isCurrentDark ? generateDarkColors(brand) : generateLightColors(brand))
       }

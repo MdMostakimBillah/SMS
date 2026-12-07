@@ -15,14 +15,36 @@ export interface PermanentBookmarksRecord {
   updatedAt: number
 }
 
+export interface ScopedStorageConfig {
+  storageMode?: 'cloud' | 'local_computer' | 'local_server'
+  serverUrl?: string
+  folderName?: string
+  telegramBackup?: PermanentTelegramConfig
+  updatedAt?: number
+}
+
 export interface PermanentConfig {
   storageMode?: 'cloud' | 'local_computer' | 'local_server'
   serverUrl?: string
   folderName?: string
   telegramBackup?: PermanentTelegramConfig
   institutionSlug?: string
+  storageByInstitution?: Record<string, ScopedStorageConfig>
   bookmarksByContext?: Record<string, PermanentBookmarksRecord>
   updatedAt?: number
+}
+
+function resolvePermanentSlug(explicitSlug?: string | null): string | null {
+  if (explicitSlug && explicitSlug.trim()) return explicitSlug.trim()
+  try {
+    const s = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_inst_slug') : null
+    if (s && s.trim()) return s.trim()
+    const l = typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_inst_slug') : null
+    if (l && l.trim()) return l.trim()
+  } catch {
+    /* ignore */
+  }
+  return null
 }
 
 const DB_NAME = 'edutech-permanent-config'
@@ -50,14 +72,39 @@ export function getPermanentConfigSync(): PermanentConfig | null {
   return null
 }
 
-export function getPermanentStorageModeSync(): 'cloud' | 'local_computer' | 'local_server' | null {
+export function getPermanentStorageEntrySync(explicitSlug?: string | null): ScopedStorageConfig | null {
   const cfg = getPermanentConfigSync()
-  return cfg?.storageMode ?? null
+  if (!cfg) return null
+  const slug = resolvePermanentSlug(explicitSlug)
+  if (slug) {
+    const scoped = cfg.storageByInstitution?.[slug]
+    if (scoped) return scoped
+    // Legacy single-institution entry only applies if no other institution owns it
+    if (!cfg.institutionSlug || cfg.institutionSlug === slug) {
+      return {
+        ...(cfg.storageMode ? { storageMode: cfg.storageMode } : {}),
+        ...(cfg.serverUrl ? { serverUrl: cfg.serverUrl } : {}),
+        ...(cfg.folderName ? { folderName: cfg.folderName } : {}),
+        ...(cfg.telegramBackup ? { telegramBackup: cfg.telegramBackup } : {}),
+      }
+    }
+    return null
+  }
+  // No slug active (e.g. standalone unit tests without institution context)
+  return {
+    ...(cfg.storageMode ? { storageMode: cfg.storageMode } : {}),
+    ...(cfg.serverUrl ? { serverUrl: cfg.serverUrl } : {}),
+    ...(cfg.folderName ? { folderName: cfg.folderName } : {}),
+    ...(cfg.telegramBackup ? { telegramBackup: cfg.telegramBackup } : {}),
+  }
 }
 
-export function getPermanentTelegramSync(): PermanentTelegramConfig | null {
-  const cfg = getPermanentConfigSync()
-  return cfg?.telegramBackup ?? null
+export function getPermanentStorageModeSync(explicitSlug?: string | null): 'cloud' | 'local_computer' | 'local_server' | null {
+  return getPermanentStorageEntrySync(explicitSlug)?.storageMode ?? null
+}
+
+export function getPermanentTelegramSync(explicitSlug?: string | null): PermanentTelegramConfig | null {
+  return getPermanentStorageEntrySync(explicitSlug)?.telegramBackup ?? null
 }
 
 function openConfigDb(): Promise<IDBDatabase> {
@@ -119,6 +166,26 @@ export async function savePermanentConfig(patch: Partial<PermanentConfig>): Prom
     }
   }
 
+  // Deep-merge per-institution storage map so switching accounts never overwrites another institution's mode
+  if (patch.storageByInstitution) {
+    const prevMap = current.storageByInstitution || {}
+    const nextMap: Record<string, ScopedStorageConfig> = { ...prevMap }
+    for (const [k, v] of Object.entries(patch.storageByInstitution)) {
+      nextMap[k] = {
+        ...(prevMap[k] || {}),
+        ...v,
+        ...(v.telegramBackup
+          ? {
+              telegramBackup: {
+                ...(prevMap[k]?.telegramBackup || { botToken: '', chatId: '', autoBackup: false }),
+                ...v.telegramBackup,
+              },
+            }
+          : {}),
+      }
+    }
+    merged.storageByInstitution = nextMap
+  }
   // Deep-merge per-institution/user bookmarks map so other contexts stay intact
   if (patch.bookmarksByContext) {
     merged.bookmarksByContext = {
@@ -181,8 +248,24 @@ export async function savePermanentBookmarks(
 export async function savePermanentStorageMode(
   mode: 'cloud' | 'local_computer' | 'local_server',
   serverUrl?: string,
-  folderName?: string
+  folderName?: string,
+  explicitSlug?: string | null
 ): Promise<void> {
+  const slug = resolvePermanentSlug(explicitSlug)
+  if (slug) {
+    await savePermanentConfig({
+      institutionSlug: slug,
+      storageByInstitution: {
+        [slug]: {
+          storageMode: mode,
+          ...(serverUrl !== undefined ? { serverUrl } : {}),
+          ...(folderName !== undefined ? { folderName } : {}),
+          updatedAt: Date.now(),
+        },
+      },
+    })
+    return
+  }
   await savePermanentConfig({
     storageMode: mode,
     ...(serverUrl !== undefined ? { serverUrl } : {}),
@@ -191,9 +274,11 @@ export async function savePermanentStorageMode(
 }
 
 export async function savePermanentTelegramConfig(
-  tg: Partial<PermanentTelegramConfig>
+  tg: Partial<PermanentTelegramConfig>,
+  explicitSlug?: string | null
 ): Promise<void> {
-  const current = memConfig?.telegramBackup || getPermanentTelegramSync() || {
+  const slug = resolvePermanentSlug(explicitSlug)
+  const current = (slug ? getPermanentTelegramSync(slug) : null) || memConfig?.telegramBackup || getPermanentTelegramSync() || {
     botToken: '',
     chatId: '',
     autoBackup: false,
@@ -202,6 +287,19 @@ export async function savePermanentTelegramConfig(
   const updated: PermanentTelegramConfig = {
     ...current,
     ...tg,
+  }
+
+  if (slug) {
+    await savePermanentConfig({
+      institutionSlug: slug,
+      storageByInstitution: {
+        [slug]: {
+          telegramBackup: updated,
+          updatedAt: Date.now(),
+        },
+      },
+    })
+    return
   }
 
   await savePermanentConfig({
@@ -215,19 +313,28 @@ export async function savePermanentTelegramConfig(
  * adopt the persistent storageMode and Telegram connection.
  */
 export function applyPermanentConfigToStores(): void {
-  const config = getPermanentConfigSync()
+  const slug = resolvePermanentSlug()
+  const config = getPermanentStorageEntrySync(slug) || (!slug ? getPermanentConfigSync() : null)
   if (!config) return
 
-  // 1. Storage Mode preservation
+  // 1. Storage Mode preservation (scoped cleanly to active institution slug)
   if (config.storageMode) {
     try {
       if (typeof localStorage !== 'undefined') {
+        if (slug) localStorage.setItem(`edutech_storage_mode_${slug}`, config.storageMode)
         localStorage.setItem('edutech_storage_mode', config.storageMode)
-        if (config.serverUrl) localStorage.setItem('edutech_server_url', config.serverUrl)
+        if (config.serverUrl) {
+          if (slug) localStorage.setItem(`edutech_server_url_${slug}`, config.serverUrl)
+          localStorage.setItem('edutech_server_url', config.serverUrl)
+        }
       }
       if (typeof sessionStorage !== 'undefined') {
+        if (slug) sessionStorage.setItem(`edutech_storage_mode_${slug}`, config.storageMode)
         sessionStorage.setItem('edutech_storage_mode', config.storageMode)
-        if (config.serverUrl) sessionStorage.setItem('edutech_server_url', config.serverUrl)
+        if (config.serverUrl) {
+          if (slug) sessionStorage.setItem(`edutech_server_url_${slug}`, config.serverUrl)
+          sessionStorage.setItem('edutech_server_url', config.serverUrl)
+        }
       }
     } catch {
       /* ignore */
@@ -311,21 +418,17 @@ export function applyPermanentConfigToStores(): void {
 
         // Re-populate localStorage keys for settings
         if (typeof localStorage !== 'undefined') {
-          const slug =
-            (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_inst_slug') : null) ||
-            localStorage.getItem('edutech_inst_slug') ||
-            config.institutionSlug ||
-            'demo'
+          const targetSlug = slug || getPermanentConfigSync()?.institutionSlug || 'demo'
 
           const keysToUpdate = [
             'edutech-settings',
-            `edutech-settings_${slug}`,
+            `edutech-settings_${targetSlug}`,
           ]
           const userId =
             (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_user_id') : null) ||
             localStorage.getItem('edutech_user_id')
           if (userId) {
-            keysToUpdate.push(`edutech-settings_${slug}_${userId}`)
+            keysToUpdate.push(`edutech-settings_${targetSlug}_${userId}`)
           }
 
           for (const k of keysToUpdate) {
@@ -474,12 +577,12 @@ export async function initPermanentConfig(): Promise<void> {
   // 1. Load from IndexedDB
   await loadPermanentConfig()
 
-  // 2. Check if a local PC vault handle is already stored in IndexedDB
+  // 2. Restore vault storage mode ONLY for the institution slug that owns the saved vault config
   try {
     const hasHandle = await hasSavedVaultHandle()
-    if (hasHandle) {
-      // If a folder was previously chosen, storage mode is firmly local_computer!
-      await savePermanentStorageMode('local_computer')
+    const savedSlug = getPermanentConfigSync()?.institutionSlug
+    if (hasHandle && savedSlug) {
+      await savePermanentStorageMode('local_computer', undefined, undefined, savedSlug)
     }
   } catch {
     /* ignore */

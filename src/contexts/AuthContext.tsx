@@ -1,14 +1,14 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
 import { authApi, ApiError, type SessionUser } from '@/lib/api'
-import { nsRemove, setUserId, clearUserId, clearSlug, setSlug, getSlug } from '@/lib/storage'
+import { nsRemove, setUserId, stageUserId, loadAllStores, clearUserId, clearSlug, setSlug, getSlug } from '@/lib/storage'
 import { flushPendingBookmarkSync } from '@/lib/bookmarkSync'
 import { useClassStore, mapSchoolToInstitutionSettings, generateLightColors, generateDarkColors } from '@/store/classStore'
 import { useAppStore } from '@/store/appStore'
-import { applyThemeColors } from '@/hooks/useThemeColors'
+import { applyThemeColors, clearThemeColors } from '@/hooks/useThemeColors'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { useUserAccountStore } from '@/store/userAccountStore'
 import { useTeacherStore } from '@/store/teacherStore'
-import { isLocalComputerMode } from '@/lib/storageMode'
+import { isLocalComputerMode, setLocalStorageMode, clearActiveStorageModeKeys } from '@/lib/storageMode'
 import {
   saveOfflineSession,
   getOfflineSession,
@@ -37,7 +37,13 @@ interface AuthContextType {
   /** Re-runs the server session check (used by the connection-error screen). */
   retryRestore: () => void
   updateCurrentUser: (partial: Partial<User>) => void
-  login: (email: string, password: string, securityPin?: string, verificationToken?: string) => Promise<LoginResult | User | void>
+  login: (
+    email: string,
+    password: string,
+    securityPin?: string,
+    verificationToken?: string,
+    institutionSlug?: string
+  ) => Promise<LoginResult | User | void>
   register: (email: string, password: string, name: string, role?: string) => Promise<void>
   logout: () => void
   error: string | null
@@ -150,6 +156,49 @@ function resolveUserSlug(u: User): string {
   )
 }
 
+async function resolveSessionSchoolContext(rawUser: SessionUser, userObj: User): Promise<void> {
+  const prevSlug = getSlug()
+  const userChanged = stageUserId(userObj.email)
+
+  if (rawUser.role === 'super_admin' && typeof sessionStorage !== 'undefined') {
+    const viewingId = sessionStorage.getItem('edutech_viewing_id')
+    if (viewingId) {
+      try {
+        const pubSchool = await authApi.getPublicSchool(viewingId)
+        if (pubSchool?.school) {
+          syncUserSchool(pubSchool.school, { ...rawUser, schoolDomain: pubSchool.school.domain })
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+  } else if (rawUser.role !== 'super_admin' && rawUser.school) {
+    syncUserSchool(rawUser.school, rawUser)
+  } else {
+    const resolved = resolveUserSlug(userObj)
+    if (resolved && resolved !== 'default') {
+      setSlug(resolved)
+    }
+  }
+
+  if (userChanged && getSlug() && getSlug() === prevSlug) {
+    loadAllStores()
+  }
+}
+
+function resolveOfflineSessionContext(offline: { user: User; slug?: string | null }): void {
+  const prevSlug = getSlug()
+  const userChanged = stageUserId(offline.user.email)
+  if (offline.user.school) {
+    syncUserSchool(offline.user.school, offline.user)
+  } else if (offline.slug) {
+    setSlug(offline.slug)
+  }
+  if (userChanged && getSlug() && getSlug() === prevSlug) {
+    loadAllStores()
+  }
+}
+
 export function syncUserSchool(school: any, u: SessionUser | User): void {
   if (!school) return
 
@@ -181,7 +230,14 @@ export function syncUserSchool(school: any, u: SessionUser | User): void {
     }
   }
 
-  if (isLocalComputerMode()) {
+  if (targetSlug) {
+    setSlug(targetSlug)
+  }
+
+  const mapped = mapSchoolToInstitutionSettings(school, useClassStore.getState().institution)
+  setLocalStorageMode(mapped.storageMode || 'cloud', mapped.serverUrl || '', targetSlug)
+
+  if (mapped.storageMode === 'local_computer' || isLocalComputerMode()) {
     const brandColor = school.brandColor || '#6366f1'
     const currentTheme = useAppStore.getState().theme
     const isDark =
@@ -192,20 +248,7 @@ export function syncUserSchool(school: any, u: SessionUser | User): void {
     return
   }
 
-  if (targetSlug) {
-    setSlug(targetSlug)
-  }
-
-  const mapped = mapSchoolToInstitutionSettings(school, useClassStore.getState().institution)
   useClassStore.getState().updateInstitution(mapped)
-  if (typeof sessionStorage !== 'undefined') {
-    sessionStorage.setItem('edutech_storage_mode', mapped.storageMode || 'cloud')
-    sessionStorage.setItem('edutech_server_url', mapped.serverUrl || '')
-  }
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem('edutech_storage_mode', mapped.storageMode || 'cloud')
-    if (mapped.serverUrl) localStorage.setItem('edutech_server_url', mapped.serverUrl)
-  }
 
   const brandColor = school.brandColor || '#6366f1'
   const currentTheme = useAppStore.getState().theme
@@ -236,19 +279,38 @@ export function syncUserSchool(school: any, u: SessionUser | User): void {
   }
 }
 
-function resolveActiveInstitutionSlug(): string | undefined {
+function resolveRouteInstitutionSlug(): string | undefined {
   if (typeof window !== 'undefined' && window.location?.pathname) {
     const match = window.location.pathname.match(/^\/i\/([^/]+)/)
     if (match?.[1] && match[1] !== 'super-admin') {
       return match[1]
     }
   }
-  return (
-    getSlug() ||
-    (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_inst_slug') : null) ||
-    (typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_inst_slug') : null) ||
-    undefined
-  )
+  return undefined
+}
+
+export function doesLoginUserMatchSlug(
+  user: {
+    role?: string | null
+    schoolId?: string | null
+    subdomain?: string | null
+    schoolDomain?: string | null
+    school?: { id?: string | null; domain?: string | null } | null
+  },
+  activeSlug?: string,
+  matchedInstId?: string
+): boolean {
+  const cleanSlug = activeSlug?.trim().toLowerCase()
+  if (!cleanSlug) return true
+  if (user.role === 'super_admin') return false
+
+  const userDomain = (user.schoolDomain || user.subdomain || user.school?.domain || '').trim().toLowerCase()
+  const userSchoolId = (user.school?.id || user.schoolId || '').trim().toLowerCase()
+  if (userDomain) return userDomain === cleanSlug
+  if (userSchoolId) {
+    return userSchoolId === cleanSlug || (!!matchedInstId && userSchoolId === matchedInstId.trim().toLowerCase())
+  }
+  return false
 }
 
 function hydrateLocalAccountStores(activeSlug?: string): void {
@@ -269,7 +331,7 @@ function hydrateLocalAccountStores(activeSlug?: string): void {
     const accKeys = [
       activeSlug ? `edutech-user-accounts_${activeSlug}` : null,
       instMatch?.id ? `edutech-user-accounts_${instMatch.id}` : null,
-      'edutech-user-accounts',
+      !activeSlug ? 'edutech-user-accounts' : null,
     ].filter(Boolean) as string[]
     for (const k of accKeys) {
       try {
@@ -294,7 +356,7 @@ function hydrateLocalAccountStores(activeSlug?: string): void {
     const teacherKeys = [
       activeSlug ? `edutech-teachers_${activeSlug}` : null,
       instMatch?.id ? `edutech-teachers_${instMatch.id}` : null,
-      'edutech-teachers',
+      !activeSlug ? 'edutech-teachers' : null,
     ].filter(Boolean) as string[]
     for (const k of teacherKeys) {
       try {
@@ -374,6 +436,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     nsRemove('institutionSubdomain')
     clearAllIdentityKeys()
     clearOfflineSession()
+    clearActiveStorageModeKeys()
+    clearThemeColors()
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem('edutech_viewing_id')
+      sessionStorage.removeItem('edutech_user_role')
+    }
     clearUserId()
     clearSlug() // resets all institution stores via storage.ts listeners
   }, [])
@@ -394,15 +462,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (isOffline) {
       const offline = getOfflineSession()
       if (offline && isOfflineSessionValid(offline)) {
+        resolveOfflineSessionContext(offline)
         setUser(offline.user)
         setSessionSource('offline_cache')
         loginTimestampRef.current = offline.savedAt
-        setUserId(offline.user.email)
         if (typeof sessionStorage !== 'undefined') {
           sessionStorage.setItem('edutech_user_role', offline.user.role)
-        }
-        if (offline.user.school) {
-          syncUserSchool(offline.user.school, offline.user)
         }
         setRestoreFailed(false)
         setLoading(false)
@@ -413,10 +478,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const res = await authApi.me()
       const userObj = serverUserToUser(res.user)
+      await resolveSessionSchoolContext(res.user, userObj)
       setUser(userObj)
       setSessionSource('server')
       loginTimestampRef.current = Date.now()
-      setUserId(res.user.email)
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.setItem('edutech_user_role', res.user.role)
       }
@@ -426,21 +491,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         slug: resolveUserSlug(userObj),
         role: userObj.role,
       })
-      if (res.user.role === 'super_admin' && typeof sessionStorage !== 'undefined') {
-        const viewingId = sessionStorage.getItem('edutech_viewing_id')
-        if (viewingId) {
-          try {
-            const pubSchool = await authApi.getPublicSchool(viewingId)
-            if (pubSchool?.school) {
-              syncUserSchool(pubSchool.school, { ...res.user, schoolDomain: pubSchool.school.domain })
-            }
-          } catch {
-            /* ignore */
-          }
-        }
-      } else if (res.user.role !== 'super_admin' && res.user.school) {
-        syncUserSchool(res.user.school, res.user)
-      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         const offline = getOfflineSession()
@@ -449,18 +499,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .getState()
             .findAccount(offline.user.staffId || offline.user.studentId || offline.user.email)
           if (!acc || acc.status !== 'locked') {
+            resolveOfflineSessionContext(offline)
             setUser(offline.user)
             setSessionSource('offline_cache')
             loginTimestampRef.current = offline.savedAt
-            setUserId(offline.user.email)
             if (typeof sessionStorage !== 'undefined') {
               sessionStorage.setItem('edutech_user_role', offline.user.role)
-            }
-            if (offline.slug) {
-              setSlug(offline.slug)
-            }
-            if (offline.user.school) {
-              syncUserSchool(offline.user.school, offline.user)
             }
             setRestoreFailed(false)
             return
@@ -476,15 +520,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Network failure, fetch failed, or server unreachable
         const offline = getOfflineSession()
         if (offline && isOfflineSessionValid(offline)) {
+          resolveOfflineSessionContext(offline)
           setUser(offline.user)
           setSessionSource('offline_cache')
           loginTimestampRef.current = offline.savedAt
-          setUserId(offline.user.email)
           if (typeof sessionStorage !== 'undefined') {
             sessionStorage.setItem('edutech_user_role', offline.user.role)
-          }
-          if (offline.user.school) {
-            syncUserSchool(offline.user.school, offline.user)
           }
           setRestoreFailed(false)
         } else {
@@ -581,9 +622,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLockoutRemaining(remaining)
   }, [])
 
-  const login = useCallback(async (email: string, password: string, securityPin?: string, verificationToken?: string) => {
+  const login = useCallback(async (email: string, password: string, securityPin?: string, verificationToken?: string, institutionSlug?: string) => {
     setError(null)
-    const activeSlug = resolveActiveInstitutionSlug()
+    const activeSlug = institutionSlug?.trim() || resolveRouteInstitutionSlug()
+    const instMatchForSlug = activeSlug
+      ? useSuperAdminStore
+          .getState()
+          .institutions.find((i) => i.slug === activeSlug || i.subdomain === activeSlug || i.id === activeSlug)
+      : undefined
 
     if (isCurrentlyLockedOut()) {
       const rem = getLockoutRemaining()
@@ -598,6 +644,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await authApi.login(email, password, securityPin, verificationToken, activeSlug)
 
       if (res.requiresVerification) {
+        if (activeSlug) {
+          throw new ApiError('Invalid credentials', 401)
+        }
         return {
           requiresVerification: true,
           verificationToken: res.verificationToken,
@@ -609,11 +658,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error('Authentication response did not contain user data')
       }
 
+      if (activeSlug && !doesLoginUserMatchSlug(res.user, activeSlug, instMatchForSlug?.id)) {
+        void authApi.logout().catch(() => {})
+        throw new ApiError('Invalid credentials', 401)
+      }
+
       const userObj = serverUserToUser(res.user)
+      await resolveSessionSchoolContext(res.user, userObj)
       setUser(userObj)
       setSessionSource('server')
       loginTimestampRef.current = Date.now()
-      setUserId(res.user.email)
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.setItem('edutech_user_role', res.user.role)
       }
@@ -624,30 +678,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         slug: resolveUserSlug(userObj),
         role: userObj.role,
       })
-      if (res.user.role === 'super_admin' && typeof sessionStorage !== 'undefined') {
-        const viewingId = sessionStorage.getItem('edutech_viewing_id')
-        if (viewingId) {
-          try {
-            const pubSchool = await authApi.getPublicSchool(viewingId)
-            if (pubSchool?.school) {
-              syncUserSchool(pubSchool.school, { ...res.user, schoolDomain: pubSchool.school.domain })
-            }
-          } catch {
-            /* ignore */
-          }
-        }
-      } else if (res.user.role !== 'super_admin' && res.user.school) {
-        syncUserSchool(res.user.school, res.user)
-      }
       return userObj
     } catch (err) {
-      // Local/offline credential fallback for employee (teacher/staff), student & parent accounts
-      hydrateLocalAccountStores(activeSlug)
+      // Local/offline credential fallback strictly scoped to activeSlug when on an institution login page
+      if (activeSlug) {
+        hydrateLocalAccountStores(activeSlug)
+      }
       const inst = useClassStore.getState().institution
+      const allowedSchoolIds = activeSlug
+        ? ([activeSlug, instMatchForSlug?.id].filter(Boolean) as string[])
+        : undefined
 
-      const matchedAccount =
-        useUserAccountStore.getState().findAccount(email, activeSlug) ||
-        useUserAccountStore.getState().findAccount(email)
+      const matchedAccount = allowedSchoolIds
+        ? useUserAccountStore.getState().findAccount(email, allowedSchoolIds)
+        : (!activeSlug ? useUserAccountStore.getState().findAccount(email) : undefined)
       if (matchedAccount && matchedAccount.password === password) {
         if (matchedAccount.status === 'locked') {
           const lockMsg = 'This account has been locked. Please contact your institution.'

@@ -7,7 +7,7 @@ import { useNotificationStore } from '@/store/notificationStore'
 import { useTeacherStore } from '@/store/teacherStore'
 import { usePermissionStore } from '@/store/permissionStore'
 import { useWindowSize } from '@/hooks/useWindowSize'
-import { useThemeColors, applyThemeColors } from '@/hooks/useThemeColors'
+import { useThemeColors, applyThemeColors, clearThemeColors } from '@/hooks/useThemeColors'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { useAuth } from '@/contexts/AuthContext'
 import {
@@ -27,7 +27,7 @@ import { clearSlug, setSlug } from '@/lib/storage'
 import { syncBookmarksWithServerAndLocal } from '@/lib/bookmarkSync'
 import { useBn } from '@/hooks/useBn'
 import { getVaultStatus, subscribeVault, vaultReconnect, type VaultStatus } from '@/lib/vault/vault'
-import { isLocalComputerMode } from '@/lib/storageMode'
+import { isLocalComputerMode, setLocalStorageMode } from '@/lib/storageMode'
 import { completeSwitchToCloudOnClient } from '@/lib/storageMigration'
 import { mapPublicSchoolToInstitution, resolveInstitutionRecord } from '@/lib/institutionResolver'
 import { prefetchAllRoutes } from '@/lib/prefetchRoutes'
@@ -117,14 +117,7 @@ export default function AppLayout() {
             useSuperAdminStore
               .getState()
               .addInstitution(mapPublicSchoolToInstitution(res.school, targetSlug, existing))
-            if (typeof sessionStorage !== 'undefined') {
-              sessionStorage.setItem('edutech_storage_mode', mapped.storageMode || 'cloud')
-              sessionStorage.setItem('edutech_server_url', mapped.serverUrl || '')
-            }
-            if (typeof localStorage !== 'undefined') {
-              localStorage.setItem('edutech_storage_mode', mapped.storageMode || 'cloud')
-              if (mapped.serverUrl) localStorage.setItem('edutech_server_url', mapped.serverUrl)
-            }
+            setLocalStorageMode(mapped.storageMode || 'cloud', mapped.serverUrl || '', targetSlug)
             const brand = res.school.brandColor || '#6366f1'
             const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
             applyThemeColors(isDark ? generateDarkColors(brand) : generateLightColors(brand))
@@ -142,6 +135,8 @@ export default function AppLayout() {
         if (lastSyncedKeyRef.current !== syncKey) {
           lastSyncedKeyRef.current = syncKey
           setSlug(platformSlug)
+          setLocalStorageMode('cloud', '', platformSlug)
+          clearThemeColors()
           useNotificationStore.getState().syncFromServer('super-admin').catch(() => {})
           void syncBookmarksWithServerAndLocal(platformSlug)
         }
@@ -185,7 +180,10 @@ export default function AppLayout() {
           .catch(() => {})
       }
 
-      if (isLocalComputerMode()) {
+      const mapped = mapSchoolToInstitutionSettings(user.school, useClassStore.getState().institution)
+      setLocalStorageMode(mapped.storageMode || 'cloud', mapped.serverUrl || '', targetSlug)
+
+      if (mapped.storageMode === 'local_computer' || isLocalComputerMode()) {
         const brand = user.school.brandColor || '#6366f1'
         const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
         applyThemeColors(isDark ? generateDarkColors(brand) : generateLightColors(brand))
@@ -203,19 +201,7 @@ export default function AppLayout() {
       if (lastSyncedKeyRef.current === syncKey) return
       lastSyncedKeyRef.current = syncKey
 
-      if (targetSlug) {
-        setSlug(targetSlug)
-      }
-      const mapped = mapSchoolToInstitutionSettings(user.school, useClassStore.getState().institution)
       useClassStore.getState().updateInstitution(mapped)
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.setItem('edutech_storage_mode', mapped.storageMode || 'cloud')
-        sessionStorage.setItem('edutech_server_url', mapped.serverUrl || '')
-      }
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('edutech_storage_mode', mapped.storageMode || 'cloud')
-        if (mapped.serverUrl) localStorage.setItem('edutech_server_url', mapped.serverUrl)
-      }
       const brand = user.school.brandColor || '#6366f1'
       const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
       applyThemeColors(isDark ? generateDarkColors(brand) : generateLightColors(brand))
@@ -240,14 +226,7 @@ export default function AppLayout() {
             setSlug(pathSlug)
             const mapped = mapSchoolToInstitutionSettings(res.school, useClassStore.getState().institution)
             useClassStore.getState().updateInstitution(mapped)
-            if (typeof sessionStorage !== 'undefined') {
-              sessionStorage.setItem('edutech_storage_mode', mapped.storageMode || 'cloud')
-              sessionStorage.setItem('edutech_server_url', mapped.serverUrl || '')
-            }
-            if (typeof localStorage !== 'undefined') {
-              localStorage.setItem('edutech_storage_mode', mapped.storageMode || 'cloud')
-              if (mapped.serverUrl) localStorage.setItem('edutech_server_url', mapped.serverUrl)
-            }
+            setLocalStorageMode(mapped.storageMode || 'cloud', mapped.serverUrl || '', pathSlug)
             const brand = res.school.brandColor || '#6366f1'
             const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
             applyThemeColors(isDark ? generateDarkColors(brand) : generateLightColors(brand))
@@ -556,9 +535,12 @@ export default function AppLayout() {
             </div>
             <button
               onClick={() => {
+                clearThemeColors()
                 clearSlug()
                 stopViewing()
                 if (user?.school) {
+                  const platformSlug = user.schoolDomain || user.school.domain || 'edutech'
+                  setLocalStorageMode('cloud', '', platformSlug)
                   const mapped = mapSchoolToInstitutionSettings(user.school, useClassStore.getState().institution)
                   useClassStore.getState().updateInstitution(mapped)
                   const brand = user.school.brandColor || '#6366f1'

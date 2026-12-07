@@ -147,9 +147,14 @@ function sendBrandColorToSW(color: string) {
 }
 
 export function clearThemeColors() {
+  lastAppliedColor = ''
   const styleEl = document.getElementById(STYLE_ID)
   if (styleEl) {
     styleEl.remove()
+  }
+  const metaThemeColor = document.querySelector('meta[name="theme-color"]')
+  if (metaThemeColor) {
+    metaThemeColor.setAttribute('content', '#6366f1')
   }
 }
 

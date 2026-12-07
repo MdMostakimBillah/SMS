@@ -149,31 +149,28 @@ export function generateDarkColors(brandHex: string): ThemeColors {
 }
 
 export function mapSchoolToInstitutionSettings(school: any, current?: InstitutionSettings): InstitutionSettings {
-  const brand = school.brandColor || current?.lightColors?.brand || '#6366f1'
-  const localSettingMode =
-    typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_storage_mode') : null
-  const sessSettingMode =
-    typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_storage_mode') : null
+  const targetSlug = (school.domain || school.slug || '').trim()
+  const currentSlug = (current?.slug || current?.domain || '').trim()
+  const isSameInstitution = Boolean(targetSlug && currentSlug && targetSlug === currentSlug) || (!targetSlug && Boolean(current))
+  const safePrev = isSameInstitution ? current : undefined
+  const brand = school.brandColor || safePrev?.lightColors?.brand || '#6366f1'
 
-  const isLocalComp =
-    school.storageMode === 'local_computer' ||
-    current?.storageMode === 'local_computer' ||
-    localSettingMode === 'local_computer' ||
-    sessSettingMode === 'local_computer'
+  const scopedLocalMode =
+    targetSlug && typeof localStorage !== 'undefined' ? localStorage.getItem(`edutech_storage_mode_${targetSlug}`) : null
+  const scopedSessMode =
+    targetSlug && typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`edutech_storage_mode_${targetSlug}`) : null
 
-  const isLocalServ =
-    school.storageMode === 'local_server' ||
-    current?.storageMode === 'local_server' ||
-    localSettingMode === 'local_server' ||
-    sessSettingMode === 'local_server'
+  const serverExplicitMode =
+    school.storageMode === 'cloud' || school.storageMode === 'local_computer' || school.storageMode === 'local_server'
+      ? (school.storageMode as 'cloud' | 'local_computer' | 'local_server')
+      : null
 
-  const effectiveStorageMode: 'cloud' | 'local_computer' | 'local_server' = isLocalComp
-    ? 'local_computer'
-    : isLocalServ
-    ? 'local_server'
-    : (school.storageMode === 'cloud' || school.storageMode === 'local_computer' || school.storageMode === 'local_server'
-        ? school.storageMode
-        : current?.storageMode || 'cloud')
+  // Trust explicit institution storageMode from DB; only check scoped cache for this exact school if server omits it
+  const scopedMode = scopedSessMode || scopedLocalMode || safePrev?.storageMode || null
+  const effectiveStorageMode: 'cloud' | 'local_computer' | 'local_server' =
+    serverExplicitMode ||
+    (scopedMode === 'cloud' || scopedMode === 'local_computer' || scopedMode === 'local_server' ? scopedMode : 'cloud')
+  const isLocalComp = effectiveStorageMode === 'local_computer'
 
   let schoolSessions: string[] | null = null
   if (school.sessions) {
@@ -207,49 +204,52 @@ export function mapSchoolToInstitutionSettings(school: any, current?: Institutio
       : (resolvedSessions[0] || '2025-26')
 
   return {
-    name: school.name || current?.name || '',
-    nameBn: school.nameBn || current?.nameBn || school.name || '',
+    ...(targetSlug ? { slug: targetSlug, domain: targetSlug } : safePrev?.slug ? { slug: safePrev.slug, domain: safePrev.domain } : {}),
+    name: school.name || safePrev?.name || '',
+    nameBn: school.nameBn || safePrev?.nameBn || school.name || '',
     logo: isLocalComp
-      ? (current?.logo || school.logo || '')
-      : (school.logo !== undefined ? (school.logo || '') : (current?.logo || '')),
+      ? (safePrev?.logo || school.logo || '')
+      : (school.logo !== undefined ? (school.logo || '') : (safePrev?.logo || '')),
     banner: isLocalComp
-      ? (current?.banner || school.banner || '')
-      : (school.banner !== undefined ? (school.banner || '') : (current?.banner || '')),
+      ? (safePrev?.banner || school.banner || '')
+      : (school.banner !== undefined ? (school.banner || '') : (safePrev?.banner || '')),
     bannerPosition: school.bannerPosition
       ? (typeof school.bannerPosition === 'string' ? JSON.parse(school.bannerPosition) : school.bannerPosition)
-      : current?.bannerPosition || { x: 0, y: 0 },
-    brandName: school.brandName || current?.brandName || school.name || 'EduTech',
-    motto: school.motto !== undefined ? (school.motto || '') : (current?.motto || ''),
-    mottoBn: school.mottoBn !== undefined ? (school.mottoBn || '') : (current?.mottoBn || ''),
-    eiin: school.eiin !== undefined ? (school.eiin || '') : (current?.eiin || ''),
-    phone: school.phone !== undefined ? (school.phone || '') : (current?.phone || ''),
-    email: school.email !== undefined ? (school.email || '') : (current?.email || ''),
-    address: school.address !== undefined ? (school.address || '') : (current?.address || ''),
-    addressBn: school.addressBn !== undefined ? (school.addressBn || '') : (current?.addressBn || ''),
-    website: school.website !== undefined ? (school.website || '') : (current?.website || ''),
+      : safePrev?.bannerPosition || { x: 0, y: 0 },
+    brandName: school.brandName || safePrev?.brandName || school.name || 'EduTech',
+    motto: school.motto !== undefined ? (school.motto || '') : (safePrev?.motto || ''),
+    mottoBn: school.mottoBn !== undefined ? (school.mottoBn || '') : (safePrev?.mottoBn || ''),
+    eiin: school.eiin !== undefined ? (school.eiin || '') : (safePrev?.eiin || ''),
+    phone: school.phone !== undefined ? (school.phone || '') : (safePrev?.phone || ''),
+    email: school.email !== undefined ? (school.email || '') : (safePrev?.email || ''),
+    address: school.address !== undefined ? (school.address || '') : (safePrev?.address || ''),
+    addressBn: school.addressBn !== undefined ? (school.addressBn || '') : (safePrev?.addressBn || ''),
+    website: school.website !== undefined ? (school.website || '') : (safePrev?.website || ''),
     subjects: Array.isArray(school.subjects)
       ? school.subjects.map((s: any) => (typeof s === 'string' ? s : s.name))
-      : (current?.subjects || []),
-    startTime: school.startTime || current?.startTime || '07:30',
-    endTime: school.endTime || current?.endTime || '14:30',
+      : (safePrev?.subjects || []),
+    startTime: school.startTime || safePrev?.startTime || '07:30',
+    endTime: school.endTime || safePrev?.endTime || '14:30',
     breaks: school.breaks
       ? (typeof school.breaks === 'string' ? JSON.parse(school.breaks) : school.breaks)
-      : current?.breaks?.length ? current.breaks : [{ id: 'BRK-1', label: 'Tiffin', start: '11:00', end: '11:30' }],
+      : safePrev?.breaks?.length ? safePrev.breaks : [{ id: 'BRK-1', label: 'Tiffin', start: '11:00', end: '11:30' }],
     currentSession: resolvedCurrentSession,
     sessions: resolvedSessions,
     storageMode: effectiveStorageMode,
-    serverUrl: school.serverUrl || current?.serverUrl || '',
-    folderName: school.folderName || current?.folderName || '',
-    storageBytes: (school as any)?.storageBytes ?? (current as any)?.storageBytes ?? 0,
-    mediaCount: (school as any)?.mediaCount ?? (current as any)?.mediaCount ?? 0,
-    expiresAt: school.expiresAt !== undefined ? (school.expiresAt || null) : (current?.expiresAt ?? null),
-    status: school.status || current?.status,
+    serverUrl: school.serverUrl || safePrev?.serverUrl || '',
+    folderName: school.folderName || safePrev?.folderName || '',
+    storageBytes: (school as any)?.storageBytes ?? (safePrev as any)?.storageBytes ?? 0,
+    mediaCount: (school as any)?.mediaCount ?? (safePrev as any)?.mediaCount ?? 0,
+    expiresAt: school.expiresAt !== undefined ? (school.expiresAt || null) : (safePrev?.expiresAt ?? null),
+    status: school.status || safePrev?.status,
     lightColors: generateLightColors(brand),
     darkColors: generateDarkColors(brand),
   }
 }
 
 export interface InstitutionSettings {
+  slug?: string
+  domain?: string
   name: string
   nameBn: string
   logo: string
@@ -1258,8 +1258,9 @@ export const useClassStore = create<ClassState>()(
 )
 
 registerStoreReset(() => {
-  const permMode = getPermanentStorageModeSync()
-  const permTg = getPermanentTelegramSync()
+  const slug = getSlug()
+  const permMode = slug ? getPermanentStorageModeSync(slug) : null
+  const permTg = slug ? getPermanentTelegramSync(slug) : null
   useClassStore.setState({
     institution: {
       ...defaultInstitution,
@@ -1277,7 +1278,7 @@ registerStoreLoad(() => {
   const slug = getSlug()
   try {
     const key = slug ? `edutech-classes_${slug}` : 'edutech-classes'
-    const raw = localStorage.getItem(key) || (slug ? localStorage.getItem('edutech-classes') : null)
+    const raw = localStorage.getItem(key)
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed?.state) {
@@ -1292,9 +1293,17 @@ registerStoreLoad(() => {
           classes: effectiveClasses,
         })
       }
+    } else if (slug) {
+      useClassStore.setState({
+        institution: { ...defaultInstitution },
+        classes: [],
+        routines: [],
+        sessionClasses: {},
+        sessionRoutines: {},
+      })
     }
-    const permMode = getPermanentStorageModeSync()
-    const permTg = getPermanentTelegramSync()
+    const permMode = getPermanentStorageModeSync(slug)
+    const permTg = getPermanentTelegramSync(slug)
     if (permMode || permTg) {
       const current = useClassStore.getState().institution
       useClassStore.setState({

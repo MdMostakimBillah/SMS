@@ -190,4 +190,36 @@ describe('InstitutionLogin credential handling (Phase 6)', () => {
     expect(screen.getByRole('button', { name: /^Sign In$|^সাইন ইন$/i })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Google/i })).toBeNull()
   })
+
+  it('sends the page institution slug to authApi.login and rejects users returned for another institution', async () => {
+    vi.mocked(authApi.login).mockResolvedValue({
+      user: {
+        id: 'u-other-1',
+        email: 'admin@other.bd',
+        name: 'Other Admin',
+        role: 'school_admin',
+        schoolId: 'inst-other',
+        schoolName: 'Other School',
+        schoolDomain: 'other-school',
+        avatar: null,
+      },
+    })
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/i/msc/login']}>
+        <LocationProbe />
+        <InstitutionLogin
+          subdomain="msc"
+          institution={makeInstitution({ id: 'inst-msc', slug: 'msc', subdomain: 'msc' })}
+        />
+      </MemoryRouter>
+    )
+
+    fillAndSubmit(container)
+
+    await screen.findByText(/Invalid credentials\. 4 attempt\(s\) remaining/i, {}, { timeout: 4000 })
+    expect(authApi.login).toHaveBeenCalledWith('admin@demo.bd', SECRET, undefined, undefined, 'msc')
+    expect(authApi.logout).toHaveBeenCalled()
+    expect(currentPath).toBe('/i/msc/login')
+  })
 })

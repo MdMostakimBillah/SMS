@@ -228,8 +228,9 @@ describe('AccountingReportPage — Database and Local PC Support', () => {
   })
 
   it('synchronizes data across all 4 financial stores in database mode', async () => {
-    sessionStorage.setItem('edutech_storage_mode', 'cloud')
     sessionStorage.setItem('edutech_inst_slug', 'demo-school')
+    sessionStorage.setItem('edutech_storage_mode_demo-school', 'cloud')
+    sessionStorage.setItem('edutech_storage_mode', 'cloud')
 
     renderWithAuth(
       <MemoryRouter initialEntries={['/i/demo-school/admin/accounting-report']}>
@@ -249,8 +250,9 @@ describe('AccountingReportPage — Database and Local PC Support', () => {
   })
 
   it('works seamlessly in Local PC mode without requiring backend database', async () => {
-    sessionStorage.setItem('edutech_storage_mode', 'local_computer')
     sessionStorage.setItem('edutech_inst_slug', 'local-school')
+    sessionStorage.setItem('edutech_storage_mode_local-school', 'local_computer')
+    sessionStorage.setItem('edutech_storage_mode', 'local_computer')
 
     renderWithAuth(
       <MemoryRouter initialEntries={['/i/local-school/admin/accounting-report']}>
@@ -281,6 +283,8 @@ describe('AccountingReportPage — Database and Local PC Support', () => {
   })
 
   it('switches between tabs and displays category records properly', async () => {
+    sessionStorage.setItem('edutech_inst_slug', 'local-school')
+    sessionStorage.setItem('edutech_storage_mode_local-school', 'local_computer')
     sessionStorage.setItem('edutech_storage_mode', 'local_computer')
 
     renderWithAuth(

@@ -131,6 +131,42 @@ interface AppState {
   setLicenseHeartbeat: (status: string, payload?: { expiresAt?: string; graceEndsAt?: string }) => void
 }
 
+const DEFAULT_SETTINGS: SettingsState = {
+  timezone: 'UTC+06:00',
+  density: 'default',
+  keyboardShortcuts: true,
+  customShortcuts: {},
+  defaultHomePage: 'dashboard',
+  backupEmail: '',
+  loginAlerts: {
+    login: true,
+    failedAttempts: true,
+    passwordChange: true,
+    newDevice: true,
+  },
+  loginMethod: 'password',
+  twoFactorEnabled: false,
+  notificationPreferences: {
+    email: true,
+    sms: false,
+    push: true,
+    security: true,
+  },
+  telegramBackup: {
+    botToken: '',
+    chatId: '',
+    autoBackup: false,
+  },
+  storageSettings: {
+    mode: 'cloud',
+    serverUrl: '',
+    folderName: '',
+  },
+  licenseKey: '',
+  licenseStatus: 'unlicensed',
+  readOnly: false,
+}
+
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
@@ -148,41 +184,7 @@ export const useAppStore = create<AppState>()(
       studentCardsOrder: [],
       feeCardsOrder: [],
       quickAccessCardsOrder: [],
-      settings: {
-        timezone: 'UTC+06:00',
-        density: 'default',
-        keyboardShortcuts: true,
-        customShortcuts: {},
-        defaultHomePage: 'dashboard',
-        backupEmail: '',
-        loginAlerts: {
-          login: true,
-          failedAttempts: true,
-          passwordChange: true,
-          newDevice: true,
-        },
-        loginMethod: 'password',
-        twoFactorEnabled: false,
-        notificationPreferences: {
-          email: true,
-          sms: false,
-          push: true,
-          security: true,
-        },
-        telegramBackup: {
-          botToken: '',
-          chatId: '',
-          autoBackup: false,
-        },
-        storageSettings: {
-          mode: 'cloud',
-          serverUrl: '',
-          folderName: '',
-        },
-        licenseKey: '',
-        licenseStatus: 'unlicensed',
-        readOnly: false,
-      },
+      settings: { ...DEFAULT_SETTINGS },
 
       setTheme: (theme) => {
         set({ theme })
@@ -417,14 +419,37 @@ function validateLicenseState(key: string): void {
 }
 
 registerStoreReset(() => {
-  useAppStore.setState({ sidebarOpen: false, bookmarks: [], bookmarksUpdatedAt: 0 })
+  useAppStore.setState({
+    theme: 'dark',
+    sidebarOpen: false,
+    pageVisits: [],
+    bookmarks: [],
+    bookmarksUpdatedAt: 0,
+    sidebarOrder: [],
+    teacherCardsOrder: [],
+    studentCardsOrder: [],
+    feeCardsOrder: [],
+    quickAccessCardsOrder: [],
+    settings: { ...DEFAULT_SETTINGS },
+  })
   applyPermanentConfigToStores()
   notifyBookmarkContextReset()
 })
 
 registerStoreLoad(() => {
   const key = getStorageKey('edutech-settings')
-  useAppStore.setState({ bookmarks: [], bookmarksUpdatedAt: 0 })
+  useAppStore.setState({
+    theme: 'dark',
+    pageVisits: [],
+    bookmarks: [],
+    bookmarksUpdatedAt: 0,
+    sidebarOrder: [],
+    teacherCardsOrder: [],
+    studentCardsOrder: [],
+    feeCardsOrder: [],
+    quickAccessCardsOrder: [],
+    settings: { ...DEFAULT_SETTINGS },
+  })
   try {
     let raw = localStorage.getItem(key)
     // Migration: try old key without userId if new key has no data (strip bookmarks so accounts stay isolated)

@@ -79,18 +79,93 @@ export function isLocalServerMode(): boolean {
   return getActiveStorageMode() === 'local_server'
 }
 
+function getActiveInstitutionSlug(): string | null {
+  try {
+    const s = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_inst_slug') : null
+    if (s && s.trim()) return s.trim()
+    const l = typeof localStorage !== 'undefined' ? localStorage.getItem('edutech_inst_slug') : null
+    if (l && l.trim()) return l.trim()
+  } catch {
+    /* ignore */
+  }
+  return null
+}
+
+export function clearActiveStorageModeKeys(): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem('edutech_storage_mode')
+      sessionStorage.removeItem('edutech_server_url')
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('edutech_storage_mode')
+      localStorage.removeItem('edutech_server_url')
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 export function getActiveStorageMode(): StorageMode {
   if (isSuperAdminAccount()) {
     return 'cloud'
   }
 
   try {
-    // 1. Permanent configuration cache (survives localStorage.clear and hard refresh)
-    const permMode = getPermanentStorageModeSync()
-    if (permMode === 'local_computer' || permMode === 'local_server') {
+    const slug = getActiveInstitutionSlug()
+
+    // 1. Institution-scoped permanent configuration cache
+    const permMode = getPermanentStorageModeSync(slug)
+    if (permMode === 'local_computer' || permMode === 'local_server' || permMode === 'cloud') {
       return permMode
     }
 
+    if (slug) {
+      // 2a. Slug-scoped session/local overrides never bleed into other accounts
+      if (typeof sessionStorage !== 'undefined') {
+        const scopedSess = sessionStorage.getItem(`edutech_storage_mode_${slug}`)
+        if (scopedSess === 'local_computer' || scopedSess === 'local_server' || scopedSess === 'cloud') {
+          return scopedSess as StorageMode
+        }
+      }
+      if (typeof localStorage !== 'undefined') {
+        const scopedLoc = localStorage.getItem(`edutech_storage_mode_${slug}`)
+        if (scopedLoc === 'local_computer' || scopedLoc === 'local_server' || scopedLoc === 'cloud') {
+          return scopedLoc as StorageMode
+        }
+        const rawClasses = localStorage.getItem(`edutech-classes_${slug}`)
+        if (rawClasses) {
+          try {
+            const parsed = JSON.parse(rawClasses)
+            const mode = parsed?.state?.institution?.storageMode
+            if (mode === 'cloud' || mode === 'local_computer' || mode === 'local_server') {
+              return mode as StorageMode
+            }
+          } catch { /* ignore */ }
+        }
+      }
+
+      const inst = useClassStore.getState()?.institution as any
+      if (inst && (inst.slug === slug || inst.subdomain === slug || (!inst.slug && !inst.subdomain))) {
+        if (inst.storageMode === 'cloud' || inst.storageMode === 'local_computer' || inst.storageMode === 'local_server') {
+          return inst.storageMode as StorageMode
+        }
+      }
+
+      // 2b. Only treat an active vault folder as local_computer if it belongs to this institution slug
+      try {
+        const vaultStat = getVaultStatus() as any
+        if ((vaultStat.connected || vaultStat.needsReconnect || vaultStat.folderName) && vaultStat.boundSlug === slug) {
+          return 'local_computer'
+        }
+      } catch {
+        /* ignore */
+      }
+
+      return 'cloud'
+    }
+
+    // 3. Fallback for unit-test/no-slug contexts
     if (typeof localStorage !== 'undefined') {
       const loc = localStorage.getItem('edutech_storage_mode')
       if (loc === 'local_computer' || loc === 'local_server') {
@@ -126,23 +201,6 @@ export function getActiveStorageMode(): StorageMode {
       if (loc === 'cloud') {
         return loc as StorageMode
       }
-
-      // Check scoped classes file for institution's configured storageMode
-      const slug =
-        (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_inst_slug') : null) ||
-        localStorage.getItem('edutech_inst_slug')
-      if (slug) {
-        const rawClasses = localStorage.getItem(`edutech-classes_${slug}`)
-        if (rawClasses) {
-          try {
-            const parsed = JSON.parse(rawClasses)
-            const mode = parsed?.state?.institution?.storageMode
-            if (mode === 'cloud' || mode === 'local_computer' || mode === 'local_server') {
-              return mode as StorageMode
-            }
-          } catch { /* ignore */ }
-        }
-      }
     }
 
     const instMode = (useClassStore.getState()?.institution as any)?.storageMode
@@ -164,6 +222,17 @@ export function getActiveServerUrl(): string {
   try {
     const mode = getActiveStorageMode()
     if (mode === 'local_server') {
+      const slug = getActiveInstitutionSlug()
+      if (slug) {
+        if (typeof sessionStorage !== 'undefined') {
+          const scopedUrl = sessionStorage.getItem(`edutech_server_url_${slug}`)
+          if (scopedUrl && scopedUrl.trim()) return scopedUrl.trim().replace(/\/+$/, '')
+        }
+        if (typeof localStorage !== 'undefined') {
+          const scopedLocUrl = localStorage.getItem(`edutech_server_url_${slug}`)
+          if (scopedLocUrl && scopedLocUrl.trim()) return scopedLocUrl.trim().replace(/\/+$/, '')
+        }
+      }
       if (typeof sessionStorage !== 'undefined') {
         const url = sessionStorage.getItem('edutech_server_url')
         if (url && url.trim()) return url.trim().replace(/\/+$/, '')
@@ -190,13 +259,16 @@ export function getActiveServerUrl(): string {
   return ''
 }
 
-export function setLocalServerUrl(url: string): void {
+export function setLocalServerUrl(url: string, explicitSlug?: string | null): void {
   const cleanUrl = url.trim().replace(/\/+$/, '')
-  void savePermanentStorageMode('local_server', cleanUrl)
+  const slug = explicitSlug || getActiveInstitutionSlug()
+  void savePermanentStorageMode('local_server', cleanUrl, undefined, slug)
   if (typeof sessionStorage !== 'undefined') {
+    if (slug) sessionStorage.setItem(`edutech_server_url_${slug}`, cleanUrl)
     sessionStorage.setItem('edutech_server_url', cleanUrl)
   }
   if (typeof localStorage !== 'undefined') {
+    if (slug) localStorage.setItem(`edutech_server_url_${slug}`, cleanUrl)
     localStorage.setItem('edutech_server_url', cleanUrl)
   }
   try {
@@ -218,23 +290,35 @@ export function setLocalServerUrl(url: string): void {
   }
 }
 
-export function setLocalStorageMode(mode?: StorageMode | string | null, serverUrl?: string): void {
+export function setLocalStorageMode(mode?: StorageMode | string | null, serverUrl?: string, explicitSlug?: string | null): void {
   const validMode: StorageMode = (mode === 'local_computer' || mode === 'local_server') ? mode : 'cloud'
   // Super admin account can never switch away from cloud
   const effectiveMode: StorageMode = isSuperAdminAccount() ? 'cloud' : validMode
+  const slug = explicitSlug || getActiveInstitutionSlug()
+  const cleanServerUrl = serverUrl !== undefined ? serverUrl.trim().replace(/\/+$/, '') : undefined
 
-  void savePermanentStorageMode(effectiveMode, serverUrl)
+  void savePermanentStorageMode(effectiveMode, cleanServerUrl, undefined, slug)
 
   if (typeof sessionStorage !== 'undefined') {
+    if (slug) sessionStorage.setItem(`edutech_storage_mode_${slug}`, effectiveMode)
     sessionStorage.setItem('edutech_storage_mode', effectiveMode)
-    if (serverUrl !== undefined) {
-      sessionStorage.setItem('edutech_server_url', serverUrl.trim().replace(/\/+$/, ''))
+    if (cleanServerUrl !== undefined) {
+      if (slug) sessionStorage.setItem(`edutech_server_url_${slug}`, cleanServerUrl)
+      sessionStorage.setItem('edutech_server_url', cleanServerUrl)
+    } else if (effectiveMode === 'cloud') {
+      if (slug) sessionStorage.removeItem(`edutech_server_url_${slug}`)
+      sessionStorage.removeItem('edutech_server_url')
     }
   }
   if (typeof localStorage !== 'undefined') {
+    if (slug) localStorage.setItem(`edutech_storage_mode_${slug}`, effectiveMode)
     localStorage.setItem('edutech_storage_mode', effectiveMode)
-    if (serverUrl !== undefined) {
-      localStorage.setItem('edutech_server_url', serverUrl.trim().replace(/\/+$/, ''))
+    if (cleanServerUrl !== undefined) {
+      if (slug) localStorage.setItem(`edutech_server_url_${slug}`, cleanServerUrl)
+      localStorage.setItem('edutech_server_url', cleanServerUrl)
+    } else if (effectiveMode === 'cloud') {
+      if (slug) localStorage.removeItem(`edutech_server_url_${slug}`)
+      localStorage.removeItem('edutech_server_url')
     }
   }
   try {

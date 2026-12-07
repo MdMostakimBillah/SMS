@@ -9,8 +9,10 @@ import {
   getActiveStorageMode,
   setLocalStorageMode,
 } from './storageMode'
-import { useClassStore } from '@/store/classStore'
+import { useClassStore, mapSchoolToInstitutionSettings } from '@/store/classStore'
 import { useAppStore } from '@/store/appStore'
+import { setSlug, clearSlug } from './storage'
+import { applyThemeColors, clearThemeColors } from '@/hooks/useThemeColors'
 
 describe('storageMode isolation and super admin restrictions', () => {
   beforeEach(() => {
@@ -110,5 +112,55 @@ describe('storageMode isolation and super admin restrictions', () => {
     expect(canSwitchToLocalPc('cloud')).toBe(true)
     expect(requiresApprovalForModeSwitch('cloud', 'local_computer')).toBe(false)
     expect(requiresApprovalForModeSwitch('local_computer', 'cloud')).toBe(false)
+  })
+
+  it('isolates Local PC vs Provider Cloud storage modes and theme colors when switching accounts in same browser', () => {
+    sessionStorage.setItem('edutech_user_role', 'school_admin')
+
+    // 1. Account A uses Local PC storage + emerald brand color
+    setSlug('school-local-a')
+    setLocalStorageMode('local_computer', '', 'school-local-a')
+    const mappedA = mapSchoolToInstitutionSettings({
+      id: 'id-a',
+      domain: 'school-local-a',
+      name: 'Local School A',
+      storageMode: 'local_computer',
+      brandColor: '#10b981',
+    })
+    useClassStore.getState().updateInstitution(mappedA)
+    applyThemeColors(mappedA.lightColors!)
+
+    expect(getActiveStorageMode()).toBe('local_computer')
+    expect(document.getElementById('edutech-custom-colors')?.textContent).toContain('#10b981')
+
+    // 2. Switch to Account B in Provider Cloud (no brand color set -> defaults to #6366f1, must NOT inherit A's #10b981 or local_computer!)
+    setSlug('school-cloud-b')
+    const mappedB = mapSchoolToInstitutionSettings(
+      {
+        id: 'id-b',
+        domain: 'school-cloud-b',
+        name: 'Cloud School B',
+        storageMode: 'cloud',
+        brandColor: null,
+      },
+      mappedA
+    )
+    setLocalStorageMode(mappedB.storageMode, '', 'school-cloud-b')
+    useClassStore.getState().updateInstitution(mappedB)
+    applyThemeColors(mappedB.lightColors!)
+
+    expect(mappedB.storageMode).toBe('cloud')
+    expect(getActiveStorageMode()).toBe('cloud')
+    expect(mappedB.lightColors?.brand).toBe('#6366f1')
+    expect(document.getElementById('edutech-custom-colors')?.textContent).toContain('#6366f1')
+    expect(document.getElementById('edutech-custom-colors')?.textContent).not.toContain('#10b981')
+
+    // 3. Switch back to Account A -> still preserved as local_computer
+    setSlug('school-local-a')
+    expect(getActiveStorageMode()).toBe('local_computer')
+
+    clearThemeColors()
+    expect(document.getElementById('edutech-custom-colors')).toBeNull()
+    clearSlug()
   })
 })

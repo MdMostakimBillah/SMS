@@ -96,6 +96,19 @@ function getUserId(): string | null {
   }
 }
 
+export function stageUserId(userId: string): boolean {
+  const prev = getUserId()
+  if (prev === userId) return false
+  flushPendingWrites()
+  try {
+    sessionStorage.setItem('edutech_user_id', userId)
+  } catch { /* ignore */ }
+  try {
+    localStorage.setItem('edutech_user_id', userId)
+  } catch { /* ignore */ }
+  return true
+}
+
 export function setUserId(userId: string): void {
   const prev = getUserId()
   try {
@@ -241,21 +254,30 @@ let loadedSlug: string | null = null
 export function setSlug(slug: string): void {
   const current = getSlug()
   const needsReload = loadedSlug !== slug
+  if (current === slug && !needsReload) return
+  flushPendingWrites()
   try {
     sessionStorage.setItem('edutech_inst_slug', slug)
     localStorage.setItem('edutech_inst_slug', slug)
   } catch { /* ignore */ }
-  if (current === slug && !needsReload) return
   loadedSlug = slug
+  if (current !== slug) {
+    resetAllStores()
+  }
   slugListeners.forEach((cb) => cb(slug))
   loadAllStores()
 }
 
 export function clearSlug(): void {
+  flushPendingWrites()
   loadedSlug = null
   try {
     sessionStorage.removeItem('edutech_inst_slug')
+    sessionStorage.removeItem('edutech_school_domain')
+    sessionStorage.removeItem('edutech_school_id')
     localStorage.removeItem('edutech_inst_slug')
+    localStorage.removeItem('edutech_school_domain')
+    localStorage.removeItem('edutech_school_id')
   } catch { /* ignore */ }
   slugListeners.forEach((cb) => cb(null))
   resetAllStores()

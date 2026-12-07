@@ -58,6 +58,32 @@ export function asCleanString(value: unknown): string | undefined {
 }
 
 /**
+ * Verify that an authenticated account is allowed to log in from the requested
+ * institution login page (`/i/:slug/login`). Platform `super_admin` accounts and
+ * users belonging to any other institution are rejected cleanly.
+ */
+export function doesUserBelongToInstitution(
+  user:
+    | {
+        role?: string | null
+        schoolId?: string | null
+        school?: { id?: string | null; domain?: string | null } | null
+      }
+    | null
+    | undefined,
+  requestedInstitution?: string | null
+): boolean {
+  const cleanInst = asCleanString(requestedInstitution)?.toLowerCase()
+  if (!cleanInst) return true
+  if (!user) return false
+  if (user.role === 'super_admin') return false
+
+  const schoolId = user.school?.id?.trim().toLowerCase() || user.schoolId?.trim().toLowerCase() || ''
+  const schoolDomain = user.school?.domain?.trim().toLowerCase() || ''
+  return schoolDomain === cleanInst || schoolId === cleanInst
+}
+
+/**
  * Shared institution lookup helper.
  * Unifies resolution by query params (schoolId / slug / domain), authenticated request context,
  * or session token. Avoids redundant duplicate database queries across route handlers.

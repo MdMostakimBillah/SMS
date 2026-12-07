@@ -57,7 +57,7 @@ interface UserAccountState {
   bulkSetStatus: (accountIds: string[], status: AccountStatus) => void
   syncFromStudents: (students: StudentAdmission[], school: { id: string; name: string; slug?: string }) => void
   syncFromTeachers: (teachers: Teacher[], school: { id: string; name: string; slug?: string }, departments?: Department[]) => void
-  findAccount: (identifier: string, schoolId?: string) => UserAccount | undefined
+  findAccount: (identifier: string, schoolId?: string | string[]) => UserAccount | undefined
 }
 
 export const useUserAccountStore = create<UserAccountState>()(
@@ -270,9 +270,14 @@ export const useUserAccountStore = create<UserAccountState>()(
           (Boolean(a.phone) && a.phone.trim().toLowerCase() === clean) ||
           (Boolean(a.email) && a.email.toLowerCase() === clean)
 
-        if (schoolId) {
-          const scoped = accounts.find((a) => (!a.schoolId || a.schoolId === schoolId) && matchFields(a))
-          if (scoped) return scoped
+        const allowed = (Array.isArray(schoolId) ? schoolId : [schoolId])
+          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+          .map((id) => id.trim().toLowerCase())
+
+        if (allowed.length > 0) {
+          return accounts.find(
+            (a) => (!a.schoolId || allowed.includes(a.schoolId.trim().toLowerCase())) && matchFields(a)
+          )
         }
         return accounts.find(matchFields)
       },
@@ -292,7 +297,7 @@ registerStoreLoad(() => {
   const slug = getSlug()
   try {
     const key = slug ? `edutech-user-accounts_${slug}` : 'edutech-user-accounts'
-    const raw = localStorage.getItem(key) || (slug ? localStorage.getItem('edutech-user-accounts') : null)
+    const raw = localStorage.getItem(key)
     if (raw) {
       const parsed = JSON.parse(raw)
       const st = parsed?.state || parsed

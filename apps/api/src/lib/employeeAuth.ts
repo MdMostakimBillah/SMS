@@ -1,6 +1,11 @@
 import type { PrismaClient, Teacher, User } from '@prisma/client'
 import { hash } from '@node-rs/argon2'
-import { SCHOOL_AUTH_SELECT, type SchoolAuthSummary } from './resolveSchool.js'
+import {
+  SCHOOL_AUTH_SELECT,
+  asCleanString,
+  doesUserBelongToInstitution,
+  type SchoolAuthSummary,
+} from './resolveSchool.js'
 
 export const EMPLOYEE_ARGON2_OPTIONS = {
   algorithm: 2,
@@ -136,16 +141,26 @@ export async function findLoginUserWithEmployeeFallback(
 ): Promise<(User & { school: SchoolAuthSummary | null }) | null> {
   const clean = typeof rawIdentifier === 'string' ? rawIdentifier.replace(/\0/g, '').trim() : ''
   const cleanLower = clean.toLowerCase()
+  const cleanInst = asCleanString(institutionSlug)
   if (!cleanLower) return null
 
   const directUser = await prisma.user.findUnique({
     where: { email: cleanLower },
     include: { school: { select: SCHOOL_AUTH_SELECT } },
   })
-  if (directUser) return directUser
+  if (directUser && (!cleanInst || doesUserBelongToInstitution(directUser, cleanInst))) {
+    return directUser
+  }
 
-  const schoolScope = institutionSlug
-    ? { school: { OR: [{ domain: institutionSlug }, { id: institutionSlug }] } }
+  const schoolScope = cleanInst
+    ? {
+        school: {
+          OR: [
+            { domain: { equals: cleanInst, mode: 'insensitive' as const } },
+            { id: cleanInst },
+          ],
+        },
+      }
     : {}
 
   const matchedTeacher = await prisma.teacher.findFirst({

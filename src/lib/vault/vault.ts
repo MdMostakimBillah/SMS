@@ -20,6 +20,8 @@ import {
   savePermanentConfigToVaultHandle,
   loadPermanentConfigFromVaultHandle,
   applyPermanentConfigToStores,
+  getPermanentConfigSync,
+  getPermanentStorageModeSync,
 } from '../permanentConfig'
 import {
   registerVaultHooks,
@@ -70,6 +72,7 @@ export interface VaultStatus {
   connected: boolean
   needsReconnect: boolean
   folderName: string | null
+  boundSlug?: string | null
   busy: boolean
   error: string | null
   lastSyncAt: number | null
@@ -87,6 +90,7 @@ let status: VaultStatus = {
   connected: false,
   needsReconnect: false,
   folderName: null,
+  boundSlug: null,
   busy: false,
   error: null,
   lastSyncAt: null,
@@ -2497,9 +2501,30 @@ function stopWatcher(): void {
 // ---------------------------------------------------------------------------
 
 async function activate(savedHandle: VfsDirectoryHandle, seedIfEmpty: boolean): Promise<void> {
+  const activeSlug = currentSlug()
+  const diskCfg = await loadPermanentConfigFromVaultHandle(savedHandle, activeSlug || undefined).catch(() => null)
+  const resolvedBoundSlug = diskCfg?.institutionSlug || getPermanentConfigSync()?.institutionSlug || activeSlug || null
+
+  // If the user is currently signed in to a DIFFERENT institution (e.g. Cloud school),
+  // do NOT attach this folder's vault hooks or force local_computer mode onto that session.
+  if (activeSlug && resolvedBoundSlug && activeSlug !== resolvedBoundSlug) {
+    emit({
+      connected: false,
+      needsReconnect: true,
+      folderName: savedHandle.name,
+      boundSlug: resolvedBoundSlug,
+      error: null,
+    })
+    return
+  }
+
   handle = savedHandle
   exportedImageHashCache.clear()
-  void savePermanentStorageMode('local_computer', undefined, savedHandle.name)
+  if (resolvedBoundSlug) {
+    void savePermanentStorageMode('local_computer', undefined, savedHandle.name, resolvedBoundSlug)
+  } else {
+    void savePermanentStorageMode('local_computer', undefined, savedHandle.name)
+  }
   registerVaultHooks({ onWrite: handleStoreWrite, onRemove: (k) => void handleStoreRemove(k) })
   const applied = await hydrateFromVault()
   if (seedIfEmpty && applied === 0) await seedVaultFromStorage()
@@ -2509,6 +2534,7 @@ async function activate(savedHandle: VfsDirectoryHandle, seedIfEmpty: boolean): 
     connected: true,
     needsReconnect: false,
     folderName: savedHandle.name,
+    boundSlug: resolvedBoundSlug,
     error: null,
     lastSyncAt: Date.now(),
   })
@@ -2523,12 +2549,22 @@ export async function vaultInit(): Promise<void> {
   const saved = await loadVaultHandle()
   if (!saved) return
 
-  // Automatically mark local_computer mode since a local PC folder handle is registered in IndexedDB
-  try {
-    localStorage.setItem('edutech_storage_mode', 'local_computer')
-    sessionStorage.setItem('edutech_storage_mode', 'local_computer')
-    void savePermanentStorageMode('local_computer', undefined, saved.name)
-  } catch { /* ignore */ }
+  const activeSlug = currentSlug()
+  const diskCfg = await loadPermanentConfigFromVaultHandle(saved, activeSlug || undefined).catch(() => null)
+  const resolvedBoundSlug = diskCfg?.institutionSlug || getPermanentConfigSync()?.institutionSlug || null
+
+  // Only register local_computer mode for the specific institution that owns this vault handle
+  if (resolvedBoundSlug) {
+    try {
+      void savePermanentStorageMode('local_computer', undefined, saved.name, resolvedBoundSlug)
+    } catch { /* ignore */ }
+  }
+
+  // If another institution is currently active (e.g. Cloud), keep the vault suspended until switching back
+  if (activeSlug && resolvedBoundSlug && activeSlug !== resolvedBoundSlug) {
+    emit({ connected: false, needsReconnect: true, folderName: saved.name, boundSlug: resolvedBoundSlug })
+    return
+  }
 
   const hasWrite = await hasPermission(saved, 'readwrite')
   if (hasWrite) {
@@ -2547,13 +2583,14 @@ export async function vaultInit(): Promise<void> {
       connected: true,
       needsReconnect: true,
       folderName: saved.name,
+      boundSlug: resolvedBoundSlug,
       error: null,
       lastSyncAt: Date.now(),
     })
     return
   }
 
-  emit({ needsReconnect: true, folderName: saved.name })
+  emit({ needsReconnect: true, folderName: saved.name, boundSlug: resolvedBoundSlug })
 }
 
 /** User gesture required. Pick a folder and start syncing into it. */
@@ -2618,7 +2655,7 @@ export async function vaultDisconnect(): Promise<void> {
   exportedImageHashCache.clear()
   clearVaultHooks()
   await clearVaultHandle()
-  emit({ connected: false, needsReconnect: false, folderName: null, lastSyncAt: null })
+  emit({ connected: false, needsReconnect: false, folderName: null, boundSlug: null, lastSyncAt: null })
 }
 
 /**
@@ -2715,10 +2752,32 @@ export async function readBookmarksFromVaultFolder(
   return null
 }
 
-// Re-hydrate when the active institution changes (multi-tenant folders).
+// Re-hydrate ONLY when switching to the institution that owns this vault;
+// suspend vault hooks cleanly if switching to another institution (e.g. Cloud) or logging out.
 let lastHydratedSlug: string | null = null
 onSlugChange((newSlug) => {
-  if (handle && newSlug && newSlug !== lastHydratedSlug) {
+  if (!newSlug) {
+    stopWatcher()
+    clearVaultHooks()
+    handle = null
+    isVaultHydrated = false
+    lastHydratedSlug = null
+    emit({ connected: false })
+    return
+  }
+
+  const bound = status.boundSlug
+  const permMode = getPermanentStorageModeSync(newSlug)
+  if ((bound && bound !== newSlug) || permMode === 'cloud') {
+    stopWatcher()
+    clearVaultHooks()
+    handle = null
+    isVaultHydrated = false
+    emit({ connected: false })
+    return
+  }
+
+  if (handle && newSlug !== lastHydratedSlug) {
     lastHydratedSlug = newSlug
     void hydrateFromVault()
   }
