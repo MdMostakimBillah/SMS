@@ -146,6 +146,7 @@ describe('DuesTab Filters and Table', () => {
       payments: mockPayments,
       waiverEntries: [],
       studentWaivers: [],
+      syncFromServer: vi.fn().mockResolvedValue(undefined),
     })
   })
 
@@ -276,13 +277,17 @@ describe('DuesTab Send Message Action & Auto Due Calculation', () => {
   } as AuthContextType
 
   beforeEach(() => {
+    vi.restoreAllMocks()
     localStorage.clear()
     sessionStorage.clear()
     useMessageStore.persist.clearStorage()
     useMessageStore.setState({ messages: [] })
     useMessageTemplateStore.persist.clearStorage()
     useSmsStore.persist.clearStorage()
-    useSmsStore.setState({ institutionBalances: {} })
+    useSmsStore.setState({
+      institutionBalances: {},
+      fetchInstitutionBalance: vi.fn().mockResolvedValue(undefined),
+    })
     useFeeStore.persist.clearStorage()
 
     useClassStore.setState({
@@ -442,6 +447,7 @@ describe('DuesTab Send Message Action & Auto Due Calculation', () => {
       ],
       waiverEntries: [],
       studentWaivers: [],
+      syncFromServer: vi.fn().mockResolvedValue(undefined),
     })
   })
 
