@@ -11,6 +11,7 @@ import { useAppStore } from '@/store/appStore'
 import { useMessageStore } from '@/store/messageStore'
 import { useMessageTemplateStore } from '@/store/messageTemplateStore'
 import { useSmsStore } from '@/store/smsStore'
+import { useFeeStore } from '@/store/feeStore'
 import type { StudentAdmission } from '@/pages/students/admission/types'
 
 if (!window.matchMedia) {
@@ -163,6 +164,8 @@ describe('AllStudentsPage Send Message Action & Template Selection', () => {
     useMessageTemplateStore.persist.clearStorage()
     useSmsStore.persist.clearStorage()
     useSmsStore.setState({ institutionBalances: {} })
+    useFeeStore.persist.clearStorage()
+    useFeeStore.setState({ structures: [], payments: [], waivers: [] })
 
     useClassStore.setState({
       institution: {
@@ -278,5 +281,134 @@ describe('AllStudentsPage Send Message Action & Template Selection', () => {
 
     expect(screen.getByText(/Insufficient SMS balance!/i)).toBeInTheDocument()
     expect(useMessageStore.getState().messages).toHaveLength(0)
+  })
+
+  it('auto-calculates each selected student fee due including current month for Due Payment template with zero manual input', async () => {
+    const now = new Date()
+    const curYear = now.getFullYear()
+    const curMonthIdx = now.getMonth()
+    const prevMonthDate = new Date(curYear, curMonthIdx - 1, 1)
+    const billingTwoMonths = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}-01`
+    const prevForMonth = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}`
+    const curForMonth = `${curYear}-${String(curMonthIdx + 1).padStart(2, '0')}`
+
+    useFeeStore.setState({
+      structures: [
+        {
+          id: 'fs-tuition',
+          name: 'Tuition Fee',
+          nameBn: 'টিউশন ফি',
+          class: 'Class 5',
+          academicYear: '2026',
+          amount: 1000,
+          description: '',
+          descriptionBn: '',
+          isActive: true,
+          type: 'monthly',
+          createdAt: '2026-01-01',
+        },
+      ],
+      payments: [
+        // STU-2 paid previous month only, owes current month (1000)
+        {
+          id: 'pay-karim-prev',
+          studentId: 'STU-2',
+          feeStructureId: 'fs-tuition',
+          amount: 1000,
+          discount: 0,
+          paidAt: `${prevForMonth}-05`,
+          forMonth: prevForMonth,
+          method: 'cash',
+          reference: '',
+          note: '',
+          collectedBy: 'Admin',
+          createdAt: `${prevForMonth}-05`,
+        },
+        // STU-3 paid both previous + current month (0 due)
+        {
+          id: 'pay-paid-prev',
+          studentId: 'STU-3',
+          feeStructureId: 'fs-tuition',
+          amount: 1000,
+          discount: 0,
+          paidAt: `${prevForMonth}-05`,
+          forMonth: prevForMonth,
+          method: 'cash',
+          reference: '',
+          note: '',
+          collectedBy: 'Admin',
+          createdAt: `${prevForMonth}-05`,
+        },
+        {
+          id: 'pay-paid-cur',
+          studentId: 'STU-3',
+          feeStructureId: 'fs-tuition',
+          amount: 1000,
+          discount: 0,
+          paidAt: `${curForMonth}-05`,
+          forMonth: curForMonth,
+          method: 'cash',
+          reference: '',
+          note: '',
+          collectedBy: 'Admin',
+          createdAt: `${curForMonth}-05`,
+        },
+      ],
+      waivers: [],
+    })
+
+    useAdmissionStore.setState({
+      students: [
+        { ...mkStudent('STU-1', 'Rahim Mia', 'Class 5', 'A', '01711111111'), billingDate: billingTwoMonths },
+        { ...mkStudent('STU-2', 'Karim Mia', 'Class 5', 'A', '01722222222'), billingDate: billingTwoMonths },
+        { ...mkStudent('STU-3', 'Sadia Akter', 'Class 5', 'A', '01733333333'), billingDate: billingTwoMonths },
+      ],
+      serverSynced: true,
+    })
+
+    const authValue: AuthContextType = {
+      user: { id: 'admin-1', name: 'Principal', email: 'admin@school.bd', role: 'admin' },
+      loading: false,
+      restoreFailed: false,
+      login: async () => {},
+      logout: async () => {},
+      retryRestore: async () => {},
+      updateUser: () => {},
+    }
+
+    render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter>
+          <AllStudentsPage />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Action/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Send Message/i }))
+
+    // Select Due Payment template
+    const templateSelect = screen.getByLabelText(/Select Template/i) as HTMLSelectElement
+    fireEvent.change(templateSelect, { target: { value: 'TPL-DUE-001' } })
+
+    // No manual inputs should be required
+    expect(screen.queryByPlaceholderText(/Enter Due Amount/i)).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(/Enter Month/i)).not.toBeInTheDocument()
+
+    // Live preview automatically shows Rahim's calculated due (2000 BDT)
+    expect(screen.getByText(/outstanding balance of 2000 BDT/i)).toBeInTheDocument()
+
+    // Sends immediately to the 2 students with due > 0 (skips fully-paid Sadia)
+    fireEvent.click(screen.getByRole('button', { name: /Send Message \(2\)/i }))
+    expect(await screen.findByText(/Message sent successfully for 2 student\(s\)!/i)).toBeInTheDocument()
+
+    const saved = useMessageStore.getState().messages
+    expect(saved).toHaveLength(2)
+    const msgRahim = saved.find((m) => m.studentId === 'STU-1')
+    const msgKarim = saved.find((m) => m.studentId === 'STU-2')
+    expect(msgRahim?.body).toContain('2000 BDT')
+    expect(msgKarim?.body).toContain('1000 BDT')
+    expect(msgKarim?.body).toContain('Paid: 1000 BDT')
+    expect(saved.find((m) => m.studentId === 'STU-3')).toBeUndefined()
   })
 })

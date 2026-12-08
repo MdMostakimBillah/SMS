@@ -1,4 +1,5 @@
 import { normalizePhoneNumber } from '@/lib/smsGateway'
+import type { StudentFeeDueSummary } from '@/lib/studentFeeDues'
 import type { StudentAdmission } from '@/pages/students/admission/types'
 import type { TemplateTrigger } from '@/store/messageTemplateStore'
 
@@ -18,6 +19,25 @@ export const AUTO_STUDENT_TEMPLATE_VARS = new Set([
   'subject',
 ])
 
+/** Fee/due placeholders auto-calculated per student when a fee or due template is selected. */
+export const AUTO_STUDENT_FEE_VARS = new Set([
+  'fee_name',
+  'amount',
+  'total_fee',
+  'paid_amount',
+  'due_amount',
+  'discount',
+  'fine',
+  'late_fee',
+  'month',
+  'due_date',
+  'days_overdue',
+  'receipt_no',
+  'payment_date',
+  'payment_method',
+  'transaction_id',
+])
+
 export type StudentPhoneTarget = 'primary' | 'father'
 
 export interface BuildStudentTemplateVarsOptions {
@@ -25,6 +45,7 @@ export interface BuildStudentTemplateVarsOptions {
   classLabel?: string
   isBn?: boolean
   now?: Date
+  feeDue?: StudentFeeDueSummary
   customValues?: Record<string, string>
 }
 
@@ -35,7 +56,7 @@ export function buildStudentTemplateVars(
   student: StudentAdmission,
   options: BuildStudentTemplateVarsOptions = {}
 ): Record<string, string> {
-  const { schoolName = 'Institution', classLabel, isBn = false, now = new Date(), customValues = {} } = options
+  const { schoolName = 'Institution', classLabel, isBn = false, now = new Date(), feeDue, customValues = {} } = options
 
   const studentName = isBn
     ? student.nameBn || student.nameEn || student.id
@@ -65,6 +86,24 @@ export function buildStudentTemplateVars(
     time: timeStr,
   }
 
+  if (feeDue) {
+    resolved.fee_name = feeDue.feeNamesText
+    resolved.amount = String(feeDue.dueAmount > 0 ? feeDue.dueAmount : feeDue.paidAmount)
+    resolved.total_fee = String(feeDue.totalFee)
+    resolved.paid_amount = String(feeDue.paidAmount)
+    resolved.due_amount = String(feeDue.dueAmount)
+    resolved.discount = String(feeDue.discountAmount)
+    resolved.fine = String(feeDue.fine)
+    resolved.late_fee = String(feeDue.fine)
+    resolved.month = feeDue.monthText
+    resolved.due_date = feeDue.dueDateText
+    resolved.days_overdue = '0'
+    resolved.receipt_no = feeDue.receiptNo
+    resolved.payment_date = feeDue.paymentDate
+    resolved.payment_method = '-'
+    resolved.transaction_id = '-'
+  }
+
   for (const [key, value] of Object.entries(customValues)) {
     if (value !== undefined && value !== '') {
       resolved[key] = value
@@ -77,7 +116,11 @@ export function buildStudentTemplateVars(
 /**
  * Extracts ordered, unique placeholder names from subject & body that are not auto-populated.
  */
-export function extractCustomTemplateFields(subject: string, body: string): string[] {
+export function extractCustomTemplateFields(
+  subject: string,
+  body: string,
+  extraAutoVars?: ReadonlySet<string>
+): string[] {
   const fields: string[] = []
   const seen = new Set<string>()
   const pattern = /\{([a-zA-Z0-9_]+)\}/g
@@ -85,7 +128,7 @@ export function extractCustomTemplateFields(subject: string, body: string): stri
     let match: RegExpExecArray | null
     while ((match = pattern.exec(source)) !== null) {
       const key = match[1]
-      if (!AUTO_STUDENT_TEMPLATE_VARS.has(key) && !seen.has(key)) {
+      if (!AUTO_STUDENT_TEMPLATE_VARS.has(key) && !extraAutoVars?.has(key) && !seen.has(key)) {
         seen.add(key)
         fields.push(key)
       }

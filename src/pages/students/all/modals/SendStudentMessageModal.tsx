@@ -15,6 +15,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { calculateSmsSegments } from '@/lib/smsGateway'
 import { isLocalComputerMode } from '@/lib/storageMode'
 import {
+  AUTO_STUDENT_FEE_VARS,
   buildStudentTemplateVars,
   extractCustomTemplateFields,
   formatTemplateFieldLabel,
@@ -23,6 +24,10 @@ import {
   resolveTemplateText,
   type StudentPhoneTarget,
 } from '@/lib/studentMessageTemplates'
+import { computeStudentFeeDuesMap, formatMonthLabel } from '@/lib/studentFeeDues'
+import { useAdmissionStore } from '@/store/admissionStore'
+import { useClassStore } from '@/store/classStore'
+import { useFeeStore } from '@/store/feeStore'
 import type { StudentAdmission } from '@/pages/students/admission/types'
 import { messageId, useMessageStore, type Message } from '@/store/messageStore'
 import { useMessageTemplateStore, type MessageTemplate } from '@/store/messageTemplateStore'
@@ -39,6 +44,7 @@ interface SendStudentMessageModalProps {
     name?: string
     nameBn?: string
     eiin?: string
+    currentSession?: string
   }
   onClose: () => void
 }
@@ -60,6 +66,12 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
 }: SendStudentMessageModalProps) {
   const { user } = useAuth()
   const templates = useMessageTemplateStore((s) => s.templates)
+  const classes = useClassStore((s) => s.classes)
+  const allStudents = useAdmissionStore((s) => s.students)
+  const structures = useFeeStore((s) => s.structures)
+  const payments = useFeeStore((s) => s.payments)
+  const generateWaivers = useFeeStore((s) => s.generateWaivers)
+  const syncFeeFromServer = useFeeStore((s) => s.syncFromServer)
 
   const instSlug =
     (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_inst_slug') : null) ||
@@ -92,6 +104,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
   const [customValues, setCustomValues] = useState<Record<string, string>>({})
   const [sendViaSms, setSendViaSms] = useState(false)
   const [phoneTarget, setPhoneTarget] = useState<StudentPhoneTarget>('primary')
+  const [onlyWithDue, setOnlyWithDue] = useState(true)
   const [sending, setSending] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [sentResult, setSentResult] = useState<{
@@ -111,22 +124,70 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
     setBody(initialTpl?.body || '')
     setCustomValues({})
     setSendViaSms(false)
+    setOnlyWithDue(true)
     setErrorMsg(null)
     setSentResult(null)
     if (!isLocalComputerMode()) {
       void fetchInstitutionBalance(instSlug || instId)
+      void syncFeeFromServer()
     }
-  }, [open, selectedStudents.length, templates, schoolName, fetchInstitutionBalance, instSlug, instId])
+  }, [open, selectedStudents.length, templates, schoolName, fetchInstitutionBalance, syncFeeFromServer, instSlug, instId])
 
   const activeTemplate = useMemo(
     () => templates.find((t) => t.id === selectedTemplateId),
     [templates, selectedTemplateId]
   )
 
-  const targetStudents = useMemo(
+  const isDueTemplate = activeTemplate?.trigger === 'due_reminder' || activeTemplate?.type === 'due'
+  const isFeeTemplate = isDueTemplate || activeTemplate?.trigger === 'fee_collect' || activeTemplate?.type === 'fee'
+
+  const baseTargetStudents = useMemo(
     () => (scope === 'selected' && selectedStudents.length > 0 ? selectedStudents : filteredStudents),
     [scope, selectedStudents, filteredStudents]
   )
+
+  const waivers = useMemo(
+    () => (isFeeTemplate ? generateWaivers(allStudents) : []),
+    [isFeeTemplate, generateWaivers, allStudents, structures, payments]
+  )
+
+  const feeDuesMap = useMemo(() => {
+    if (!isFeeTemplate) return {}
+    return computeStudentFeeDuesMap(baseTargetStudents, {
+      structures,
+      payments,
+      waivers,
+      classes,
+      currentSession: institution?.currentSession,
+      isBn,
+    })
+  }, [isFeeTemplate, baseTargetStudents, structures, payments, waivers, classes, institution?.currentSession, isBn])
+
+  const feeSummaryStats = useMemo(() => {
+    const now = new Date()
+    const fallbackMonth = formatMonthLabel(now.getFullYear(), now.getMonth(), isBn)
+    if (!isFeeTemplate) return { dueCount: 0, totalDueAmount: 0, currentMonthLabel: fallbackMonth }
+    let dueCount = 0
+    let totalDueAmount = 0
+    let currentMonthLabel = fallbackMonth
+    for (const st of baseTargetStudents) {
+      const info = feeDuesMap[st.id]
+      if (!info) continue
+      currentMonthLabel = info.currentMonthLabel
+      if (info.hasDue) {
+        dueCount += 1
+        totalDueAmount += info.dueAmount
+      }
+    }
+    return { dueCount, totalDueAmount, currentMonthLabel }
+  }, [isFeeTemplate, baseTargetStudents, feeDuesMap, isBn])
+
+  const targetStudents = useMemo(() => {
+    if (isDueTemplate && onlyWithDue && feeSummaryStats.dueCount > 0) {
+      return baseTargetStudents.filter((st) => feeDuesMap[st.id]?.hasDue)
+    }
+    return baseTargetStudents
+  }, [isDueTemplate, onlyWithDue, feeSummaryStats.dueCount, baseTargetStudents, feeDuesMap])
 
   const studentsWithPhones = useMemo(
     () =>
@@ -137,8 +198,8 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
   )
 
   const customFields = useMemo(
-    () => extractCustomTemplateFields(subject, body),
-    [subject, body]
+    () => extractCustomTemplateFields(subject, body, isFeeTemplate ? AUTO_STUDENT_FEE_VARS : undefined),
+    [subject, body, isFeeTemplate]
   )
 
   const handleSelectTemplate = (tpl: MessageTemplate) => {
@@ -165,13 +226,14 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
       schoolName,
       classLabel: getClassLabel(previewStudent.class),
       isBn,
+      feeDue: isFeeTemplate ? feeDuesMap[previewStudent.id] : undefined,
       customValues,
     })
     return {
       subject: resolveTemplateText(subject, vars),
       body: resolveTemplateText(body, vars),
     }
-  }, [previewStudent, subject, body, schoolName, isBn, customValues, classNameMap])
+  }, [previewStudent, subject, body, schoolName, isBn, isFeeTemplate, feeDuesMap, customValues, classNameMap])
 
   const estimatedSmsStats = useMemo(() => {
     if (!sendViaSms || targetStudents.length === 0) return null
@@ -181,6 +243,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
         schoolName,
         classLabel: getClassLabel(student.class),
         isBn,
+        feeDue: isFeeTemplate ? feeDuesMap[student.id] : undefined,
         customValues,
       })
       const smsMsg = `${resolveTemplateText(subject, vars)}\n${resolveTemplateText(body, vars)}`.trim()
@@ -191,7 +254,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
       missingPhoneCount: targetStudents.length - studentsWithPhones.length,
       totalSegments,
     }
-  }, [sendViaSms, targetStudents.length, studentsWithPhones, schoolName, isBn, customValues, subject, body, classNameMap])
+  }, [sendViaSms, targetStudents.length, studentsWithPhones, schoolName, isBn, isFeeTemplate, feeDuesMap, customValues, subject, body, classNameMap])
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -253,6 +316,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
           schoolName,
           classLabel: getClassLabel(st.class),
           isBn,
+          feeDue: isFeeTemplate ? feeDuesMap[st.id] : undefined,
           customValues,
         })
         const resolvedSubject = resolveTemplateText(subject.trim(), vars)
@@ -465,6 +529,38 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
               </select>
             </div>
           </div>
+
+          {/* Auto-calculated student-wise due summary (no manual entry needed) */}
+          {isDueTemplate && (
+            <div className="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] flex items-center justify-between gap-2 flex-wrap text-xs">
+              <div className="text-[var(--text-secondary)]">
+                {isBn ? (
+                  <>
+                    স্বয়ংক্রিয় বকেয়া ({feeSummaryStats.currentMonthLabel} সহ):{' '}
+                    <strong className="text-[var(--text-primary)]">{feeSummaryStats.dueCount}</strong> জন · মোট{' '}
+                    <strong className="text-[var(--brand)]">৳{feeSummaryStats.totalDueAmount.toLocaleString()}</strong>
+                  </>
+                ) : (
+                  <>
+                    Auto student dues (incl. {feeSummaryStats.currentMonthLabel}):{' '}
+                    <strong className="text-[var(--text-primary)]">{feeSummaryStats.dueCount}</strong> with due · Total{' '}
+                    <strong className="text-[var(--brand)]">৳{feeSummaryStats.totalDueAmount.toLocaleString()}</strong>
+                  </>
+                )}
+              </div>
+              {feeSummaryStats.dueCount > 0 && (
+                <label className="flex items-center gap-1.5 text-[0.6875rem] font-medium text-[var(--text-primary)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={onlyWithDue}
+                    onChange={(e) => setOnlyWithDue(e.target.checked)}
+                    className="rounded accent-[var(--brand)]"
+                  />
+                  <span>{isBn ? `শুধু বকেয়া আছে (${feeSummaryStats.dueCount})` : `Only with due > 0 (${feeSummaryStats.dueCount})`}</span>
+                </label>
+              )}
+            </div>
+          )}
 
           {/* Dynamic custom template variables */}
           {customFields.length > 0 && (
