@@ -31,7 +31,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useNavPath } from '@/hooks/useNavPath'
 import { useAdmissionStore } from '@/store/admissionStore'
 import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
-import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classStore'
+import { useClassStore, getClassOptions, buildSectionsMap, buildClassNameMap } from '@/store/classStore'
 import { PDFOptionsModal } from '@/components/shared/PDFOptionsModal'
 import { SendStudentMessageModal } from '@/pages/students/all/modals/SendStudentMessageModal'
 import { InactivationModal } from '@/components/shared/InactivationModal'
@@ -95,15 +95,7 @@ export default function AllStudentsPage() {
   }, [scopedClasses])
 
   // Map class number to full class name (e.g., "1" → { en: "Class 1", bn: "শ্রেণি ১" })
-  const classNameMap = useMemo(() => {
-    const map: Record<string, { en: string; bn: string }> = {}
-    classes.forEach((cls) => {
-      const match = cls.name.match(/\d+/)
-      const classNum = match ? match[0] : cls.name
-      map[classNum] = { en: cls.name, bn: cls.nameBn || cls.name }
-    })
-    return map
-  }, [classes])
+  const classNameMap = useMemo(() => buildClassNameMap(classes), [classes])
 
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search, 200)

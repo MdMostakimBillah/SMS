@@ -342,6 +342,16 @@ export function buildSectionsMap(classes: ClassInfo[]): Record<string, string[]>
   return map
 }
 
+/** Builds a lookup map from extracted class identifier to localized English/Bengali names. */
+export function buildClassNameMap(classes: ClassInfo[]): Record<string, { en: string; bn: string }> {
+  const map: Record<string, { en: string; bn: string }> = {}
+  classes.forEach((cls) => {
+    const classNum = extractClassNumber(cls.name)
+    map[classNum] = { en: cls.name, bn: cls.nameBn || cls.name }
+  })
+  return map
+}
+
 export function getAllSections(classes: ClassInfo[]): string[] {
   const sectionSet = new Set<string>()
   classes.forEach((cls) => cls.sections.forEach((s) => sectionSet.add(s.name)))

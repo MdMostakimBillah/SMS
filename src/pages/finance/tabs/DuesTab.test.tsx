@@ -2,9 +2,13 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { DuesTab } from './DuesTab'
+import { AuthContext, type AuthContextType } from '@/contexts/AuthContext'
 import { useFeeStore } from '@/store/feeStore'
 import { useAdmissionStore } from '@/store/admissionStore'
 import { useClassStore } from '@/store/classStore'
+import { useMessageStore } from '@/store/messageStore'
+import { useMessageTemplateStore } from '@/store/messageTemplateStore'
+import { useSmsStore } from '@/store/smsStore'
 
 const renderWithRouter = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>)
 
@@ -249,5 +253,260 @@ describe('DuesTab Filters and Table', () => {
     expect(screen.getByText('Student 51')).toBeInTheDocument()
     expect(screen.queryByText('Student 1')).not.toBeInTheDocument()
     expect(screen.getByText(/51–60 \/ 60/)).toBeInTheDocument()
+  })
+})
+
+describe('DuesTab Send Message Action & Auto Due Calculation', () => {
+  const now = new Date()
+  const curYear = now.getFullYear()
+  const curMonthIdx = now.getMonth()
+  const prevMonthDate = new Date(curYear, curMonthIdx - 1, 1)
+  const billingTwoMonths = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}-01`
+  const prevForMonth = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}`
+  const curForMonth = `${curYear}-${String(curMonthIdx + 1).padStart(2, '0')}`
+
+  const authValue: AuthContextType = {
+    user: { id: 'admin-1', name: 'Principal', email: 'admin@school.bd', role: 'admin' },
+    loading: false,
+    restoreFailed: false,
+    login: async () => {},
+    logout: async () => {},
+    retryRestore: async () => {},
+    updateUser: () => {},
+  } as AuthContextType
+
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    useMessageStore.persist.clearStorage()
+    useMessageStore.setState({ messages: [] })
+    useMessageTemplateStore.persist.clearStorage()
+    useSmsStore.persist.clearStorage()
+    useSmsStore.setState({ institutionBalances: {} })
+    useFeeStore.persist.clearStorage()
+
+    useClassStore.setState({
+      institution: {
+        id: 'INST-1',
+        name: 'EduTech Academy',
+        currentSession: String(curYear),
+        sessions: [String(curYear)],
+      } as any,
+      classes: [
+        {
+          id: 'CLS-9',
+          name: 'Class 9',
+          nameBn: '৯ম শ্রেণি',
+          sections: [{ id: 'SEC-A', name: 'A', nameBn: 'ক' }],
+        } as any,
+      ],
+    })
+
+    useAdmissionStore.setState({
+      students: [
+        {
+          id: 'STU-001',
+          nameEn: 'Arafat Rahman',
+          nameBn: 'আরাফাত রহমান',
+          class: 'Class 9',
+          section: 'A',
+          roll: '01',
+          photo: '',
+          phone: '01711111111',
+          fatherNameEn: 'Karim Rahman',
+          fatherNameBn: '',
+          fatherPhone: '01711111111',
+          motherPhone: '',
+          guardianPhone: '',
+          status: 'approved',
+          active: true,
+          academicYear: String(curYear),
+          billingDate: billingTwoMonths,
+        },
+        {
+          id: 'STU-002',
+          nameEn: 'Nusrat Jahan',
+          nameBn: 'নুসরাত জাহান',
+          class: 'Class 9',
+          section: 'A',
+          roll: '02',
+          photo: '',
+          phone: '01722222222',
+          fatherNameEn: 'Jamal Uddin',
+          fatherNameBn: '',
+          fatherPhone: '01722222222',
+          motherPhone: '',
+          guardianPhone: '',
+          status: 'approved',
+          active: true,
+          academicYear: String(curYear),
+          billingDate: billingTwoMonths,
+        },
+        {
+          id: 'STU-003',
+          nameEn: 'Tanvir Ahmed',
+          nameBn: 'তানভীর আহমেদ',
+          class: 'Class 9',
+          section: 'A',
+          roll: '03',
+          photo: '',
+          phone: '01733333333',
+          fatherNameEn: 'Kamal Ahmed',
+          fatherNameBn: '',
+          fatherPhone: '01733333333',
+          motherPhone: '',
+          guardianPhone: '',
+          status: 'approved',
+          active: true,
+          academicYear: String(curYear),
+          billingDate: billingTwoMonths,
+        },
+      ] as any,
+    })
+
+    useFeeStore.setState({
+      structures: [
+        {
+          id: 'FEE-STRUCT-TUITION',
+          name: 'Tuition Fee',
+          nameBn: 'মাসিক বেতন',
+          class: 'Class 9',
+          academicYear: String(curYear),
+          amount: 1000,
+          description: 'Monthly Tuition',
+          descriptionBn: 'মাসিক বেতন',
+          isActive: true,
+          type: 'monthly',
+          createdAt: `${curYear}-01-01`,
+        },
+      ],
+      payments: [
+        // STU-001 fully paid prev + cur month -> 0 due
+        {
+          id: 'PAY-1',
+          studentId: 'STU-001',
+          feeStructureId: 'FEE-STRUCT-TUITION',
+          amount: 1000,
+          discount: 0,
+          paidAt: `${prevForMonth}-05`,
+          forMonth: prevForMonth,
+          method: 'cash',
+          reference: '',
+          note: '',
+          collectedBy: 'Admin',
+          createdAt: `${prevForMonth}-05`,
+        },
+        {
+          id: 'PAY-2',
+          studentId: 'STU-001',
+          feeStructureId: 'FEE-STRUCT-TUITION',
+          amount: 1000,
+          discount: 0,
+          paidAt: `${curForMonth}-05`,
+          forMonth: curForMonth,
+          method: 'cash',
+          reference: '',
+          note: '',
+          collectedBy: 'Admin',
+          createdAt: `${curForMonth}-05`,
+        },
+        // STU-002 paid 1000 in prev month + 400 in cur month -> 600 due
+        {
+          id: 'PAY-3',
+          studentId: 'STU-002',
+          feeStructureId: 'FEE-STRUCT-TUITION',
+          amount: 1000,
+          discount: 0,
+          paidAt: `${prevForMonth}-06`,
+          forMonth: prevForMonth,
+          method: 'cash',
+          reference: '',
+          note: '',
+          collectedBy: 'Admin',
+          createdAt: `${prevForMonth}-06`,
+        },
+        {
+          id: 'PAY-4',
+          studentId: 'STU-002',
+          feeStructureId: 'FEE-STRUCT-TUITION',
+          amount: 400,
+          discount: 0,
+          paidAt: `${curForMonth}-06`,
+          forMonth: curForMonth,
+          method: 'cash',
+          reference: '',
+          note: '',
+          collectedBy: 'Admin',
+          createdAt: `${curForMonth}-06`,
+        },
+      ],
+      waiverEntries: [],
+      studentWaivers: [],
+    })
+  })
+
+  it('opens Send Message from Action dropdown with Due Payment template pre-selected and sends student-wise dues automatically', async () => {
+    render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter>
+          <DuesTab onCollect={vi.fn()} />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Action/i }))
+    const sendBtn = screen.getByRole('button', { name: /Send Message/i })
+    expect(sendBtn).toBeInTheDocument()
+    fireEvent.click(sendBtn)
+
+    // Due Payment template is selected automatically on Due Fees page
+    const templateSelect = screen.getByLabelText(/Select Template/i) as HTMLSelectElement
+    expect(templateSelect.value).toBe('TPL-DUE-001')
+
+    // Zero manual input required
+    expect(screen.queryByPlaceholderText(/Enter Due Amount/i)).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(/Enter Month/i)).not.toBeInTheDocument()
+
+    // Live preview for Nusrat Jahan (first student with due > 0) shows 600 BDT due
+    expect(screen.getByText(/outstanding balance of 600 BDT/i)).toBeInTheDocument()
+
+    // Sends only to the 2 students with due > 0 (Nusrat 600 + Tanvir 2000), skipping paid Arafat
+    fireEvent.click(screen.getByRole('button', { name: /Send Message \(2\)/i }))
+    expect(await screen.findByText(/Message sent successfully for 2 student\(s\)!/i)).toBeInTheDocument()
+
+    const saved = useMessageStore.getState().messages
+    expect(saved).toHaveLength(2)
+    expect(saved.find((m) => m.studentId === 'STU-001')).toBeUndefined()
+    expect(saved.find((m) => m.studentId === 'STU-002')?.body).toContain('600 BDT')
+    expect(saved.find((m) => m.studentId === 'STU-003')?.body).toContain('2000 BDT')
+  })
+
+  it('defaults scope to selected rows when checkboxes are checked in Due Fees table', async () => {
+    render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter>
+          <DuesTab onCollect={vi.fn()} />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+
+    // Checkbows: index 0 is header select-all, 1 is Arafat, 2 is Nusrat, 3 is Tanvir
+    const checkboxes = screen.getAllByRole('checkbox')
+    fireEvent.click(checkboxes[3]) // Select Tanvir Ahmed only
+
+    fireEvent.click(screen.getByRole('button', { name: /Action/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Send Message/i }))
+
+    expect(screen.getByRole('button', { name: /Selected \(1\)/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /All \(3\)/i })).toBeInTheDocument()
+    expect(screen.getByText(/outstanding balance of 2000 BDT/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Send Message \(1\)/i }))
+    expect(await screen.findByText(/Message sent successfully for 1 student\(s\)!/i)).toBeInTheDocument()
+
+    const saved = useMessageStore.getState().messages
+    expect(saved).toHaveLength(1)
+    expect(saved[0].studentId).toBe('STU-003')
+    expect(saved[0].body).toContain('2000 BDT')
   })
 })

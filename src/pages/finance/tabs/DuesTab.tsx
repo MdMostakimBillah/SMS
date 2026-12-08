@@ -1,12 +1,12 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import React from 'react'
-import { Search, DollarSign, Users, CalendarDays, Ban, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, FileSpreadsheet, FileText, MoreVertical, Eye, Banknote } from 'lucide-react'
+import { Search, DollarSign, Users, CalendarDays, Ban, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, FileSpreadsheet, FileText, MoreVertical, Eye, Banknote, MessageSquare } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { useBn } from '@/hooks/useBn'
 import { toBnNum } from '@/lib/i18n'
 import { usePermission } from '@/hooks/usePermission'
 import { useAdmissionStore } from '@/store/admissionStore'
-import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classStore'
+import { useClassStore, getClassOptions, buildSectionsMap, buildClassNameMap } from '@/store/classStore'
 import { useFeeStore, type FeeDue } from '@/store/feeStore'
 import { isMatchingSession } from '@/lib/classStudentCount'
 import { parseSessionYears, paymentMatchesMonth, waiverMatchesMonth, matchesFeeType } from '@/lib/feeStatus'
@@ -18,6 +18,8 @@ import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
 import { PaginationControls } from '@/components/shared/PaginationControls'
 import { PaymentDetailsModal } from '../modals/PaymentDetailsModal'
+import { SendStudentMessageModal } from '@/pages/students/all/modals/SendStudentMessageModal'
+import type { StudentAdmission } from '@/pages/students/admission/types'
 
 interface Props {
   onCollect: (due: FeeDue) => void
@@ -67,7 +69,8 @@ interface DueMatrixRow {
 
 export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
   const bn = useBn()
-  const { canExport, canPrint, canCreate } = usePermission()
+  const { canExport, canPrint, canCreate, canEdit } = usePermission()
+  const canSendMessage = canCreate('messages') || canEdit('finance.fees.dues')
   const allAdmissionStudents = useAdmissionStore((s) => s.students)
   const { classes, institution } = useClassStore()
   const { structures, payments, generateWaivers } = useFeeStore()
@@ -145,9 +148,11 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
   const [showActionMenu, setShowActionMenu] = useState(false)
   const actionMenuRef = useRef<HTMLDivElement>(null)
   const [showPdfModal, setShowPdfModal] = useState(false)
+  const [showSendMessage, setShowSendMessage] = useState(false)
 
   const classOptions = useMemo(() => getClassOptions(classes), [classes])
   const sectionsMap = useMemo(() => buildSectionsMap(classes), [classes])
+  const classNameMap = useMemo(() => buildClassNameMap(classes), [classes])
   const sectionOptions = useMemo(() => (fClass ? sectionsMap[fClass] || [] : []), [fClass, sectionsMap])
 
   const activeStudents = useMemo(
@@ -386,6 +391,40 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
     return list
   }, [allResults, fStatus, searchText])
 
+  const studentById = useMemo(() => {
+    const map = new Map<string, StudentAdmission>()
+    for (const st of allAdmissionStudents) {
+      map.set(st.id, st)
+    }
+    return map
+  }, [allAdmissionStudents])
+
+  const filteredMessageStudents = useMemo<StudentAdmission[]>(() => {
+    const seen = new Set<string>()
+    const list: StudentAdmission[] = []
+    for (const row of results) {
+      if (seen.has(row.studentId)) continue
+      seen.add(row.studentId)
+      const st = studentById.get(row.studentId)
+      if (st) list.push(st)
+    }
+    return list
+  }, [results, studentById])
+
+  const selectedMessageStudents = useMemo<StudentAdmission[]>(() => {
+    if (selectedRows.size === 0) return []
+    const seen = new Set<string>()
+    const list: StudentAdmission[] = []
+    for (const row of results) {
+      if (!selectedRows.has(`${row.studentId}-${row.feeStructureId}`)) continue
+      if (seen.has(row.studentId)) continue
+      seen.add(row.studentId)
+      const st = studentById.get(row.studentId)
+      if (st) list.push(st)
+    }
+    return list
+  }, [results, selectedRows, studentById])
+
   const totalDue = useMemo(() => results.reduce((sum, r) => sum + r.totalDue, 0), [results])
   const totalPaid = useMemo(() => {
     return results.reduce((sum, r) => {
@@ -584,7 +623,10 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
   }, [bn, showMonthPicker, sortedMonths])
 
   const handlePdfDownload = useCallback((opts: GenericPDFOptionsResult) => {
-    const selectedData = results.filter((r) => selectedRows.has(`${r.studentId}-${r.feeStructureId}`))
+    const selectedData =
+      selectedRows.size > 0
+        ? results.filter((r) => selectedRows.has(`${r.studentId}-${r.feeStructureId}`))
+        : results
     const rows = selectedData.map((r, i) => buildPdfRow(r, opts.selectedCols, i))
     const summaryRow: Record<string, string | number> = {}
     if (opts.selectedCols.includes('sn')) summaryRow[bn ? 'ক্রমিক' : 'S/N'] = ''
@@ -620,7 +662,10 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
   }, [results, selectedRows, pdfColumns, bn, showMonthPicker, sortedMonths, buildPdfRow])
 
   const pdfPreviewRenderer = useCallback((opts: GenericPDFOptionsResult): string => {
-    const selectedData = results.filter((r) => selectedRows.has(`${r.studentId}-${r.feeStructureId}`))
+    const selectedData =
+      selectedRows.size > 0
+        ? results.filter((r) => selectedRows.has(`${r.studentId}-${r.feeStructureId}`))
+        : results
     const rows = selectedData.map((r, i) => buildPdfRow(r, opts.selectedCols, i))
     const summaryRow: Record<string, string | number> = {}
     if (opts.selectedCols.includes('sn')) summaryRow[bn ? 'ক্রমিক' : 'S/N'] = ''
@@ -878,9 +923,10 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
                 </div>
               </div>
             )}
-            {selectedRows.size > 0 && (
-              <div className="relative">
+            {(canExport('finance.fees.dues.export') || canPrint('finance.fees.dues.print') || canSendMessage) && (
+              <div className="relative" ref={actionMenuRef}>
                 <button
+                  type="button"
                   onClick={() => setShowActionMenu(!showActionMenu)}
                   className="h-[2.125rem] px-[0.75rem] rounded-[0.5rem] bg-[var(--brand-light)] border border-[var(--brand)] text-[var(--brand)] text-[0.75rem] font-semibold cursor-pointer flex items-center gap-1.5 hover:opacity-90 transition-opacity"
                 >
@@ -890,11 +936,11 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
                 </button>
                 {showActionMenu && (
                   <div
-                    ref={actionMenuRef}
                     className="absolute top-full right-0 mt-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] shadow-[0_8px_24px_rgba(0,0,0,0.12)] min-w-[12.5rem] z-[100] overflow-hidden"
                   >
                     {canExport('finance.fees.dues.export') && (
                       <button
+                        type="button"
                         onClick={() => { exportExcel(); setShowActionMenu(false) }}
                         className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-[var(--text-primary)] cursor-pointer border-0 bg-transparent text-left hover:bg-[var(--green-light)] transition-colors"
                       >
@@ -902,17 +948,33 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
                         {bn ? 'এক্সেল ডাউনলোড' : 'Download Excel'}
                       </button>
                     )}
-                    {canExport('finance.fees.dues.export') && canPrint('finance.fees.dues.print') && (
+                    {canExport('finance.fees.dues.export') && (canPrint('finance.fees.dues.print') || canSendMessage) && (
                       <div className="h-px bg-[var(--border)] mx-2" />
                     )}
                     {canPrint('finance.fees.dues.print') && (
                       <button
+                        type="button"
                         onClick={() => { setShowPdfModal(true); setShowActionMenu(false) }}
                         className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-[var(--text-primary)] cursor-pointer border-0 bg-transparent text-left hover:bg-[var(--red-light)] transition-colors"
                       >
                         <FileText size={14} className="text-[var(--red)]" />
                         {bn ? 'পিডিএফ ডাউনলোড' : 'Download PDF'}
                       </button>
+                    )}
+                    {canSendMessage && (
+                      <>
+                        {canPrint('finance.fees.dues.print') && (
+                          <div className="h-px bg-[var(--border)] mx-2" />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => { setShowSendMessage(true); setShowActionMenu(false) }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-[var(--text-primary)] cursor-pointer border-0 bg-transparent text-left hover:bg-[var(--brand-light)] transition-colors"
+                        >
+                          <MessageSquare size={14} className="text-[var(--brand)]" />
+                          {bn ? 'বার্তা পাঠান' : 'Send Message'}
+                        </button>
+                      </>
                     )}
                   </div>
                 )}
@@ -1289,12 +1351,26 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
           defaultTitleBn="বকেয় তালিকা"
           recordLabel="student"
           recordLabelBn="শিক্ষার্থী"
-          count={selectedRows.size}
+          count={selectedRows.size > 0 ? selectedRows.size : results.length}
           isBn={bn}
           showColumns={true}
           previewRenderer={pdfPreviewRenderer}
           onClose={() => setShowPdfModal(false)}
           onDownload={handlePdfDownload}
+        />
+      )}
+
+      {/* Send Message Modal */}
+      {showSendMessage && (
+        <SendStudentMessageModal
+          open={showSendMessage}
+          isBn={bn}
+          filteredStudents={filteredMessageStudents}
+          selectedStudents={selectedMessageStudents}
+          classNameMap={classNameMap}
+          institution={institution}
+          defaultTemplateTrigger="due_reminder"
+          onClose={() => setShowSendMessage(false)}
         />
       )}
         </div>

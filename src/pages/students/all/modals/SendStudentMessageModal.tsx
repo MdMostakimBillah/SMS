@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useContext, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
@@ -11,7 +11,7 @@ import {
   Users,
 } from 'lucide-react'
 import { PortalModalShell } from '@/components/shared/PortalModalShell'
-import { useAuth } from '@/contexts/AuthContext'
+import { AuthContext } from '@/contexts/AuthContext'
 import { calculateSmsSegments } from '@/lib/smsGateway'
 import { isLocalComputerMode } from '@/lib/storageMode'
 import {
@@ -46,6 +46,7 @@ interface SendStudentMessageModalProps {
     eiin?: string
     currentSession?: string
   }
+  defaultTemplateTrigger?: string
   onClose: () => void
 }
 
@@ -62,9 +63,10 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
   selectedStudents,
   classNameMap,
   institution,
+  defaultTemplateTrigger,
   onClose,
 }: SendStudentMessageModalProps) {
-  const { user } = useAuth()
+  const user = useContext(AuthContext)?.user ?? null
   const templates = useMessageTemplateStore((s) => s.templates)
   const classes = useClassStore((s) => s.classes)
   const allStudents = useAdmissionStore((s) => s.students)
@@ -91,8 +93,13 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
   const fetchInstitutionBalance = useSmsStore((s) => s.fetchInstitutionBalance)
 
   const defaultTemplate = useMemo(
-    () => templates.find((t) => t.trigger === 'manual') || templates[0],
-    [templates]
+    () =>
+      (defaultTemplateTrigger
+        ? templates.find((t) => t.trigger === defaultTemplateTrigger || t.type === defaultTemplateTrigger)
+        : undefined) ||
+      templates.find((t) => t.trigger === 'manual') ||
+      templates[0],
+    [templates, defaultTemplateTrigger]
   )
 
   const [scope, setScope] = useState<'selected' | 'all'>(
@@ -118,7 +125,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
   useEffect(() => {
     if (!open) return
     setScope(selectedStudents.length > 0 ? 'selected' : 'all')
-    const initialTpl = templates.find((t) => t.trigger === 'manual') || templates[0]
+    const initialTpl = defaultTemplate
     setSelectedTemplateId(initialTpl?.id || '')
     setSubject(resolveInitialSubject(initialTpl, schoolName))
     setBody(initialTpl?.body || '')
@@ -131,7 +138,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
       void fetchInstitutionBalance(instSlug || instId)
       void syncFeeFromServer()
     }
-  }, [open, selectedStudents.length, templates, schoolName, fetchInstitutionBalance, syncFeeFromServer, instSlug, instId])
+  }, [open, selectedStudents.length, defaultTemplate, schoolName, fetchInstitutionBalance, syncFeeFromServer, instSlug, instId])
 
   const activeTemplate = useMemo(
     () => templates.find((t) => t.id === selectedTemplateId),
