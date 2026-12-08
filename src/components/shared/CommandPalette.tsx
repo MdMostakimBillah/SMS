@@ -492,7 +492,8 @@ export default function CommandPalette() {
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (!useAppStore.getState().settings.keyboardShortcuts) return
         e.preventDefault()
         if (commandPaletteOpen) {
           handleClose()

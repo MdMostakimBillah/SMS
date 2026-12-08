@@ -150,6 +150,8 @@ header.glass:hover {
   --surface-2: #f8f9fc;
   --border: #e8ecf4;
   --border-2: #d5dbe8;
+  --border-strong: #cbd5e1;
+  --toggle-off: #cbd5e1;
 
   --text-primary: #1a1d2e;
   --text-secondary: #6b7280;
@@ -208,6 +210,8 @@ header.glass:hover {
   --surface-2: #242424;
   --border: #262626;
   --border-2: #333333;
+  --border-strong: #404040;
+  --toggle-off: #3f3f46;
 
   --text-primary: #f0f0f0;
   --text-secondary: #a0a0a0;
@@ -262,6 +266,8 @@ header.glass:hover {
   --surface-2: #f8f9fc;
   --border: #e8ecf4;
   --border-2: #d5dbe8;
+  --border-strong: #cbd5e1;
+  --toggle-off: #cbd5e1;
 
   --text-primary: #1a1d2e;
   --text-secondary: #6b7280;

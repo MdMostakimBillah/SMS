@@ -2,6 +2,7 @@ import React, { useState, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { X, File, LayoutTemplate, Plus, Trash2, Download, Eye, EyeOff } from 'lucide-react'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 import { SkeletonDoc } from '@/components/ui/Skeleton'
 
 export interface PDFColumnDef {
@@ -297,27 +298,7 @@ export const GenericPDFOptionsModal = React.memo(function GenericPDFOptionsModal
                   onChange={(e) => setIncludeImage(e.target.checked)}
                   style={{ display: 'none' }}
                 />
-                <span style={{
-                  width: '2.25rem',
-                  height: '1.25rem',
-                  borderRadius: '0.625rem',
-                  background: includeImage ? 'var(--brand)' : 'var(--border)',
-                  position: 'relative',
-                  transition: 'background 0.15s',
-                  flexShrink: 0,
-                }}>
-                  <span style={{
-                    width: '1rem',
-                    height: '1rem',
-                    borderRadius: '50%',
-                    background: '#fff',
-                    position: 'absolute',
-                    top: '0.125rem',
-                    left: includeImage ? '1rem' : '0.125rem',
-                    transition: 'left 0.15s',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                  }} />
-                </span>
+                <ToggleSwitch asSpan size="sm" checked={includeImage} />
               </label>
             </div>
 

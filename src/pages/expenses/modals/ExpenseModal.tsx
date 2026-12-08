@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { getAuditUser } from '@/lib/auditUser'
 import { useExpenseStore, expenseEntryId, PAYMENT_METHODS, getMonthName, type ExpenseEntry } from '@/store/expenseStore'
 import { useClassStore } from '@/store/classStore'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 
 const inputCls = 'w-full py-2.5 px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-[0.8125rem] font-[inherit] outline-none transition-all duration-200 focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/10'
 const selectCls = `${inputCls} appearance-none cursor-pointer bg-[url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")] bg-no-repeat bg-[position:right_0.75rem_center] bg-[size:12px]`
@@ -151,9 +152,7 @@ export function ExpenseModal({ existing, onSaved, onClose }: Props) {
             <label className={labelCls}>{bn ? 'পুনরাবৃত্তি' : 'Recurring'}</label>
             <button type="button" onClick={() => setIsRecurring(!isRecurring)}
               className={`flex items-center gap-2 h-9 px-3 rounded-xl border text-[12px] font-medium cursor-pointer transition-all ${isRecurring ? 'border-[var(--brand)] bg-[var(--brand)]/10 text-[var(--brand)]' : 'border-[var(--border)] bg-[var(--bg-primary)] text-[var(--text-muted)] hover:border-[var(--brand)]/30'}`}>
-              <span className={`w-8 h-[18px] rounded-full transition-colors relative ${isRecurring ? 'bg-[var(--brand)]' : 'bg-[var(--border)]'}`}>
-                <span className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white shadow transition-transform ${isRecurring ? 'left-[14px]' : 'left-[2px]'}`} />
-              </span>
+              <ToggleSwitch asSpan size="sm" checked={isRecurring} />
               {isRecurring ? (bn ? 'পুনরাবৃত্ত' : 'Recurring') : (bn ? 'এককালীন' : 'One-time')}
             </button>
           </div>

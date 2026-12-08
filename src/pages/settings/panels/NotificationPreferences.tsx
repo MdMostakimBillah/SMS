@@ -1,5 +1,6 @@
 import { SettingsPanel } from '../components/SettingsPanel'
 import { useAppStore } from '@/store/appStore'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 import { Bell, Mail, MessageCircle, AlertTriangle } from 'lucide-react'
 
 interface Props {
@@ -69,18 +70,11 @@ export function NotificationPreferencesPanel({ isBn, onBack }: Props) {
                   {isBn ? descriptionBn : description}
                 </div>
               </div>
-              <button
-                onClick={() => toggle(key)}
-                className={`relative w-11 h-6 rounded-full transition-colors duration-300 cursor-pointer border-none flex-shrink-0 ${
-                  notifSettings[key as keyof typeof notifSettings] ? 'bg-[var(--brand)]' : 'bg-[var(--text-muted)]'
-                }`}
-              >
-                <div
-                  className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-in-out ${
-                    notifSettings[key as keyof typeof notifSettings] ? 'left-[22px]' : 'left-0.5'
-                  }`}
-                />
-              </button>
+              <ToggleSwitch
+                checked={Boolean(notifSettings[key as keyof typeof notifSettings])}
+                onChange={() => toggle(key)}
+                ariaLabel={isBn ? labelBn : label}
+              />
             </div>
           ))}
         </div>

@@ -1,7 +1,8 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
 import React from 'react'
-import { Trash2, Edit2, ToggleLeft, ToggleRight, Copy, Search, Plus, Repeat, Zap, DollarSign } from 'lucide-react'
+import { Trash2, Edit2, Copy, Search, Plus, Repeat, Zap, DollarSign } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 import { useBn } from '@/hooks/useBn'
 import { usePermission } from '@/hooks/usePermission'
 import { toBnNum } from '@/lib/i18n'
@@ -334,13 +335,13 @@ export const StructuresTab = React.memo(function StructuresTab({ onEdit, onBulkA
                   <td className="px-3 py-2 text-right">
                     <div className="flex items-center justify-end gap-1">
                       {canEdit('finance.fees.structures') && (
-                        <button
-                          onClick={() => toggleStructureActive(s.id)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--text-muted)] border-0 bg-transparent cursor-pointer hover:text-[var(--brand)] hover:bg-[var(--brand-light)] transition-colors"
+                        <ToggleSwitch
+                          checked={s.isActive}
+                          onChange={() => toggleStructureActive(s.id)}
+                          size="sm"
+                          ariaLabel={s.isActive ? (bn ? 'নিষ্ক্রিয়' : 'Deactivate') : (bn ? 'সক্রিয়' : 'Activate')}
                           title={s.isActive ? (bn ? 'নিষ্ক্রিয়' : 'Deactivate') : (bn ? 'সক্রিয়' : 'Activate')}
-                        >
-                          {s.isActive ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
-                        </button>
+                        />
                       )}
                       {canEdit('finance.fees.structures') && (
                         <button

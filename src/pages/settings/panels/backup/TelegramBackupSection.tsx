@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Send, CheckCircle2, AlertCircle, Bot, Loader2, ShieldCheck, Key } from 'lucide-react'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 import { testTelegram, sendTelegramBackupNow } from '@/lib/backup'
 
 interface Props {
@@ -187,19 +188,11 @@ export const TelegramBackupSection: React.FC<Props> = ({
             {isBn ? 'প্রতিদিন নির্দিষ্ট সময়ে টেলিগ্রামে ব্যাকআপ পাঠানো' : 'Trigger automated daily backup to Telegram'}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onAutoBackupChange(!autoBackup)}
-          className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer border-none ${
-            autoBackup ? 'bg-[var(--brand)]' : 'bg-[var(--border-strong)]'
-          }`}
-        >
-          <div
-            className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
-              autoBackup ? 'left-6' : 'left-1'
-            }`}
-          />
-        </button>
+        <ToggleSwitch
+          checked={autoBackup}
+          onChange={onAutoBackupChange}
+          ariaLabel={isBn ? 'দৈনিক স্বয়ংক্রিয় ব্যাকআপ' : 'Daily Automated Backup'}
+        />
       </div>
 
       {/* Status banner */}

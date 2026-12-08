@@ -19,6 +19,7 @@ import { useTeacherStore } from '@/store/teacherStore'
 import { generateOMRHtml, generateOMRSheet, generateOMRSheetMultiCopy, type OMRConfig, type PaperSize } from '@/pages/exams/omrTemplate'
 import { printRawHTML } from '@/lib/pdf'
 import { logger } from '@/lib/logger'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 
 const THEME_PRESETS = [
   { label: 'Indigo', value: '#6366f1' },
@@ -464,15 +465,13 @@ export default function OMRSheetPage() {
   const cardCls = 'bg-[var(--surface)] border border-[var(--border)] rounded-[0.875rem] overflow-hidden shadow-[var(--shadow-xs)]'
   const sectionHeaderCls = 'px-4 py-2.5 border-b border-[var(--border)] flex items-center gap-2'
 
-  const toggle = (checked: boolean, onChange: (v: boolean) => void) => (
-    <button
-      onClick={() => onChange(!checked)}
-      className={`relative w-9 h-[1.25rem] rounded-full transition-all duration-200 ${checked ? 'bg-[var(--brand)]' : 'bg-[var(--border)]'}`}
-    >
-      <div
-        className={`absolute top-[0.125rem] w-4 h-4 rounded-full bg-white shadow-md transition-transform duration-200 ${checked ? 'translate-x-[1.125rem]' : 'translate-x-[0.125rem]'}`}
-      />
-    </button>
+  const toggle = (checked: boolean, onChange: (v: boolean) => void, ariaLabel?: string) => (
+    <ToggleSwitch
+      checked={checked}
+      onChange={onChange}
+      size="sm"
+      ariaLabel={ariaLabel}
+    />
   )
 
   const renderFieldToggle = (label: string, icon: React.ReactNode, checked: boolean, onChange: (v: boolean) => void) => (
@@ -481,7 +480,7 @@ export default function OMRSheetPage() {
         <span className="text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors">{icon}</span>
         <span className="text-[0.6875rem] text-[var(--text-primary)] font-medium">{label}</span>
       </div>
-      {toggle(checked, onChange)}
+      {toggle(checked, onChange, label)}
     </div>
   )
 

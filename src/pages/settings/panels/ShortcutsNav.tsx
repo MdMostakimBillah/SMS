@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { SettingsPanel } from '../components/SettingsPanel'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 import { useAppStore } from '@/store/appStore'
 import { Pencil, RotateCcw } from 'lucide-react'
 
@@ -83,18 +84,11 @@ export function ShortcutsNavPanel({ isBn, onBack }: Props) {
               {isBn ? 'কীবোর্ড শর্টকাট সক্রিয় করুন' : 'Enable keyboard shortcuts'}
             </div>
           </div>
-          <button
-            onClick={() => updateSettings({ keyboardShortcuts: !settings.keyboardShortcuts })}
-            className={`relative w-11 h-6 rounded-full transition-colors duration-300 cursor-pointer border-none ${
-              settings.keyboardShortcuts ? 'bg-[var(--brand)]' : 'bg-[var(--text-muted)]'
-            }`}
-          >
-            <div
-              className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-in-out ${
-                settings.keyboardShortcuts ? 'left-[22px]' : 'left-0.5'
-              }`}
-            />
-          </button>
+          <ToggleSwitch
+            checked={settings.keyboardShortcuts}
+            onChange={(next) => updateSettings({ keyboardShortcuts: next })}
+            ariaLabel={isBn ? 'কীবোর্ড শর্টকাট' : 'Keyboard Shortcuts'}
+          />
         </div>
 
         <div>

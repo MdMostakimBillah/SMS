@@ -1,5 +1,6 @@
 import { SettingsPanel } from '../components/SettingsPanel'
 import { useAppStore } from '@/store/appStore'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 
 interface Props {
   isBn: boolean
@@ -41,18 +42,11 @@ export function LoginAlertsPanel({ isBn, onBack }: Props) {
               <span className="text-[0.8125rem] text-[var(--text-primary)]">
                 {isBn ? labelBn : label}
               </span>
-              <button
-                onClick={() => toggle(key)}
-                className={`relative w-11 h-6 rounded-full transition-colors duration-300 cursor-pointer border-none ${
-                  settings.loginAlerts[key] ? 'bg-[var(--brand)]' : 'bg-[var(--text-muted)]'
-                }`}
-              >
-                <div
-                  className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-all duration-300 ease-in-out ${
-                    settings.loginAlerts[key] ? 'left-[22px]' : 'left-0.5'
-                  }`}
-                />
-              </button>
+              <ToggleSwitch
+                checked={settings.loginAlerts[key]}
+                onChange={() => toggle(key)}
+                ariaLabel={isBn ? labelBn : label}
+              />
             </div>
           ))}
         </div>

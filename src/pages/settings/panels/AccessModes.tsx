@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { SettingsPanel } from '../components/SettingsPanel'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 import { useAuth } from '@/contexts/AuthContext'
 import { useSuperAdminStore, type InstitutionAccessModes } from '@/store/superAdminStore'
 import { Link, Globe, ArrowUpRight, Copy, CheckCircle, Clock, AlertCircle } from 'lucide-react'
@@ -87,12 +88,11 @@ export function AccessModesPanel({ isBn, onBack }: Props) {
                 </div>
               </div>
             </div>
-            <button
+            <ToggleSwitch
+              checked={true}
               disabled
-              className="relative w-11 h-6 rounded-full bg-[var(--brand)] cursor-not-allowed border-none opacity-60"
-            >
-              <div className="absolute top-0.5 left-[22px] w-5 h-5 rounded-full bg-white shadow-sm" />
-            </button>
+              ariaLabel={isBn ? 'পাথ-বেসড মোড (সবসময় সক্রিয়)' : 'Path-based mode (always active)'}
+            />
           </div>
           <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--bg-primary)] border border-[var(--border)] mt-2">
             <code className="text-[0.75rem] text-[var(--text-primary)] truncate flex-1 font-mono">{pathUrl}</code>

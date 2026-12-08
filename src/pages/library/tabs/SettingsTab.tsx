@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useBn } from '@/hooks/useBn'
 import { usePermission } from '@/hooks/usePermission'
 import { useLibraryStore } from '@/store/libraryStore'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 
 export function SettingsTab() {
   const bn = useBn()
@@ -10,6 +11,10 @@ export function SettingsTab() {
   const updateSettings = useLibraryStore((s) => s.updateSettings)
 
   const [local, setLocal] = useState({ ...settings })
+
+  useEffect(() => {
+    setLocal({ ...settings })
+  }, [settings])
 
   const handleUpdate = (partial: Partial<typeof local>) => {
     const next = { ...local, ...partial }
@@ -67,10 +72,12 @@ export function SettingsTab() {
               <p className="text-[0.6875rem] text-[var(--text-secondary)] mt-0.5">{bn ? 'বই ফেরত না দিয়ে পুনর্নবীকরণ করতে দেওয়া হবে' : 'Allow students to renew borrowed books'}</p>
             </div>
             {canEdit('library.settings.edit') ? (
-            <button onClick={() => handleUpdate({ allowRenewal: !local.allowRenewal })}
-              className={`relative w-10 h-[22px] rounded-full transition-colors ${local.allowRenewal ? 'bg-[var(--brand)]' : 'bg-[var(--border)]'}`}>
-              <div className={`absolute top-[3px] w-4 h-4 rounded-full bg-white shadow transition-transform ${local.allowRenewal ? 'translate-x-[22px]' : 'translate-x-[3px]'}`} />
-            </button>
+            <ToggleSwitch
+              checked={local.allowRenewal}
+              onChange={(next) => handleUpdate({ allowRenewal: next })}
+              size="sm"
+              ariaLabel={bn ? 'পুনর্নবীকরণ অনুমতি' : 'Allow Renewal'}
+            />
             ) : (
             <span className={`text-[0.8125rem] font-medium ${local.allowRenewal ? 'text-[var(--green)]' : 'text-[var(--text-muted)]'}`}>
               {local.allowRenewal ? (bn ? 'সক্রিয়' : 'Enabled') : (bn ? 'নিষ্ক্রিয়' : 'Disabled')}
@@ -177,10 +184,12 @@ export function SettingsTab() {
               <p className="text-[0.6875rem] text-[var(--text-secondary)] mt-0.5">{bn ? 'ছাত্রদের ই-বই পড়তে দেওয়া হবে' : 'Allow students to read e-books'}</p>
             </div>
             {canEdit('library.settings.edit') ? (
-            <button onClick={() => handleUpdate({ digitalAccessEnabled: !local.digitalAccessEnabled })}
-              className={`relative w-10 h-[22px] rounded-full transition-colors ${local.digitalAccessEnabled ? 'bg-[var(--brand)]' : 'bg-[var(--border)]'}`}>
-              <div className={`absolute top-[3px] w-4 h-4 rounded-full bg-white shadow transition-transform ${local.digitalAccessEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'}`} />
-            </button>
+            <ToggleSwitch
+              checked={local.digitalAccessEnabled}
+              onChange={(next) => handleUpdate({ digitalAccessEnabled: next })}
+              size="sm"
+              ariaLabel={bn ? 'ডিজিটাল অ্যাক্সেস' : 'Enable Digital Access'}
+            />
             ) : (
             <span className={`text-[0.8125rem] font-medium ${local.digitalAccessEnabled ? 'text-[var(--green)]' : 'text-[var(--text-muted)]'}`}>
               {local.digitalAccessEnabled ? (bn ? 'সক্রিয়' : 'Enabled') : (bn ? 'নিষ্ক্রিয়' : 'Disabled')}

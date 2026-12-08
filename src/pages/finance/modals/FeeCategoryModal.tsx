@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
-import { X, Edit2, Trash2, Tag, ToggleLeft, ToggleRight, Repeat, Zap } from 'lucide-react'
+import { X, Edit2, Trash2, Tag, Repeat, Zap } from 'lucide-react'
 import { useBn } from '@/hooks/useBn'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 import { useFeeStore } from '@/store/feeStore'
 import type { FeeCategory } from '@/store/feeStore'
 import { inputCls, btnPrimary } from '@/lib/styles'
@@ -126,13 +127,13 @@ export function FeeCategoryModal({ feeType, onClose }: Props) {
                     </span>
                   </div>
                 </div>
-                <button
-                  onClick={() => toggleFeeCategoryActive(cat.id)}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--text-muted)] border-0 bg-transparent cursor-pointer hover:text-[var(--brand)] transition-colors"
+                <ToggleSwitch
+                  checked={cat.isActive}
+                  onChange={() => toggleFeeCategoryActive(cat.id)}
+                  size="sm"
+                  ariaLabel={cat.isActive ? (bn ? 'নিষ্ক্রিয়' : 'Deactivate') : (bn ? 'সক্রিয়' : 'Activate')}
                   title={cat.isActive ? (bn ? 'নিষ্ক্রিয়' : 'Deactivate') : (bn ? 'সক্রিয়' : 'Activate')}
-                >
-                  {cat.isActive ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
-                </button>
+                />
                 <button
                   onClick={() => startEdit(cat)}
                   className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--text-muted)] border-0 bg-transparent cursor-pointer hover:text-[var(--amber)] transition-colors"
