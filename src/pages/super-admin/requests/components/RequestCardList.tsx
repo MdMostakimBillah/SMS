@@ -95,13 +95,21 @@ export const RequestCardList = React.memo(function RequestCardList({
                       <ArrowRight size={11} />
                       {isToCloud ? <Cloud size={12} /> : <Laptop size={12} />}
                       <span>
-                        {isToCloud
-                          ? isBn
-                            ? 'লোকাল পিসি → প্রোভাইডার ক্লাউড'
-                            : 'Local PC → Provider Cloud'
-                          : isBn
-                            ? 'প্রোভাইডার ক্লাউড → লোকাল পিসি'
-                            : 'Provider Cloud → Local PC'}
+                        {req.fromMode === 'local_server'
+                          ? isToCloud
+                            ? isBn
+                              ? 'নিজস্ব সার্ভার (VPS) → প্রোভাইডার ক্লাউড'
+                              : 'Own Server (VPS) → Provider Cloud'
+                            : isBn
+                              ? 'নিজস্ব সার্ভার (VPS) → লোকাল পিসি'
+                              : 'Own Server (VPS) → Local PC'
+                          : isToCloud
+                            ? isBn
+                              ? 'লোকাল পিসি → প্রোভাইডার ক্লাউড'
+                              : 'Local PC → Provider Cloud'
+                            : isBn
+                              ? 'প্রোভাইডার ক্লাউড → লোকাল পিসি'
+                              : 'Provider Cloud → Local PC'}
                       </span>
                     </span>
                   </div>

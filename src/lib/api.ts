@@ -67,6 +67,7 @@ interface ApiOptions {
   body?: unknown
   headers?: Record<string, string>
   timeout?: number
+  useProviderCloud?: boolean
 }
 
 export class ApiError extends Error {
@@ -82,7 +83,7 @@ export async function apiRequest<T = unknown>(
   path: string,
   options: ApiOptions = {}
 ): Promise<T> {
-  const { method = 'GET', body, headers = {}, timeout = 15000 } = options
+  const { method = 'GET', body, headers = {}, timeout = 15000, useProviderCloud = false } = options
   const isMutating = method !== 'GET'
   const csrfToken = isMutating ? getCsrfToken() : null
 
@@ -91,7 +92,7 @@ export async function apiRequest<T = unknown>(
 
   const viewingId = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_viewing_id') : null
 
-  const apiBase = resolveApiBase()
+  const apiBase = useProviderCloud ? API_BASE : resolveApiBase()
   const targetUrl = apiBase
     ? `${apiBase}${path}`
     : typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null' && !path.startsWith('http')
@@ -2018,6 +2019,7 @@ export const storageRequestsApi = {
     apiRequest<{ success: boolean; request: StorageSwitchRequestRecord }>('/api/storage-requests', {
       method: 'POST',
       body: data,
+      useProviderCloud: true,
     }),
 
   getMine: (schoolId?: string) => {
@@ -2026,7 +2028,7 @@ export const storageRequestsApi = {
       storageMode: string
       requests: StorageSwitchRequestRecord[]
       activeRequest: StorageSwitchRequestRecord | null
-    }>(`/api/storage-requests/mine${q}`)
+    }>(`/api/storage-requests/mine${q}`, { useProviderCloud: true })
   },
 
   refreshSnapshot: (
@@ -2044,6 +2046,7 @@ export const storageRequestsApi = {
       {
         method: 'POST',
         body: data,
+        useProviderCloud: true,
       }
     ),
 
@@ -2052,12 +2055,14 @@ export const storageRequestsApi = {
       `/api/storage-requests/${encodeURIComponent(id)}`,
       {
         method: 'DELETE',
+        useProviderCloud: true,
       }
     ),
 
   getCloudExport: (id: string) =>
     apiRequest<StorageCloudExportBundle>(
-      `/api/storage-requests/${encodeURIComponent(id)}/cloud-export`
+      `/api/storage-requests/${encodeURIComponent(id)}/cloud-export`,
+      { useProviderCloud: true }
     ),
 
   finalizeLocal: (
@@ -2080,6 +2085,7 @@ export const storageRequestsApi = {
     }>(`/api/storage-requests/${encodeURIComponent(id)}/finalize-local`, {
       method: 'POST',
       body: data,
+      useProviderCloud: true,
     }),
 
   listAll: (status = 'all') => {
@@ -2088,7 +2094,7 @@ export const storageRequestsApi = {
       requests: StorageSwitchRequestRecord[]
       pendingCount: number
       awaitingTransferCount: number
-    }>(`/api/storage-requests${q}`)
+    }>(`/api/storage-requests${q}`, { useProviderCloud: true })
   },
 
   approve: (id: string, data?: { reviewNote?: string; forceImmediatePurge?: boolean }) =>
@@ -2100,6 +2106,7 @@ export const storageRequestsApi = {
     }>(`/api/storage-requests/${encodeURIComponent(id)}/approve`, {
       method: 'POST',
       body: data || {},
+      useProviderCloud: true,
     }),
 
   reject: (id: string, data?: { reviewNote?: string }) =>
@@ -2108,6 +2115,7 @@ export const storageRequestsApi = {
       {
         method: 'POST',
         body: data || {},
+        useProviderCloud: true,
       }
     ),
 }

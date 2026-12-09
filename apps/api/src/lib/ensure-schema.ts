@@ -83,8 +83,8 @@ export async function ensureDatabaseSchema(prisma: PrismaClient): Promise<void> 
 
   // 2.5. Multi-tenant SMS purchases, quota allocations, and dispatch logs
   try {
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "sms_purchases" (
+    const smsStatements = [
+      `CREATE TABLE IF NOT EXISTS "sms_purchases" (
         "id" TEXT PRIMARY KEY,
         "provider" TEXT NOT NULL,
         "quantity" INTEGER NOT NULL,
@@ -94,8 +94,8 @@ export async function ensureDatabaseSchema(prisma: PrismaClient): Promise<void> 
         "notes" TEXT,
         "purchased_by" TEXT,
         "purchased_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS "sms_allocations" (
+      );`,
+      `CREATE TABLE IF NOT EXISTS "sms_allocations" (
         "id" TEXT PRIMARY KEY,
         "school_id" TEXT NOT NULL REFERENCES "schools"("id") ON DELETE CASCADE ON UPDATE CASCADE,
         "school_name" TEXT NOT NULL,
@@ -104,8 +104,8 @@ export async function ensureDatabaseSchema(prisma: PrismaClient): Promise<void> 
         "note" TEXT,
         "allocated_by" TEXT,
         "allocated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS "sms_dispatch_logs" (
+      );`,
+      `CREATE TABLE IF NOT EXISTS "sms_dispatch_logs" (
         "id" TEXT PRIMARY KEY,
         "school_id" TEXT REFERENCES "schools"("id") ON DELETE SET NULL ON UPDATE CASCADE,
         "school_name" TEXT NOT NULL,
@@ -120,8 +120,11 @@ export async function ensureDatabaseSchema(prisma: PrismaClient): Promise<void> 
         "error" TEXT,
         "sent_by" TEXT,
         "sent_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-    `)
+      );`,
+    ]
+    for (const sql of smsStatements) {
+      await prisma.$executeRawUnsafe(sql)
+    }
     console.log('[schema] SMS distribution tables verified.')
   } catch (err) {
     console.warn('[schema] Warning: Could not verify SMS distribution tables:', err instanceof Error ? err.message : err)
@@ -129,8 +132,8 @@ export async function ensureDatabaseSchema(prisma: PrismaClient): Promise<void> 
 
   // 2.6. Storage switch requests table (Cloud <-> Local PC approvals & migration tracking)
   try {
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "storage_switch_requests" (
+    const storageRequestStatements = [
+      `CREATE TABLE IF NOT EXISTS "storage_switch_requests" (
         "id" TEXT PRIMARY KEY,
         "school_id" TEXT NOT NULL REFERENCES "schools"("id") ON DELETE CASCADE ON UPDATE CASCADE,
         "school_name" TEXT NOT NULL,
@@ -155,10 +158,13 @@ export async function ensureDatabaseSchema(prisma: PrismaClient): Promise<void> 
         "cloud_cleaned_at" TIMESTAMP(3),
         "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS "storage_switch_requests_school_id_status_idx" ON "storage_switch_requests"("school_id", "status");
-      CREATE INDEX IF NOT EXISTS "storage_switch_requests_status_created_at_idx" ON "storage_switch_requests"("status", "created_at");
-    `)
+      );`,
+      `CREATE INDEX IF NOT EXISTS "storage_switch_requests_school_id_status_idx" ON "storage_switch_requests"("school_id", "status");`,
+      `CREATE INDEX IF NOT EXISTS "storage_switch_requests_status_created_at_idx" ON "storage_switch_requests"("status", "created_at");`,
+    ]
+    for (const sql of storageRequestStatements) {
+      await prisma.$executeRawUnsafe(sql)
+    }
     console.log('[schema] Storage switch requests table verified.')
   } catch (err) {
     console.warn('[schema] Warning: Could not verify storage_switch_requests table:', err instanceof Error ? err.message : err)
