@@ -148,7 +148,6 @@ export const CloudPermissionModal: React.FC<CloudPermissionModalProps> = ({
           ? 'bg-[var(--brand)]/10 border-[var(--brand)]/20'
           : 'bg-amber-500/10 border-amber-500/20'
       }
-      accentColor={isToCloud ? 'var(--brand)' : '#f59e0b'}
       titleId="storage-switch-request-modal-title"
       onClose={onClose}
       closeLabel={isBn ? 'বন্ধ করুন' : 'Close dialog'}
