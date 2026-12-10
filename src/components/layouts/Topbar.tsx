@@ -340,11 +340,11 @@ export default React.memo(function Topbar() {
     position: 'absolute',
     top: '2.375rem',
     right: 0,
-    background: 'var(--bg-primary)',
+    background: 'var(--surface)',
     backdropFilter: 'blur(24px) saturate(180%)',
     WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-    border: '1px solid var(--glass-border)',
-    borderRadius: '0.75rem',
+    border: '1px solid var(--border)',
+    borderRadius: '0.875rem',
     zIndex: 300,
     width: isMobile ? 'min(21.25rem, calc(100vw - 16px))' : '21.25rem',
     maxHeight: '23.75rem',
@@ -370,11 +370,11 @@ export default React.memo(function Topbar() {
     position: 'absolute',
     top: '2.625rem',
     right: 0,
-    background: 'var(--bg-primary)',
+    background: 'var(--surface)',
     backdropFilter: 'blur(24px) saturate(180%)',
     WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-    border: '1px solid var(--glass-border)',
-    borderRadius: '0.75rem',
+    border: '1px solid var(--border)',
+    borderRadius: '0.875rem',
     zIndex: 300,
     width: isMobile ? 'min(15rem, calc(100vw - 16px))' : '15rem',
     boxShadow: 'var(--shadow-lg)',
@@ -608,11 +608,11 @@ export default React.memo(function Topbar() {
                         }}
                         style={{
                           ...panelItem,
-                          background: !n.read ? 'color-mix(in srgb, var(--brand) 8%, transparent)' : 'transparent',
+                          background: !n.read ? 'color-mix(in srgb, var(--brand) 6%, transparent)' : 'transparent',
                           cursor: 'pointer',
                         }}
                         onMouseEnter={(e) => {
-                          if (n.read) e.currentTarget.style.background = 'var(--bg-secondary)'
+                          if (n.read) e.currentTarget.style.background = 'var(--surface-2)'
                         }}
                         onMouseLeave={(e) => {
                           if (n.read) e.currentTarget.style.background = 'transparent'
@@ -651,13 +651,13 @@ export default React.memo(function Topbar() {
                             {n.category && (
                               <span
                                 style={{
-                                  fontSize: '0.5625rem',
-                                  fontWeight: 600,
-                                  padding: '1px 4px',
-                                  borderRadius: '4px',
+                                  fontSize: '0.625rem',
+                                  fontWeight: 500,
+                                  padding: '1px 6px',
+                                  borderRadius: '0.375rem',
                                   background: cfg.bg,
                                   color: cfg.color,
-                                  textTransform: 'uppercase',
+                                  textTransform: 'capitalize',
                                   flexShrink: 0,
                                 }}
                               >
@@ -682,8 +682,8 @@ export default React.memo(function Topbar() {
                           </div>
                           <div
                             style={{
-                              fontSize: '0.625rem',
-                              color: 'var(--text-muted)',
+                              fontSize: '0.6875rem',
+                              color: 'var(--text-secondary)',
                               display: 'flex',
                               alignItems: 'center',
                               gap: '0.25rem',
@@ -719,10 +719,10 @@ export default React.memo(function Topbar() {
                   padding: '0.625rem',
                   textAlign: 'center',
                   borderTop: '1px solid var(--border)',
-                  background: 'var(--bg-secondary)',
+                  background: 'var(--surface-2)',
                   color: 'var(--brand)',
-                  fontSize: '0.6875rem',
-                  fontWeight: 600,
+                  fontSize: '0.75rem',
+                  fontWeight: 500,
                   cursor: 'pointer',
                 }}
               >
@@ -1286,36 +1286,37 @@ export default React.memo(function Topbar() {
               setViewNotification(toastNotif)
               setToastNotif(null)
             }}
-            className="fixed top-4 right-4 z-[99999] max-w-[22rem] w-[calc(100vw-2rem)] bg-[var(--bg-primary)] border border-[var(--brand)]/40 rounded-2xl p-3.5 shadow-2xl flex items-start gap-3 cursor-pointer transition-all hover:scale-[1.02] backdrop-blur-xl animate-in fade-in slide-in-from-top-4 duration-200"
+            className="fixed top-4 right-4 z-[99999] max-w-[22rem] w-[calc(100vw-2rem)] bg-[var(--surface)] border border-[var(--border-2)] rounded-2xl p-4 shadow-2xl flex items-start gap-3 cursor-pointer transition-colors hover:border-[var(--border-strong)] animate-in fade-in slide-in-from-top-4 duration-200"
             role="alert"
           >
-            <div className="w-8 h-8 rounded-xl bg-[var(--brand)]/15 text-[var(--brand)] flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-[var(--brand)] flex items-center justify-center shrink-0 mt-0.5">
               <Sparkles size={16} />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="text-[0.625rem] font-bold text-[var(--brand)] uppercase tracking-wider">
-                  {isBn ? 'সুপার অ্যাডমিন বার্তা' : 'Super Admin Alert'}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[0.6875rem] font-medium text-[var(--brand)]">
+                  {isBn ? 'নতুন বিজ্ঞপ্তি' : 'New notification'}
                 </span>
                 <button
                   type="button"
+                  aria-label={isBn ? 'বন্ধ করুন' : 'Dismiss'}
                   onClick={(e) => {
                     e.stopPropagation()
                     setToastNotif(null)
                   }}
-                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-0.5 rounded cursor-pointer transition-colors"
+                  className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-0.5 rounded-md border-none bg-transparent cursor-pointer transition-colors"
                 >
                   <X size={14} />
                 </button>
               </div>
-              <h4 className="text-[0.8125rem] font-bold text-[var(--text-primary)] truncate mt-0.5">
+              <h4 className="text-[0.875rem] font-semibold text-[var(--text-primary)] truncate mt-0.5 m-0">
                 {isBn ? toastNotif.titleBn || toastNotif.title : toastNotif.title || toastNotif.titleBn}
               </h4>
-              <p className="text-[0.6875rem] text-[var(--text-secondary)] line-clamp-2 mt-0.5">
+              <p className="text-[0.75rem] text-[var(--text-secondary)] line-clamp-2 mt-1 mb-0 leading-snug">
                 {isBn ? toastNotif.messageBn || toastNotif.message : toastNotif.message || toastNotif.messageBn}
               </p>
-              <div className="mt-1.5 flex items-center gap-1 text-[0.625rem] font-semibold text-[var(--brand)]">
-                <span>{isBn ? 'বিস্তারিত দেখতে ক্লিক করুন →' : 'Click to view details →'}</span>
+              <div className="mt-2 flex items-center gap-1 text-[0.6875rem] font-medium text-[var(--brand)]">
+                <span>{isBn ? 'বিস্তারিত দেখুন →' : 'View details →'}</span>
               </div>
             </div>
           </div>,
