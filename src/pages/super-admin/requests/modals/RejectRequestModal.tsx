@@ -43,8 +43,7 @@ export const RejectRequestModal = React.memo(function RejectRequestModal({
       title={isBn ? 'স্টোরেজ অনুরোধ বাতিল করুন' : 'Reject Storage Switch Request'}
       subtitle={request?.schoolName}
       icon={<XCircle size={18} className="text-red-500" />}
-      iconBgClass="bg-red-500/10 border-red-500/20"
-      accentColor="#dc2626"
+      iconBgClass="bg-red-500/10"
       titleId="reject-storage-request-title"
       onClose={onClose}
       closeLabel={isBn ? 'বন্ধ করুন' : 'Close dialog'}

@@ -1,5 +1,6 @@
 import React from 'react'
 import { CheckCircle2, Clock, HardDrive, Laptop } from 'lucide-react'
+import { formatStorageBytes } from '@/lib/formatBytes'
 
 interface RequestsSummaryBarProps {
   isBn: boolean
@@ -11,16 +12,8 @@ interface RequestsSummaryBarProps {
   onSelectFilter: (filter: string) => void
 }
 
-export function formatStorageBytes(bytes?: number | null): string {
-  if (!bytes || bytes <= 0) return '0 B'
-  const k = 1024
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(k)))
-  return `${parseFloat((bytes / Math.pow(k, idx)).toFixed(1))} ${units[idx]}`
-}
-
 /**
- * 4-card summary strip for Super Admin storage switch requests and cloud space freed.
+ * 4-card KPI strip aligned with the Dashboard stat card layout and surface tokens.
  */
 export const RequestsSummaryBar = React.memo(function RequestsSummaryBar({
   isBn,
@@ -31,91 +24,103 @@ export const RequestsSummaryBar = React.memo(function RequestsSummaryBar({
   activeFilter,
   onSelectFilter,
 }: RequestsSummaryBarProps) {
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-      <button
-        type="button"
-        onClick={() => onSelectFilter(activeFilter === 'pending' ? 'all' : 'pending')}
-        className={`text-left p-4 rounded-xl bg-[var(--bg-primary)] border transition-all cursor-pointer flex items-center justify-between gap-3 ${
-          activeFilter === 'pending'
-            ? 'border-amber-500/60 ring-1 ring-amber-500/25'
-            : 'border-[var(--border)] hover:border-amber-500/40'
-        }`}
-      >
-        <div>
-          <span className="text-[0.75rem] font-medium text-[var(--text-muted)] block">
-            {isBn ? 'অপেক্ষমাণ অনুমোদন' : 'Pending Approvals'}
-          </span>
-          <span className="text-[1.5rem] font-semibold text-amber-600 dark:text-amber-400 tabular-nums mt-1 block leading-tight">
-            {pendingCount}
-          </span>
-        </div>
-        <div className="w-9 h-9 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-          <Clock size={18} />
-        </div>
-      </button>
+  const cards = [
+    {
+      id: 'pending',
+      label: isBn ? 'অপেক্ষমাণ অনুমোদন' : 'Pending Approvals',
+      value: String(pendingCount),
+      hint: isBn ? 'পর্যালোচনা বাকি' : 'Needs review',
+      icon: Clock,
+      iconClass: 'bg-amber-500/10 text-amber-500',
+      interactive: true,
+    },
+    {
+      id: 'approved_awaiting_local_pull',
+      label: isBn ? 'পিসি ট্রান্সফার বাকি' : 'Awaiting PC Transfer',
+      value: String(awaitingPullCount),
+      hint: isBn ? 'ডাউনলোডের অপেক্ষায়' : 'Ready for school pull',
+      icon: Laptop,
+      iconClass: 'bg-blue-500/10 text-blue-500',
+      interactive: true,
+    },
+    {
+      id: 'completed',
+      label: isBn ? 'সম্পন্ন মাইগ্রেশন' : 'Completed Switches',
+      value: String(completedCount),
+      hint: isBn ? 'সফলভাবে সম্পন্ন' : 'Verified switches',
+      icon: CheckCircle2,
+      iconClass: 'bg-emerald-500/10 text-emerald-500',
+      interactive: true,
+    },
+    {
+      id: 'freed',
+      label: isBn ? 'ক্লাউড স্টোরেজ ফ্রি হয়েছে' : 'Cloud Storage Freed',
+      value: formatStorageBytes(totalFreedBytes),
+      hint: isBn ? 'মোট পরিষ্কারকৃত স্পেস' : 'Reclaimed cloud quota',
+      icon: HardDrive,
+      iconClass: 'bg-indigo-500/10 text-[var(--brand)]',
+      interactive: false,
+    },
+  ]
 
-      <button
-        type="button"
-        onClick={() =>
-          onSelectFilter(
-            activeFilter === 'approved_awaiting_local_pull' ? 'all' : 'approved_awaiting_local_pull'
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {cards.map((card) => {
+        const Icon = card.icon
+        const isActive = card.interactive && activeFilter === card.id
+        const baseCls =
+          'rounded-xl border bg-[var(--surface)] px-4 py-3.5 transition-[border-color,box-shadow,background-color] duration-150 flex items-center gap-3 text-left [box-shadow:var(--shadow-xs)]'
+
+        if (!card.interactive) {
+          return (
+            <div key={card.id} className={`${baseCls} border-[var(--border)]`}>
+              <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${card.iconClass}`}>
+                <Icon size={17} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[1.1875rem] font-bold text-[var(--text-primary)] tabular-nums leading-tight truncate">
+                  {card.value}
+                </div>
+                <div className="text-[0.75rem] font-medium text-[var(--text-secondary)] truncate mt-0.5">
+                  {card.label}
+                </div>
+                <div className="text-[0.6875rem] text-[var(--text-secondary)] opacity-80 truncate">
+                  {card.hint}
+                </div>
+              </div>
+            </div>
           )
         }
-        className={`text-left p-4 rounded-xl bg-[var(--bg-primary)] border transition-all cursor-pointer flex items-center justify-between gap-3 ${
-          activeFilter === 'approved_awaiting_local_pull'
-            ? 'border-blue-500/60 ring-1 ring-blue-500/25'
-            : 'border-[var(--border)] hover:border-blue-500/40'
-        }`}
-      >
-        <div>
-          <span className="text-[0.75rem] font-medium text-[var(--text-muted)] block">
-            {isBn ? 'লোকাল পিসি ডাউনলোড বাকি' : 'Awaiting PC Transfer'}
-          </span>
-          <span className="text-[1.5rem] font-semibold text-blue-600 dark:text-blue-400 tabular-nums mt-1 block leading-tight">
-            {awaitingPullCount}
-          </span>
-        </div>
-        <div className="w-9 h-9 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-          <Laptop size={18} />
-        </div>
-      </button>
 
-      <button
-        type="button"
-        onClick={() => onSelectFilter(activeFilter === 'completed' ? 'all' : 'completed')}
-        className={`text-left p-4 rounded-xl bg-[var(--bg-primary)] border transition-all cursor-pointer flex items-center justify-between gap-3 ${
-          activeFilter === 'completed'
-            ? 'border-emerald-500/60 ring-1 ring-emerald-500/25'
-            : 'border-[var(--border)] hover:border-emerald-500/40'
-        }`}
-      >
-        <div>
-          <span className="text-[0.75rem] font-medium text-[var(--text-muted)] block">
-            {isBn ? 'সম্পন্ন মাইগ্রেশন' : 'Completed Switches'}
-          </span>
-          <span className="text-[1.5rem] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1 block leading-tight">
-            {completedCount}
-          </span>
-        </div>
-        <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-          <CheckCircle2 size={18} />
-        </div>
-      </button>
-
-      <div className="p-4 rounded-xl bg-[var(--bg-primary)] border border-[var(--border)] flex items-center justify-between gap-3">
-        <div>
-          <span className="text-[0.75rem] font-medium text-[var(--text-muted)] block">
-            {isBn ? 'ক্লাউড স্টোরেজ ফ্রি হয়েছে' : 'Cloud Storage Freed'}
-          </span>
-          <span className="text-[1.5rem] font-semibold text-[var(--text-primary)] tabular-nums mt-1 block leading-tight">
-            {formatStorageBytes(totalFreedBytes)}
-          </span>
-        </div>
-        <div className="w-9 h-9 rounded-lg bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-          <HardDrive size={18} />
-        </div>
-      </div>
+        return (
+          <button
+            key={card.id}
+            type="button"
+            aria-pressed={isActive}
+            onClick={() => onSelectFilter(isActive ? 'all' : card.id)}
+            className={`${baseCls} cursor-pointer ${
+              isActive
+                ? 'border-[var(--brand)] ring-1 ring-indigo-500/25 bg-indigo-500/5'
+                : 'border-[var(--border)] hover:border-[var(--border-2)] hover:[box-shadow:var(--shadow-sm)]'
+            }`}
+          >
+            <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${card.iconClass}`}>
+              <Icon size={17} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[1.1875rem] font-bold text-[var(--text-primary)] tabular-nums leading-tight truncate">
+                {card.value}
+              </div>
+              <div className="text-[0.75rem] font-medium text-[var(--text-secondary)] truncate mt-0.5">
+                {card.label}
+              </div>
+              <div className="text-[0.6875rem] text-[var(--text-secondary)] opacity-80 truncate">
+                {isActive ? (isBn ? 'ফিল্টার সক্রিয়' : 'Filtered') : card.hint}
+              </div>
+            </div>
+          </button>
+        )
+      })}
     </div>
   )
 })

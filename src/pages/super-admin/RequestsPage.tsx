@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, FolderSync, RefreshCw, Search, ShieldCheck, X } from 'lucide-react'
 import {
   storageRequestsApi,
   type StorageSwitchRequestRecord,
 } from '@/lib/api'
+import { useTabSlider } from '@/hooks/useTabSlider'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { createBackupZip } from '@/lib/vault/zipHelper'
 import type { BackupBundle } from '@/lib/backup'
-import { RequestsSummaryBar, formatStorageBytes } from './requests/components/RequestsSummaryBar'
+import { RequestsSummaryBar } from './requests/components/RequestsSummaryBar'
+import { formatStorageBytes } from '@/lib/formatBytes'
 import { RequestCardList } from './requests/components/RequestCardList'
 import { RejectRequestModal } from './requests/modals/RejectRequestModal'
 
@@ -50,13 +52,35 @@ export default function RequestsPage({ isBn }: Props) {
   }, [isBn])
 
   useEffect(() => {
-    void loadRequests()
-  }, [loadRequests])
+    let active = true
+    storageRequestsApi
+      .listAll('all')
+      .then((res) => {
+        if (active) setRequests(res.requests || [])
+      })
+      .catch((err) => {
+        if (!active) return
+        setError(
+          err instanceof Error
+            ? err.message
+            : isBn
+              ? 'অনুরোধ লোড করা যায়নি'
+              : 'Failed to load storage switch requests'
+        )
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [isBn])
 
   const stats = useMemo(() => {
     let pendingCount = 0
     let awaitingPullCount = 0
     let completedCount = 0
+    let rejectedCount = 0
     let totalFreedBytes = 0
 
     for (const r of requests) {
@@ -67,10 +91,19 @@ export default function RequestsPage({ isBn }: Props) {
         if (r.toMode === 'local_computer' && r.cleanupSummary?.freedBytes) {
           totalFreedBytes += Number(r.cleanupSummary.freedBytes) || 0
         }
+      } else if (r.status === 'rejected' || r.status === 'cancelled') {
+        rejectedCount++
       }
     }
 
-    return { pendingCount, awaitingPullCount, completedCount, totalFreedBytes }
+    return {
+      totalCount: requests.length,
+      pendingCount,
+      awaitingPullCount,
+      completedCount,
+      rejectedCount,
+      totalFreedBytes,
+    }
   }, [requests])
 
   const filteredRequests = useMemo(() => {
@@ -149,7 +182,7 @@ export default function RequestsPage({ isBn }: Props) {
                 subjects: bundle.metadata?.counts?.subjects || 0,
               },
             },
-            stores: bundle.stores as Record<string, any>,
+            stores: bundle.stores as BackupBundle['stores'],
           }
           const blob = await createBackupZip(zipBundle)
           const url = URL.createObjectURL(blob)
@@ -205,36 +238,58 @@ export default function RequestsPage({ isBn }: Props) {
     [rejectTarget, rejectReason, loadRequests]
   )
 
+  const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
+  const sliderRef = useRef<HTMLDivElement>(null)
+
+  useTabSlider({
+    activeTab: statusFilter,
+    tabRefs,
+    sliderRef,
+    scrollIntoView: true,
+  })
+
   const tabs = [
-    { id: 'all', label: isBn ? 'সকল অনুরোধ' : 'All Requests' },
-    { id: 'pending', label: isBn ? 'অপেক্ষমাণ' : 'Pending' },
-    { id: 'approved_awaiting_local_pull', label: isBn ? 'ডাউনলোড বাকি' : 'Awaiting Pull' },
-    { id: 'completed', label: isBn ? 'সম্পন্ন' : 'Completed' },
-    { id: 'rejected', label: isBn ? 'বাতিল' : 'Rejected' },
+    { id: 'all', label: isBn ? 'সকল অনুরোধ' : 'All Requests', count: stats.totalCount },
+    { id: 'pending', label: isBn ? 'অপেক্ষমাণ' : 'Pending', count: stats.pendingCount },
+    { id: 'approved_awaiting_local_pull', label: isBn ? 'ডাউনলোড বাকি' : 'Awaiting Pull', count: stats.awaitingPullCount },
+    { id: 'completed', label: isBn ? 'সম্পন্ন' : 'Completed', count: stats.completedCount },
+    { id: 'rejected', label: isBn ? 'বাতিল' : 'Rejected', count: stats.rejectedCount },
   ]
+
+  const hasActiveFilters = statusFilter !== 'all' || search.trim().length > 0
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[1.375rem] font-semibold tracking-[-0.02em] text-[var(--text-primary)] m-0 flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-lg bg-amber-500/12 text-amber-500 border border-amber-500/20 flex items-center justify-center shrink-0">
-              <FolderSync size={17} />
-            </span>
-            {isBn ? 'স্টোরেজ পরিবর্তন ও অনুমোদন কেন্দ্র' : 'Storage Switch Requests & Cloud Approvals'}
-          </h1>
-          <p className="text-[0.8125rem] text-[var(--text-muted)] m-0 mt-1">
-            {isBn
-              ? 'প্রতিষ্ঠানগুলোর লোকাল পিসি এবং প্রোভাইডার ক্লাউডের মধ্যে স্টোরেজ মাইগ্রেশন অনুরোধ যাচাই ও অনুমোদন করুন।'
-              : 'Review institution requests to switch between Local PC and Provider Cloud storage safely.'}
-          </p>
+      {/* Header matching Dashboard / Payments header hierarchy */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-[var(--brand)] flex items-center justify-center shrink-0 mt-0.5">
+            <FolderSync size={20} />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-[1.25rem] sm:text-[1.375rem] font-bold tracking-[-0.02em] text-[var(--text-primary)] m-0 leading-snug">
+              {isBn ? 'স্টোরেজ পরিবর্তন ও অনুমোদন কেন্দ্র' : 'Storage Switch Requests & Cloud Approvals'}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] text-[var(--text-secondary)]">
+              <p className="m-0">
+                {isBn
+                  ? 'প্রতিষ্ঠানগুলোর লোকাল পিসি ও প্রোভাইডার ক্লাউড স্টোরেজ মাইগ্রেশন যাচাই ও অনুমোদন করুন।'
+                  : 'Review institution requests to switch between Local PC and Provider Cloud storage safely.'}
+              </p>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[0.75rem] font-medium bg-[var(--surface)] border border-[var(--border)] text-[var(--text-primary)] tabular-nums shrink-0">
+                <span className={`w-1.5 h-1.5 rounded-full ${stats.pendingCount > 0 ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                {stats.totalCount} {isBn ? 'টি অনুরোধ' : 'total'} · {stats.pendingCount}{' '}
+                {isBn ? 'অপেক্ষমাণ' : 'pending'}
+              </span>
+            </div>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={() => void loadRequests()}
           disabled={loading}
-          className="h-9 px-3.5 rounded-lg bg-[var(--bg-primary)] hover:bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-secondary)] text-[0.8125rem] font-medium inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+          className="h-9 px-3.5 rounded-lg bg-[var(--surface)] hover:bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-primary)] text-[0.8125rem] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors [box-shadow:var(--shadow-xs)] self-start sm:self-auto shrink-0 disabled:opacity-50"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           {isBn ? 'রিফ্রেশ' : 'Refresh'}
@@ -265,36 +320,63 @@ export default function RequestsPage({ isBn }: Props) {
         onSelectFilter={setStatusFilter}
       />
 
-      {/* Filter & Search Toolbar */}
+      {/* Segmented Status Tabs (useTabSlider) & Search Toolbar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className={`h-8 px-3 rounded-lg text-[0.75rem] font-medium border cursor-pointer transition-colors ${
-                statusFilter === tab.id
-                  ? 'bg-[var(--text-primary)] text-[var(--bg-primary)] border-[var(--text-primary)]'
-                  : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border)] hover:bg-[var(--bg-secondary)]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div
+          role="tablist"
+          aria-label={isBn ? 'অনুরোধের অবস্থা ফিল্টার' : 'Storage request status filter'}
+          className="relative inline-flex items-center p-1 rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-x-auto max-w-full"
+        >
+          <div
+            ref={sliderRef}
+            aria-hidden="true"
+            className="absolute top-1 bottom-1 rounded-lg bg-[var(--surface-2)] border border-[var(--border-2)] shadow-xs transition-all duration-200 pointer-events-none"
+          />
+          {tabs.map((tab) => {
+            const isSelected = statusFilter === tab.id
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  if (el) tabRefs.current.set(tab.id, el)
+                  else tabRefs.current.delete(tab.id)
+                }}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setStatusFilter(tab.id)}
+                className={`relative z-10 px-3 py-1.5 rounded-lg text-[0.8125rem] font-medium border-none bg-transparent cursor-pointer transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+                  isSelected
+                    ? 'text-[var(--text-primary)] font-semibold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[0.6875rem] font-medium tabular-nums ${
+                    isSelected
+                      ? 'bg-indigo-500/15 text-[var(--brand)]'
+                      : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border)]'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            )
+          })}
         </div>
 
         <div className="relative w-full md:w-72">
           <Search
             size={15}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] pointer-events-none"
           />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={isBn ? 'স্কুল, EIIN বা ইমেইল খুঁজুন...' : 'Search school, EIIN, email...'}
-            className="w-full h-9 pl-9 pr-8 rounded-lg border border-[var(--border)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-[0.8125rem] outline-none focus:border-[var(--brand)]"
+            className="w-full h-9 pl-9 pr-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] text-[0.8125rem] outline-none focus:border-[var(--brand)] transition-colors"
           />
           {search && (
             <button
@@ -311,8 +393,14 @@ export default function RequestsPage({ isBn }: Props) {
 
       <RequestCardList
         isBn={isBn}
+        loading={loading}
         requests={filteredRequests}
         busyId={busyId}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={() => {
+          setStatusFilter('all')
+          setSearch('')
+        }}
         onApprove={handleApprove}
         onDownloadAndPurge={handleDownloadAndPurge}
         onOpenReject={(req) => {

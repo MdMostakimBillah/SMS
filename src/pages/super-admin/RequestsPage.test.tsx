@@ -3,7 +3,41 @@ import { render, screen, fireEvent, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import RequestsPage from './RequestsPage'
 import { storageRequestsApi, type StorageSwitchRequestRecord } from '@/lib/api'
-import { useSuperAdminStore } from '@/store/superAdminStore'
+import { useSuperAdminStore, PACKAGES, type Institution } from '@/store/superAdminStore'
+
+function mkInstitution(id: string, name: string, storageMode: string): Institution {
+  return {
+    id,
+    name,
+    nameBn: name,
+    email: '',
+    phone: '',
+    address: '',
+    addressBn: '',
+    eiin: '',
+    website: '',
+    subdomain: id,
+    slug: id,
+    status: 'active',
+    package: PACKAGES[0],
+    storageMode,
+    createdAt: '',
+    lastLogin: '',
+    logo: '',
+    banner: '',
+    brandColor: '#6366f1',
+    brandName: name,
+    motto: '',
+    mottoBn: '',
+    startTime: '08:00',
+    endTime: '14:00',
+    optionalSubjects: [],
+    sessions: ['2026'],
+    accessModes: { pathBased: true, subdomainBased: false, customDomain: '' },
+    language: 'en',
+    theme: 'dark',
+  }
+}
 
 const SAMPLE_REQUESTS: StorageSwitchRequestRecord[] = [
   {
@@ -63,8 +97,8 @@ describe('Super Admin Storage Requests Page', () => {
     vi.restoreAllMocks()
     useSuperAdminStore.setState({
       institutions: [
-        { id: 'school-1', name: 'Sunrise Academy', storageMode: 'local_computer' } as any,
-        { id: 'school-2', name: 'Delta Model School', storageMode: 'cloud' } as any,
+        mkInstitution('school-1', 'Sunrise Academy', 'local_computer'),
+        mkInstitution('school-2', 'Delta Model School', 'cloud'),
       ],
     })
     vi.spyOn(storageRequestsApi, 'listAll').mockResolvedValue({
@@ -153,5 +187,26 @@ describe('Super Admin Storage Requests Page', () => {
     expect(storageRequestsApi.reject).toHaveBeenCalledWith('req-local-2', {
       reviewNote: 'Verify offline vault first',
     })
+  })
+
+  it('filters by tab and search query and resets empty filters', async () => {
+    render(
+      <MemoryRouter>
+        <RequestsPage isBn={false} />
+      </MemoryRouter>
+    )
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+
+    const completedTab = screen.getByRole('tab', { name: /Completed/i })
+    fireEvent.click(completedTab)
+    expect(screen.getByText('No storage switch requests found')).toBeTruthy()
+
+    const resetBtn = screen.getByRole('button', { name: /Reset filters/i })
+    fireEvent.click(resetBtn)
+    expect(screen.getByText('Sunrise Academy')).toBeTruthy()
+    expect(screen.getByText('Delta Model School')).toBeTruthy()
   })
 })
