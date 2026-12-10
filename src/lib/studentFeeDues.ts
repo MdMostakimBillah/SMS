@@ -86,6 +86,7 @@ export interface StudentFeeDueSummary {
   studentId: string
   totalFee: number
   paidAmount: number
+  receivedAmount?: number
   discountAmount: number
   waivedAmount: number
   dueAmount: number

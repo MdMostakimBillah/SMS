@@ -38,6 +38,39 @@ export const AUTO_STUDENT_FEE_VARS = new Set([
   'transaction_id',
 ])
 
+/** Exam result placeholders auto-populated per student when exam result context is available. */
+export const AUTO_STUDENT_EXAM_VARS = new Set([
+  'exam_name',
+  'subject',
+  'total_marks',
+  'obtained_marks',
+  'pass_marks',
+  'percentage',
+  'gpa',
+  'grade',
+  'position',
+  'total_position',
+  'result_status',
+  'remarks',
+])
+
+export interface StudentExamResultSummary {
+  studentId: string
+  examName: string
+  subject: string
+  totalMarks: number
+  obtainedMarks: number
+  passMarks?: number
+  percentage: number
+  gpa: number
+  grade: string
+  position: number | string
+  totalPosition: number
+  passed: boolean
+  resultStatus: string
+  remarks?: string
+}
+
 export type StudentPhoneTarget = 'primary' | 'father'
 
 export interface BuildStudentTemplateVarsOptions {
@@ -46,6 +79,7 @@ export interface BuildStudentTemplateVarsOptions {
   isBn?: boolean
   now?: Date
   feeDue?: StudentFeeDueSummary
+  examResult?: StudentExamResultSummary
   customValues?: Record<string, string>
 }
 
@@ -56,7 +90,7 @@ export function buildStudentTemplateVars(
   student: StudentAdmission,
   options: BuildStudentTemplateVarsOptions = {}
 ): Record<string, string> {
-  const { schoolName = 'Institution', classLabel, isBn = false, now = new Date(), feeDue, customValues = {} } = options
+  const { schoolName = 'Institution', classLabel, isBn = false, now = new Date(), feeDue, examResult, customValues = {} } = options
 
   const studentName = isBn
     ? student.nameBn || student.nameEn || student.id
@@ -88,7 +122,13 @@ export function buildStudentTemplateVars(
 
   if (feeDue) {
     resolved.fee_name = feeDue.feeNamesText
-    resolved.amount = String(feeDue.dueAmount > 0 ? feeDue.dueAmount : feeDue.paidAmount)
+    resolved.amount = String(
+      feeDue.receivedAmount !== undefined
+        ? feeDue.receivedAmount
+        : feeDue.dueAmount > 0
+          ? feeDue.dueAmount
+          : feeDue.paidAmount
+    )
     resolved.total_fee = String(feeDue.totalFee)
     resolved.paid_amount = String(feeDue.paidAmount)
     resolved.due_amount = String(feeDue.dueAmount)
@@ -102,6 +142,23 @@ export function buildStudentTemplateVars(
     resolved.payment_date = feeDue.paymentDate
     resolved.payment_method = '-'
     resolved.transaction_id = '-'
+  }
+
+  if (examResult) {
+    resolved.exam_name = examResult.examName
+    resolved.subject = examResult.subject
+    resolved.total_marks = String(examResult.totalMarks)
+    resolved.obtained_marks = String(examResult.obtainedMarks)
+    if (examResult.passMarks !== undefined) {
+      resolved.pass_marks = String(examResult.passMarks)
+    }
+    resolved.percentage = String(examResult.percentage)
+    resolved.gpa = examResult.gpa.toFixed(2)
+    resolved.grade = examResult.grade
+    resolved.position = String(examResult.position)
+    resolved.total_position = String(examResult.totalPosition)
+    resolved.result_status = examResult.resultStatus
+    resolved.remarks = examResult.remarks || ''
   }
 
   for (const [key, value] of Object.entries(customValues)) {
@@ -168,6 +225,8 @@ export function formatTemplateFieldLabel(key: string, isBn: boolean): string {
     due_date: { en: 'Due Date', bn: 'শেষ তারিখ' },
     total_marks: { en: 'Total Marks', bn: 'মোট নম্বর' },
     obtained_marks: { en: 'Obtained Marks', bn: 'প্রাপ্ত নম্বর' },
+    pass_marks: { en: 'Pass Marks', bn: 'পাশের নম্বর' },
+    percentage: { en: 'Percentage', bn: 'শতাংশ' },
     grade: { en: 'Grade', bn: 'গ্রেড' },
     gpa: { en: 'GPA', bn: 'জিপিএ' },
     position: { en: 'Position', bn: 'অবস্থান' },

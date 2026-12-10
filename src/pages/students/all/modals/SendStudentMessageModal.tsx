@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
@@ -15,6 +15,7 @@ import { AuthContext } from '@/contexts/AuthContext'
 import { calculateSmsSegments } from '@/lib/smsGateway'
 import { isLocalComputerMode } from '@/lib/storageMode'
 import {
+  AUTO_STUDENT_EXAM_VARS,
   AUTO_STUDENT_FEE_VARS,
   buildStudentTemplateVars,
   extractCustomTemplateFields,
@@ -22,9 +23,10 @@ import {
   mapTriggerToSmsType,
   resolveStudentPhone,
   resolveTemplateText,
+  type StudentExamResultSummary,
   type StudentPhoneTarget,
 } from '@/lib/studentMessageTemplates'
-import { computeStudentFeeDuesMap, formatMonthLabel } from '@/lib/studentFeeDues'
+import { computeStudentFeeDuesMap, formatMonthLabel, type StudentFeeDueSummary } from '@/lib/studentFeeDues'
 import { useAdmissionStore } from '@/store/admissionStore'
 import { useClassStore } from '@/store/classStore'
 import { useFeeStore } from '@/store/feeStore'
@@ -47,8 +49,14 @@ interface SendStudentMessageModalProps {
     currentSession?: string
   }
   defaultTemplateTrigger?: string
+  defaultSendViaSms?: boolean
+  titleOverride?: string
+  feeDuesOverrideMap?: Record<string, StudentFeeDueSummary>
+  examResultsMap?: Record<string, StudentExamResultSummary>
   onClose: () => void
 }
+
+const CUSTOM_TEMPLATE_ID = '__custom__'
 
 function resolveInitialSubject(tpl: MessageTemplate | undefined, schoolName: string): string {
   if (!tpl) return ''
@@ -64,6 +72,10 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
   classNameMap,
   institution,
   defaultTemplateTrigger,
+  defaultSendViaSms = false,
+  titleOverride,
+  feeDuesOverrideMap,
+  examResultsMap,
   onClose,
 }: SendStudentMessageModalProps) {
   const user = useContext(AuthContext)?.user ?? null
@@ -109,9 +121,10 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
   const [subject, setSubject] = useState<string>(() => resolveInitialSubject(defaultTemplate, schoolName))
   const [body, setBody] = useState<string>(defaultTemplate?.body || '')
   const [customValues, setCustomValues] = useState<Record<string, string>>({})
-  const [sendViaSms, setSendViaSms] = useState(false)
+  const [sendViaSms, setSendViaSms] = useState(defaultSendViaSms)
   const [phoneTarget, setPhoneTarget] = useState<StudentPhoneTarget>('primary')
   const [onlyWithDue, setOnlyWithDue] = useState(true)
+  const [examResultFilter, setExamResultFilter] = useState<'all' | 'passed' | 'failed'>('all')
   const [sending, setSending] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [sentResult, setSentResult] = useState<{
@@ -120,6 +133,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
     smsFailed: number
     smsSkippedNoPhone: number
     usedSms: boolean
+    smsError?: string
   } | null>(null)
 
   useEffect(() => {
@@ -130,23 +144,32 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
     setSubject(resolveInitialSubject(initialTpl, schoolName))
     setBody(initialTpl?.body || '')
     setCustomValues({})
-    setSendViaSms(false)
+    setSendViaSms(Boolean(defaultSendViaSms))
     setOnlyWithDue(true)
+    setExamResultFilter('all')
     setErrorMsg(null)
     setSentResult(null)
     if (!isLocalComputerMode()) {
       void fetchInstitutionBalance(instSlug || instId)
       void syncFeeFromServer()
     }
-  }, [open, selectedStudents.length, defaultTemplate, schoolName, fetchInstitutionBalance, syncFeeFromServer, instSlug, instId])
+  }, [open, selectedStudents.length, defaultTemplate, defaultSendViaSms, schoolName, fetchInstitutionBalance, syncFeeFromServer, instSlug, instId])
 
   const activeTemplate = useMemo(
-    () => templates.find((t) => t.id === selectedTemplateId),
+    () => (selectedTemplateId === CUSTOM_TEMPLATE_ID ? undefined : templates.find((t) => t.id === selectedTemplateId)),
     [templates, selectedTemplateId]
   )
 
   const isDueTemplate = activeTemplate?.trigger === 'due_reminder' || activeTemplate?.type === 'due'
-  const isFeeTemplate = isDueTemplate || activeTemplate?.trigger === 'fee_collect' || activeTemplate?.type === 'fee'
+  const isFeeTemplate =
+    isDueTemplate ||
+    activeTemplate?.trigger === 'fee_collect' ||
+    activeTemplate?.type === 'fee' ||
+    Boolean(feeDuesOverrideMap)
+  const isExamTemplate =
+    activeTemplate?.trigger === 'exam_result' ||
+    activeTemplate?.type === 'exam_result' ||
+    Boolean(examResultsMap)
 
   const baseTargetStudents = useMemo(
     () => (scope === 'selected' && selectedStudents.length > 0 ? selectedStudents : filteredStudents),
@@ -154,12 +177,27 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
   )
 
   const waivers = useMemo(
-    () => (isFeeTemplate ? generateWaivers(allStudents) : []),
-    [isFeeTemplate, generateWaivers, allStudents, structures, payments]
+    () => (isFeeTemplate && !feeDuesOverrideMap ? generateWaivers(allStudents) : []),
+    [isFeeTemplate, feeDuesOverrideMap, generateWaivers, allStudents, structures, payments]
   )
 
   const feeDuesMap = useMemo(() => {
     if (!isFeeTemplate) return {}
+    if (feeDuesOverrideMap) {
+      const missing = baseTargetStudents.filter((st) => !feeDuesOverrideMap[st.id])
+      if (missing.length === 0) return feeDuesOverrideMap
+      return {
+        ...computeStudentFeeDuesMap(missing, {
+          structures,
+          payments,
+          waivers,
+          classes,
+          currentSession: institution?.currentSession,
+          isBn,
+        }),
+        ...feeDuesOverrideMap,
+      }
+    }
     return computeStudentFeeDuesMap(baseTargetStudents, {
       structures,
       payments,
@@ -168,7 +206,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
       currentSession: institution?.currentSession,
       isBn,
     })
-  }, [isFeeTemplate, baseTargetStudents, structures, payments, waivers, classes, institution?.currentSession, isBn])
+  }, [isFeeTemplate, feeDuesOverrideMap, baseTargetStudents, structures, payments, waivers, classes, institution?.currentSession, isBn])
 
   const feeSummaryStats = useMemo(() => {
     const now = new Date()
@@ -190,11 +228,19 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
   }, [isFeeTemplate, baseTargetStudents, feeDuesMap, isBn])
 
   const targetStudents = useMemo(() => {
-    if (isDueTemplate && onlyWithDue && feeSummaryStats.dueCount > 0) {
-      return baseTargetStudents.filter((st) => feeDuesMap[st.id]?.hasDue)
+    let list = baseTargetStudents
+    if (examResultsMap && examResultFilter !== 'all') {
+      list = list.filter((st) => {
+        const er = examResultsMap[st.id]
+        if (!er) return false
+        return examResultFilter === 'passed' ? er.passed : !er.passed
+      })
     }
-    return baseTargetStudents
-  }, [isDueTemplate, onlyWithDue, feeSummaryStats.dueCount, baseTargetStudents, feeDuesMap])
+    if (isDueTemplate && onlyWithDue && feeSummaryStats.dueCount > 0) {
+      list = list.filter((st) => feeDuesMap[st.id]?.hasDue)
+    }
+    return list
+  }, [examResultsMap, examResultFilter, isDueTemplate, onlyWithDue, feeSummaryStats.dueCount, baseTargetStudents, feeDuesMap])
 
   const studentsWithPhones = useMemo(
     () =>
@@ -204,9 +250,17 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
     [targetStudents, phoneTarget]
   )
 
+  const extraAutoVars = useMemo(() => {
+    if (!isFeeTemplate && !isExamTemplate) return undefined
+    const set = new Set<string>()
+    if (isFeeTemplate) AUTO_STUDENT_FEE_VARS.forEach((v) => set.add(v))
+    if (isExamTemplate) AUTO_STUDENT_EXAM_VARS.forEach((v) => set.add(v))
+    return set
+  }, [isFeeTemplate, isExamTemplate])
+
   const customFields = useMemo(
-    () => extractCustomTemplateFields(subject, body, isFeeTemplate ? AUTO_STUDENT_FEE_VARS : undefined),
-    [subject, body, isFeeTemplate]
+    () => extractCustomTemplateFields(subject, body, extraAutoVars),
+    [subject, body, extraAutoVars]
   )
 
   const handleSelectTemplate = (tpl: MessageTemplate) => {
@@ -218,11 +272,23 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
     setSentResult(null)
   }
 
-  const getClassLabel = (clsVal: string) => {
-    const mapped = classNameMap[clsVal]
-    if (!mapped) return clsVal
-    return isBn ? mapped.bn : mapped.en
+  const handleSelectCustomMessage = () => {
+    setSelectedTemplateId(CUSTOM_TEMPLATE_ID)
+    setSubject('')
+    setBody('')
+    setCustomValues({})
+    setErrorMsg(null)
+    setSentResult(null)
   }
+
+  const getClassLabel = useCallback(
+    (clsVal: string) => {
+      const mapped = classNameMap[clsVal]
+      if (!mapped) return clsVal
+      return isBn ? mapped.bn : mapped.en
+    },
+    [classNameMap, isBn]
+  )
 
   const previewStudent = targetStudents[0]
   const previewResolved = useMemo(() => {
@@ -234,13 +300,14 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
       classLabel: getClassLabel(previewStudent.class),
       isBn,
       feeDue: isFeeTemplate ? feeDuesMap[previewStudent.id] : undefined,
+      examResult: examResultsMap?.[previewStudent.id],
       customValues,
     })
     return {
       subject: resolveTemplateText(subject, vars),
       body: resolveTemplateText(body, vars),
     }
-  }, [previewStudent, subject, body, schoolName, isBn, isFeeTemplate, feeDuesMap, customValues, classNameMap])
+  }, [previewStudent, subject, body, schoolName, getClassLabel, isBn, isFeeTemplate, feeDuesMap, examResultsMap, customValues])
 
   const estimatedSmsStats = useMemo(() => {
     if (!sendViaSms || targetStudents.length === 0) return null
@@ -251,6 +318,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
         classLabel: getClassLabel(student.class),
         isBn,
         feeDue: isFeeTemplate ? feeDuesMap[student.id] : undefined,
+        examResult: examResultsMap?.[student.id],
         customValues,
       })
       const smsMsg = `${resolveTemplateText(subject, vars)}\n${resolveTemplateText(body, vars)}`.trim()
@@ -261,7 +329,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
       missingPhoneCount: targetStudents.length - studentsWithPhones.length,
       totalSegments,
     }
-  }, [sendViaSms, targetStudents.length, studentsWithPhones, schoolName, isBn, isFeeTemplate, feeDuesMap, customValues, subject, body, classNameMap])
+  }, [sendViaSms, targetStudents.length, studentsWithPhones, schoolName, getClassLabel, isBn, isFeeTemplate, feeDuesMap, examResultsMap, customValues, subject, body])
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -316,7 +384,9 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
       const createdAt = new Date().toISOString()
       const senderName = user?.name || 'Admin'
       const senderRole = user?.role || 'admin'
-      const triggerSmsType = mapTriggerToSmsType(activeTemplate?.trigger)
+      const triggerSmsType = mapTriggerToSmsType(
+        activeTemplate?.trigger || (examResultsMap ? 'exam_result' : feeDuesOverrideMap ? 'fee_collect' : undefined)
+      )
 
       const prepared = targetStudents.map((st) => {
         const vars = buildStudentTemplateVars(st, {
@@ -324,6 +394,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
           classLabel: getClassLabel(st.class),
           isBn,
           feeDue: isFeeTemplate ? feeDuesMap[st.id] : undefined,
+          examResult: examResultsMap?.[st.id],
           customValues,
         })
         const resolvedSubject = resolveTemplateText(subject.trim(), vars)
@@ -356,6 +427,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
       let smsDelivered = 0
       let smsFailed = 0
       let smsSkippedNoPhone = 0
+      let smsError: string | undefined
 
       if (sendViaSms) {
         const withPhones = prepared.filter((p) => Boolean(p.phone))
@@ -370,12 +442,15 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
             message: withPhones[0].smsText,
             type: triggerSmsType,
           })
-          const finalStatus = bulkRes.success ? 'delivered' : 'failed'
+          const deliveredCount = bulkRes.sentCount ?? (bulkRes.success ? withPhones.length : 0)
+          const failedCount = bulkRes.failedCount ?? (bulkRes.success ? 0 : withPhones.length)
+          const finalStatus = deliveredCount > 0 ? 'delivered' : 'failed'
           for (const p of withPhones) {
             useMessageStore.getState().updateMessageStatus(p.msg.id, finalStatus)
           }
-          smsDelivered = bulkRes.sentCount ?? (bulkRes.success ? withPhones.length : 0)
-          smsFailed = bulkRes.failedCount ?? (bulkRes.success ? 0 : withPhones.length)
+          smsDelivered = deliveredCount
+          smsFailed = failedCount
+          if (bulkRes.error) smsError = bulkRes.error
         } else {
           const smsStore = useSmsStore.getState()
           const updateStatus = useMessageStore.getState().updateMessageStatus
@@ -396,6 +471,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
                   updateStatus(entry.msg.id, 'delivered')
                 } else {
                   smsFailed += 1
+                  if (!smsError && res.error) smsError = res.error
                   updateStatus(entry.msg.id, 'failed')
                 }
               })
@@ -410,6 +486,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
         smsFailed,
         smsSkippedNoPhone,
         usedSms: sendViaSms,
+        smsError,
       })
     } finally {
       setSending(false)
@@ -420,7 +497,7 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
     <PortalModalShell
       open={open}
       onClose={onClose}
-      title={isBn ? 'শিক্ষার্থীদের বার্তা পাঠান' : 'Send Message to Students'}
+      title={titleOverride || (isBn ? 'শিক্ষার্থীদের বার্তা পাঠান' : 'Send Message to Students')}
       icon={<MessageSquare size={17} className="text-[var(--brand)]" />}
       iconBgClass="bg-[var(--brand-light)] text-[var(--brand)]"
       titleId="send-all-students-message-title"
@@ -429,28 +506,44 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
     >
       {sentResult ? (
         <div className="space-y-4 py-2">
-          <div className="p-4 rounded-xl border border-[var(--green)]/30 bg-[var(--green-light)] flex items-start gap-3">
-            <CheckCircle2 size={20} className="text-[var(--green)] shrink-0 mt-0.5" />
-            <div className="space-y-1 text-sm">
-              <div className="font-semibold text-[var(--text-primary)]">
-                {isBn
-                  ? `${sentResult.totalSent} জন শিক্ষার্থীর জন্য বার্তা সফলভাবে পাঠানো হয়েছে!`
-                  : `Message sent successfully for ${sentResult.totalSent} student(s)!`}
-              </div>
-              <div className="text-xs text-[var(--text-secondary)]">
-                {isBn
-                  ? 'সব বার্তা বার্তা মডিউলের "পাঠানো" ট্যাবে সংরক্ষিত হয়েছে।'
-                  : 'All messages have been recorded in the Sent tab under Messages.'}
-              </div>
-              {sentResult.usedSms && (
-                <div className="text-xs text-[var(--text-secondary)] pt-1">
+          {sentResult.usedSms && sentResult.smsDelivered === 0 && sentResult.smsFailed > 0 ? (
+            <div className="p-4 rounded-xl border border-[var(--amber)]/40 bg-[var(--amber-light)] flex items-start gap-3">
+              <AlertCircle size={20} className="text-[var(--amber)] shrink-0 mt-0.5" />
+              <div className="space-y-1 text-sm">
+                <div className="font-semibold text-[var(--text-primary)]">
                   {isBn
-                    ? `SMS পাঠানো হয়েছে: ${sentResult.smsDelivered}টি সফল${sentResult.smsFailed > 0 ? `, ${sentResult.smsFailed}টি ব্যর্থ` : ''}${sentResult.smsSkippedNoPhone > 0 ? ` (${sentResult.smsSkippedNoPhone} জনের ফোন নম্বর নেই)` : ''}`
-                    : `SMS dispatch: ${sentResult.smsDelivered} delivered${sentResult.smsFailed > 0 ? `, ${sentResult.smsFailed} failed` : ''}${sentResult.smsSkippedNoPhone > 0 ? ` (${sentResult.smsSkippedNoPhone} missing phone)` : ''}`}
+                    ? `বার্তা সংরক্ষিত হয়েছে, তবে SMS পাঠানো ব্যর্থ হয়েছে (${sentResult.smsFailed}টি)`
+                    : `In-app message saved, but SMS dispatch failed (${sentResult.smsFailed})`}
                 </div>
-              )}
+                {sentResult.smsError && (
+                  <div className="text-xs text-[var(--red)]">{sentResult.smsError}</div>
+                )}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="p-4 rounded-xl border border-[var(--green)]/30 bg-[var(--green-light)] flex items-start gap-3">
+              <CheckCircle2 size={20} className="text-[var(--green)] shrink-0 mt-0.5" />
+              <div className="space-y-1 text-sm">
+                <div className="font-semibold text-[var(--text-primary)]">
+                  {isBn
+                    ? `${sentResult.totalSent} জন শিক্ষার্থীর জন্য বার্তা সফলভাবে পাঠানো হয়েছে!`
+                    : `Message sent successfully for ${sentResult.totalSent} student(s)!`}
+                </div>
+                <div className="text-xs text-[var(--text-secondary)]">
+                  {isBn
+                    ? 'সব বার্তা বার্তা মডিউলের "পাঠানো" ট্যাবে সংরক্ষিত হয়েছে।'
+                    : 'All messages have been recorded in the Sent tab under Messages.'}
+                </div>
+                {sentResult.usedSms && (
+                  <div className="text-xs text-[var(--text-secondary)] pt-1">
+                    {isBn
+                      ? `SMS পাঠানো হয়েছে: ${sentResult.smsDelivered}টি সফল${sentResult.smsFailed > 0 ? `, ${sentResult.smsFailed}টি ব্যর্থ` : ''}${sentResult.smsSkippedNoPhone > 0 ? ` (${sentResult.smsSkippedNoPhone} জনের ফোন নম্বর নেই)` : ''}`
+                      : `SMS dispatch: ${sentResult.smsDelivered} delivered${sentResult.smsFailed > 0 ? `, ${sentResult.smsFailed} failed` : ''}${sentResult.smsSkippedNoPhone > 0 ? ` (${sentResult.smsSkippedNoPhone} missing phone)` : ''}`}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           <div className="flex justify-end">
             <button
               type="button"
@@ -504,6 +597,28 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
                   </button>
                 </div>
               )}
+              {examResultsMap && (
+                <div className="inline-flex items-center rounded-lg p-0.5 bg-[var(--bg-secondary)] border border-[var(--border)]">
+                  {([
+                    { id: 'all', label: isBn ? 'সব' : 'All' },
+                    { id: 'passed', label: isBn ? 'উত্তীর্ণ' : 'Passed' },
+                    { id: 'failed', label: isBn ? 'অকৃতকার্য' : 'Failed' },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setExamResultFilter(opt.id)}
+                      className={`px-2 py-1 rounded-md text-[0.6875rem] font-medium cursor-pointer border-0 transition-colors ${
+                        examResultFilter === opt.id
+                          ? 'bg-[var(--brand)] text-white'
+                          : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-2 sm:min-w-[17rem]">
@@ -518,6 +633,10 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
                 id="all-students-msg-template"
                 value={selectedTemplateId}
                 onChange={(e) => {
+                  if (e.target.value === CUSTOM_TEMPLATE_ID) {
+                    handleSelectCustomMessage()
+                    return
+                  }
                   const found = templates.find((t) => t.id === e.target.value)
                   if (found) handleSelectTemplate(found)
                 }}
@@ -529,6 +648,9 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
                     {tpl.category ? ` (${tpl.category})` : ''}
                   </option>
                 ))}
+                <option value={CUSTOM_TEMPLATE_ID}>
+                  {isBn ? 'কাস্টম বার্তা (নিজে লিখুন)' : 'Write Custom Message'}
+                </option>
               </select>
             </div>
           </div>
@@ -709,9 +831,13 @@ export const SendStudentMessageModal = React.memo(function SendStudentMessageMod
                     ? isBn
                       ? 'পাঠানো হচ্ছে...'
                       : 'Sending...'
-                    : isBn
-                      ? `বার্তা পাঠান (${targetStudents.length})`
-                      : `Send Message (${targetStudents.length})`}
+                    : defaultSendViaSms && sendViaSms
+                      ? isBn
+                        ? `SMS পাঠান (${targetStudents.length})`
+                        : `Send SMS (${targetStudents.length})`
+                      : isBn
+                        ? `বার্তা পাঠান (${targetStudents.length})`
+                        : `Send Message (${targetStudents.length})`}
                 </span>
               </button>
             </div>

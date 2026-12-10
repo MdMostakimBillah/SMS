@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import React from 'react'
-import { User, Search, X, CheckCircle2, Plus, History, Ban, Receipt, Trash2, Download, CircleCheck, ShoppingBag, ChevronDown } from 'lucide-react'
+import { User, Search, X, CheckCircle2, Plus, History, Ban, Receipt, Trash2, Download, CircleCheck, ShoppingBag, ChevronDown, MessageSquare } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { useBn } from '@/hooks/useBn'
 import { usePermission } from '@/hooks/usePermission'
@@ -8,7 +8,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { getAuditUser } from '@/lib/auditUser'
 import { useSessionStudents } from '@/store/admissionStore'
 import { isMatchingSession } from '@/lib/classStudentCount'
-import { useClassStore, getClassOptions, buildSectionsMap, extractClassNumber } from '@/store/classStore'
+import { useClassStore, getClassOptions, buildSectionsMap, buildClassNameMap, extractClassNumber } from '@/store/classStore'
 import { useFeeStore, getNextReceiptNo } from '@/store/feeStore'
 import { useStoreStore } from '@/store/storeStore'
 import type { FeeDue, FeeStructure, FeePayment } from '@/store/feeStore'
@@ -17,6 +17,11 @@ import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
 import { sendTemplateSMS } from '@/store/messageStore'
 import { useMessageTemplateStore } from '@/store/messageTemplateStore'
+import { useSmsStore } from '@/store/smsStore'
+import { isLocalComputerMode } from '@/lib/storageMode'
+import { resolveStudentPhone, resolveTemplateText } from '@/lib/studentMessageTemplates'
+import type { StudentFeeDueSummary } from '@/lib/studentFeeDues'
+import { SendStudentMessageModal } from '@/pages/students/all/modals/SendStudentMessageModal'
 
 interface ReceiptData {
   receiptNo: string
@@ -264,6 +269,23 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
   const [extraRows, setExtraRows] = useState<MonthRow[]>([])
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null)
   const [showSuccess, setShowSuccess] = useState(false)
+  const [showSendSmsModal, setShowSendSmsModal] = useState(false)
+
+  const instSlug =
+    (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_inst_slug') : null) ||
+    user?.schoolDomain ||
+    user?.school?.slug ||
+    user?.school?.domain ||
+    undefined
+  const instId = (institution as { id?: string })?.id || instSlug || institution?.eiin || 'inst-default'
+  const canSendSms = canCreate('messages') || canCreate('finance.fees.collect')
+  const classNameMap = useMemo(() => buildClassNameMap(classes), [classes])
+
+  useEffect(() => {
+    if (!isLocalComputerMode()) {
+      void useSmsStore.getState().fetchInstitutionBalance(instSlug || instId)
+    }
+  }, [instSlug, instId])
 
   useEffect(() => {
     if (showSuccess) {
@@ -562,7 +584,8 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
     setEditState({})
     setFindDueTrigger((t) => t + 1)
 
-    if (sendSms && selectedStudent.phone) {
+    const targetPhone = resolveStudentPhone(selectedStudent)
+    if (sendSms && targetPhone) {
       const feeTemplate = templates.find((t) => t.trigger === 'fee_collect')
       if (feeTemplate) {
         const feeNames = receiptFees.map((f) => bn ? f.nameBn : f.name).join(', ')
@@ -595,21 +618,78 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
           transaction_id: txId,
           school_name: institution?.name || 'EduTech',
         }
-        const replaceVars = (text: string) =>
-          Object.entries(vars).reduce((result, [key, val]) => result.replace(new RegExp(`\\{${key}\\}`, 'g'), val), text)
         sendTemplateSMS({
           studentId: selectedStudent.id,
           studentName: bn ? selectedStudent.nameBn : selectedStudent.nameEn,
-          phoneNumber: selectedStudent.phone,
-          subject: replaceVars(feeTemplate.subject),
-          body: replaceVars(feeTemplate.body),
+          phoneNumber: targetPhone,
+          subject: resolveTemplateText(feeTemplate.subject, vars),
+          body: resolveTemplateText(feeTemplate.body, vars),
           templateId: feeTemplate.id,
-          institutionId: (institution as any)?.id || institution?.eiin || 'inst-default',
+          institutionId: instId,
           institutionName: institution?.name || 'EduTech',
         })
       }
     }
-  }, [selectedStudent, displayRows, getRowEdit, receivedDate, addPayment, addSale, storeProducts, storeCategoryMap, fSession, sendSms, templates, bn, institution, user])
+  }, [selectedStudent, displayRows, getRowEdit, receivedDate, addPayment, addSale, storeProducts, storeCategoryMap, fSession, sendSms, templates, bn, institution, user, instId])
+
+  const collectFeeOverrideMap = useMemo<Record<string, StudentFeeDueSummary> | undefined>(() => {
+    if (!selectedStudent) return undefined
+    const activeReceipt = receiptData && receiptData.admissionNo === selectedStudent.id ? receiptData : null
+    if (activeReceipt) {
+      const feeNames = activeReceipt.fees.map((f) => (bn ? f.nameBn : f.name)).filter(Boolean).join(', ')
+      const months = activeReceipt.fees.filter((f) => f.month).map((f) => `${f.month}-${f.year}`).join(', ')
+      return {
+        [selectedStudent.id]: {
+          studentId: selectedStudent.id,
+          totalFee: activeReceipt.totalAmount,
+          paidAmount: activeReceipt.totalReceived,
+          receivedAmount: activeReceipt.totalReceived,
+          discountAmount: activeReceipt.discount,
+          waivedAmount: 0,
+          dueAmount: activeReceipt.totalDue,
+          fine: 0,
+          hasDue: activeReceipt.totalDue > 0,
+          feeNamesText: feeNames || (bn ? 'ফি পরিশোধ' : 'Fee Payment'),
+          monthText: months || activeReceipt.session || fSession,
+          dueDateText: activeReceipt.date,
+          currentMonthLabel: months || activeReceipt.session || fSession,
+          receiptNo: activeReceipt.receiptNo,
+          paymentDate: activeReceipt.date,
+        },
+      }
+    }
+
+    const activeRows = displayRows.filter((r) => getRowEdit(r.key).checked)
+    const rowsForSummary = activeRows.length > 0 ? activeRows : displayRows
+    if (rowsForSummary.length === 0) return undefined
+
+    const feeNames = Array.from(new Set(rowsForSummary.map((r) => (bn ? r.feeNameBn || r.feeName : r.feeName)))).join(', ')
+    const totalReceivable = rowsForSummary.reduce((sum, r) => sum + r.receivable, 0)
+    const receiving = rowsForSummary.reduce((sum, r) => sum + getRowEdit(r.key).receive, 0)
+    const discount = rowsForSummary.reduce((sum, r) => sum + getRowEdit(r.key).discount, 0)
+    const remainingDue = Math.max(0, totalReceivable - receiving - discount)
+    const nowLabel = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+
+    return {
+      [selectedStudent.id]: {
+        studentId: selectedStudent.id,
+        totalFee: totalReceivable,
+        paidAmount: receiving,
+        receivedAmount: receiving > 0 ? receiving : totalReceivable,
+        discountAmount: discount,
+        waivedAmount: 0,
+        dueAmount: receiving > 0 ? remainingDue : totalReceivable,
+        fine: 0,
+        hasDue: totalReceivable > 0,
+        feeNamesText: feeNames || (bn ? 'মাসিক ফি' : 'Tuition Fee'),
+        monthText: fSession || nowLabel,
+        dueDateText: nowLabel,
+        currentMonthLabel: fSession || nowLabel,
+        receiptNo: '-',
+        paymentDate: receivedDate,
+      },
+    }
+  }, [selectedStudent, receiptData, displayRows, getRowEdit, bn, fSession, receivedDate])
 
   const numberToWords = useCallback((n: number): string => {
     if (n === 0) return 'Zero'
@@ -1018,9 +1098,19 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
                 </>
               )}
             </div>
+            {canSendSms && (
+              <button
+                type="button"
+                onClick={() => setShowSendSmsModal(true)}
+                className="ml-auto h-[1.75rem] px-2.5 rounded-[0.375rem] bg-[var(--brand-light)] border border-[var(--brand)]/40 text-[var(--brand)] text-[0.6875rem] font-semibold cursor-pointer flex items-center gap-1 hover:bg-[var(--brand)] hover:text-white transition-colors flex-shrink-0"
+              >
+                <MessageSquare size={12} />
+                {bn ? 'SMS পাঠান' : 'Send SMS'}
+              </button>
+            )}
             <button
               onClick={() => { setSelectedStudentId(null); setStudentSearch(''); setFSession(institution?.currentSession || ''); setFStatus('active'); setFClass(''); setFSection('') }}
-              className="ml-auto w-[1.5rem] h-[1.5rem] rounded-[0.375rem] hover:bg-[var(--border)] flex items-center justify-center cursor-pointer border-0 bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors flex-shrink-0"
+              className={`${canSendSms ? '' : 'ml-auto '}w-[1.5rem] h-[1.5rem] rounded-[0.375rem] hover:bg-[var(--border)] flex items-center justify-center cursor-pointer border-0 bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors flex-shrink-0`}
               title={bn ? 'বাদ দিন' : 'Clear'}
             >
               <X size={13} />
@@ -1206,7 +1296,16 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
                 <ModernCheckbox checked={sendSms} onChange={(c) => setSendSms(c)} color="brand" size="xs" />
                 {bn ? 'এসএমএস' : 'SMS'}
               </label>
-              <div className="ml-auto flex items-center gap-3">
+              <div className="ml-auto flex items-center gap-2">
+                {canSendSms && selectedStudent && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSendSmsModal(true)}
+                    className="h-[2.125rem] px-3 rounded-[0.5rem] bg-[var(--brand-light)] text-[var(--brand)] border border-[var(--brand)]/40 font-semibold text-[0.75rem] cursor-pointer flex items-center gap-1.5 hover:bg-[var(--brand)] hover:text-white transition-colors"
+                  >
+                    <MessageSquare size={14} />{bn ? 'SMS পাঠান' : 'Send SMS'}
+                  </button>
+                )}
                 <button onClick={handleReceiveFee} disabled={!displayRows.some((r) => { const e = getRowEdit(r.key); return e.checked && (e.receive > 0 || e.discount > 0) })}
                   className="h-[2.125rem] px-[1.25rem] rounded-[0.5rem] bg-[var(--brand)] text-white font-bold text-[0.8125rem] border-0 cursor-pointer flex items-center gap-1.5 hover:opacity-90 active:scale-[0.98] transition-all shadow-[0_2px_8px_rgba(99,102,241,0.25)] disabled:opacity-40 disabled:cursor-not-allowed">
                   <CircleCheck size={16} />{bn ? 'প্রাপ্ত' : 'Receive'}
@@ -1233,12 +1332,23 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
                   <span className="text-[13px] font-bold text-[var(--text-primary)]">{receiptData.receiptNo}</span>
                   <span className="text-[11px] text-[var(--text-muted)]">· {receiptData.date}</span>
                 </div>
-                {canPrint('finance.fees.collect') && (
-                  <button onClick={handleDownloadReceipt}
-                    className="h-7 px-3 rounded-lg bg-[var(--brand)] text-white text-[11px] font-semibold border-0 cursor-pointer flex items-center gap-1.5 hover:opacity-90 transition-opacity">
-                    <Download size={12} />{bn ? 'রসিদ ডাউনলোড' : 'Download Receipt'}
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  {canSendSms && selectedStudent && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSendSmsModal(true)}
+                      className="h-7 px-3 rounded-lg bg-[var(--brand-light)] text-[var(--brand)] border border-[var(--brand)]/40 text-[11px] font-semibold cursor-pointer flex items-center gap-1.5 hover:bg-[var(--brand)] hover:text-white transition-colors"
+                    >
+                      <MessageSquare size={12} />{bn ? 'রসিদ SMS পাঠান' : 'Send Receipt SMS'}
+                    </button>
+                  )}
+                  {canPrint('finance.fees.collect') && (
+                    <button onClick={handleDownloadReceipt}
+                      className="h-7 px-3 rounded-lg bg-[var(--brand)] text-white text-[11px] font-semibold border-0 cursor-pointer flex items-center gap-1.5 hover:opacity-90 transition-opacity">
+                      <Download size={12} />{bn ? 'রসিদ ডাউনলোড' : 'Download Receipt'}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="p-4 text-xs">
                 {/* Two-column receipt */}
@@ -1706,6 +1816,21 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
             </div>
           </div>
         </div>, document.body
+      )}
+      {showSendSmsModal && selectedStudent && (
+        <SendStudentMessageModal
+          open={showSendSmsModal}
+          isBn={bn}
+          filteredStudents={[selectedStudent]}
+          selectedStudents={[selectedStudent]}
+          classNameMap={classNameMap}
+          institution={institution}
+          defaultTemplateTrigger="fee_collect"
+          defaultSendViaSms={true}
+          titleOverride={bn ? 'ফি এসএমএস পাঠান' : 'Send Fee SMS'}
+          feeDuesOverrideMap={collectFeeOverrideMap}
+          onClose={() => setShowSendSmsModal(false)}
+        />
       )}
     </div>
   )

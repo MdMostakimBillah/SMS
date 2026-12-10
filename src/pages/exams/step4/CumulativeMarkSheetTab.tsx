@@ -1,14 +1,16 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
-import { Download, Settings } from 'lucide-react'
+import { Download, MessageSquare, Settings } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useExamStore } from '@/store/examStore'
 import { useAdmissionStore } from '@/store/admissionStore'
-import { useClassStore } from '@/store/classStore'
+import { useClassStore, buildClassNameMap } from '@/store/classStore'
 import { getBrandColor, downloadHTML } from '@/lib/pdf'
 import { usePermission } from '@/hooks/usePermission'
 import { CumulativeMarksheetPDFOptionsModal } from './CumulativeMarksheetPDFOptionsModal'
 import type { TabulationStudent } from './MarksheetTab'
 import { getGradeLetter, getGradeColor, getGpa } from '@/lib/grades'
+import { buildExamResultSmsContext, type ExamResultOverride } from '@/lib/examResultSms'
+import { SendStudentMessageModal } from '@/pages/students/all/modals/SendStudentMessageModal'
 
 const gradeScale = [
   { letter: 'A+', range: '80–100' },
@@ -43,9 +45,12 @@ export const CumulativeMarkSheetTab = React.memo(function CumulativeMarkSheetTab
   currentExamData, currentExamId, currentExamName, currentExamSession,
   className, sectionName, institutionName, institutionAddress, isBn = false,
 }: CumulativeMarkSheetProps) {
-  const { canPrint } = usePermission()
+  const { canPrint, canCreate, canEdit } = usePermission()
   const brand = getBrandColor()
+  const classes = useClassStore((s) => s.classes)
   const institution = useClassStore((s) => s.institution)
+  const classNameMap = useMemo(() => buildClassNameMap(classes), [classes])
+  const canSendSms = canCreate('messages') || canEdit('exams.results')
   const allExamConfigs = useExamStore((s) => s.examConfigs)
   const allStudentMarks = useExamStore((s) => s.studentMarks)
   const allSubjectMarkConfigs = useExamStore((s) => s.subjectMarkConfigs)
@@ -64,6 +69,7 @@ export const CumulativeMarkSheetTab = React.memo(function CumulativeMarkSheetTab
   const [prevExams, setPrevExams] = useState<PrevExam[]>([])
   const [showPdfModal, setShowPdfModal] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [showSmsModal, setShowSmsModal] = useState(false)
 
   const addExam = useCallback((examId: string) => {
     const exam = allExamConfigs.find((e) => e.id === examId)
@@ -145,12 +151,50 @@ export const CumulativeMarkSheetTab = React.memo(function CumulativeMarkSheetTab
     setShowPdfModal(false)
   }
 
+  const smsContext = useMemo(() => {
+    const overrides: Record<string, ExamResultOverride> = {}
+    for (const st of currentExamData) {
+      let cumPct = st.adjustedPercentage * (currentWeight / 100)
+      prevExams.forEach((prev) => {
+        const data = prev.students[st.student.id]
+        if (data) cumPct += data.percentage * (prev.weight / 100)
+      })
+      const cumPctR = Math.round(cumPct)
+      const cumGrade = st.passedAll ? getGradeLetter(cumPctR) : 'F'
+      const cumGpa = getGpa(cumPctR, st.passedAll)
+      overrides[st.student.id] = {
+        percentage: cumPctR,
+        gpa: cumGpa,
+        grade: cumGrade,
+        examName: isBn ? `সম্মিলিত ফলাফল (${currentExamName})` : `Cumulative (${currentExamName})`,
+      }
+    }
+    return buildExamResultSmsContext({
+      rows: currentExamData,
+      allStudents,
+      examName: currentExamName,
+      examSession: currentExamSession,
+      isBn,
+      overrides,
+    })
+  }, [currentExamData, currentWeight, prevExams, allStudents, currentExamName, currentExamSession, isBn])
+
   return (
     <div>
       <div className="flex items-center justify-end gap-2 mb-4">
         <button onClick={() => setShowSettings(!showSettings)} className="h-8 px-3 rounded-lg text-xs font-medium border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all inline-flex items-center gap-1.5" style={{ background: 'var(--bg-secondary)' }}>
           <Settings size={13} />{isBn ? 'ওজন সেটিং' : 'Weight Settings'}
         </button>
+        {canSendSms && (
+          <button
+            type="button"
+            onClick={() => setShowSmsModal(true)}
+            className="h-8 px-4 rounded-lg text-xs font-medium text-white transition-all inline-flex items-center gap-1.5 cursor-pointer border-0"
+            style={{ background: 'var(--green)' }}
+          >
+            <MessageSquare size={13} />{isBn ? 'SMS পাঠান' : 'Send SMS'}
+          </button>
+        )}
         {canPrint('exams.results.view') && (
           <button onClick={() => setShowPdfModal(true)} className="h-8 px-4 rounded-lg text-xs font-medium text-white transition-all inline-flex items-center gap-1.5" style={{ background: brand }}>
             <Download size={13} />Download PDF
@@ -404,6 +448,22 @@ export const CumulativeMarkSheetTab = React.memo(function CumulativeMarkSheetTab
           publishedExams={publishedExams.map((e) => ({ id: e.id, name: e.name }))}
           prevExams={prevExams} currentWeight={currentWeight} isBn={isBn}
           onClose={() => setShowPdfModal(false)} onDownload={handlePdfDownload} onPrevExamsChange={setPrevExams} onCurrentWeightChange={() => {}}
+        />
+      )}
+
+      {showSmsModal && (
+        <SendStudentMessageModal
+          open={showSmsModal}
+          isBn={isBn}
+          filteredStudents={smsContext.students}
+          selectedStudents={[]}
+          classNameMap={classNameMap}
+          institution={institution}
+          defaultTemplateTrigger="exam_result"
+          defaultSendViaSms={true}
+          titleOverride={isBn ? 'ফলাফল SMS পাঠান' : 'Send Result SMS'}
+          examResultsMap={smsContext.examResultsMap}
+          onClose={() => setShowSmsModal(false)}
         />
       )}
     </div>

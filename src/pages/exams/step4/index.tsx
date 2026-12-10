@@ -33,6 +33,7 @@ import {
   GraduationCap,
   HelpCircle,
   Lightbulb,
+  MessageSquare,
 } from 'lucide-react'
 import { useBn } from '@/hooks/useBn'
 import { useNavPath } from '@/hooks/useNavPath'
@@ -40,7 +41,7 @@ import { useWindowSize } from '@/hooks/useWindowSize'
 import { useTabSlider } from '@/hooks/useTabSlider'
 import { usePermission } from '@/hooks/usePermission'
 import { useTeacherStore } from '@/store/teacherStore'
-import { useClassStore, getClassOptions, buildSectionsMap, extractClassNumber } from '@/store/classStore'
+import { useClassStore, getClassOptions, buildSectionsMap, buildClassNameMap, extractClassNumber } from '@/store/classStore'
 import { useSessionStudents } from '@/store/admissionStore'
 import { useExamStore } from '@/store/examStore'
 import { sectionCls, sectionTitleCls, inputCls, selectCls, btnPrimary } from '@/lib/styles'
@@ -52,6 +53,8 @@ import { generateTabulationPDF } from '@/pages/exams/step4/tabulationPdfTemplate
 import { MarkAdjustmentTab } from '@/pages/exams/step4/MarkAdjustmentTab'
 import { MarksheetTab } from '@/pages/exams/step4/MarksheetTab'
 import { CumulativeMarkSheetTab } from '@/pages/exams/step4/CumulativeMarkSheetTab'
+import { buildExamResultSmsContext } from '@/lib/examResultSms'
+import { SendStudentMessageModal } from '@/pages/students/all/modals/SendStudentMessageModal'
 
 type SubTab = 'extra-marks' | 'tabulation' | 'analysis' | 'position' | 'mark-adjustment' | 'marksheet' | 'cumulative-marksheet'
 
@@ -109,8 +112,11 @@ export default function Step4Results() {
     scrollIntoView: true,
   })
 
-  // PDF download modal
+  // PDF download & SMS modals
   const [showPdfModal, setShowPdfModal] = useState(false)
+  const [showSmsModal, setShowSmsModal] = useState(false)
+  const canSendSms = canCreate('messages') || canEdit('exams.results')
+  const classNameMap = useMemo(() => buildClassNameMap(classes), [classes])
 
   // Table selection
   const [selectedStudents, setSelectedStudents] = useState<Set<string>>(new Set())
@@ -397,6 +403,18 @@ export default function Step4Results() {
     })
   }, [tabulationData, students, selectedClassId, selectedExamId, sessionSubjectMarkConfigs, marksMap, sectionSubjectIds, sortMode])
 
+  const tabulationSmsContext = useMemo(() => {
+    const selectedExam = examConfigs.find((e) => e.id === selectedExamId)
+    const examLabel = (isBn ? selectedExam?.nameBn : selectedExam?.name) || selectedExam?.name || selectedExamId
+    return buildExamResultSmsContext({
+      rows: enrichedTabulationData,
+      allStudents: students,
+      examName: examLabel,
+      examSession: selectedExam?.session || currentSession,
+      isBn,
+    })
+  }, [enrichedTabulationData, students, examConfigs, selectedExamId, currentSession, isBn])
+
   // Analysis data
   const analysisData = useMemo(() => {
     if (!selectedExamId) return null
@@ -651,6 +669,17 @@ export default function Step4Results() {
                       <ArrowUpDown size={12} />
                       {sortMode === 'rank' ? (isBn ? 'র‍্যাঙ্ক' : 'Rank') : (isBn ? 'রোল' : 'Roll')}
                     </button>
+                    {canSendSms && (
+                      <button
+                        type="button"
+                        onClick={() => setShowSmsModal(true)}
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[0.625rem] font-medium cursor-pointer border transition-all bg-[var(--green)] text-white border-[var(--green)] hover:opacity-90"
+                        title={isBn ? 'ফলাফল SMS পাঠান' : 'Send Result SMS'}
+                      >
+                        <MessageSquare size={12} />
+                        {isBn ? 'SMS পাঠান' : 'Send SMS'}
+                      </button>
+                    )}
                     {canRead('exams.read.view') && (
                       <button
                         onClick={() => setShowPdfModal(true)}
@@ -1580,6 +1609,23 @@ export default function Step4Results() {
           sectionName={selectedSectionId}
           onClose={() => setShowPdfModal(false)}
           onDownload={handleDownloadTabulation}
+        />
+      )}
+
+      {/* Result SMS Modal */}
+      {showSmsModal && (
+        <SendStudentMessageModal
+          open={showSmsModal}
+          isBn={isBn}
+          filteredStudents={tabulationSmsContext.students}
+          selectedStudents={tabulationSmsContext.students.filter((st) => selectedStudents.has(st.id))}
+          classNameMap={classNameMap}
+          institution={institution}
+          defaultTemplateTrigger="exam_result"
+          defaultSendViaSms={true}
+          titleOverride={isBn ? 'ফলাফল SMS পাঠান' : 'Send Result SMS'}
+          examResultsMap={tabulationSmsContext.examResultsMap}
+          onClose={() => setShowSmsModal(false)}
         />
       )}
     </div>
