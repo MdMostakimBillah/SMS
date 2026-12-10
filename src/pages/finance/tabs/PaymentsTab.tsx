@@ -14,7 +14,7 @@ import { XLSX } from '@/lib/excelExport'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
 import { openPrintWindow } from '@/lib/pdf'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { getPDFBranding, pdfLogoHTML, buildGenericTablePDF, resolvePDFHeaders, type TablePDFRow } from '@/lib/pdfBranding'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
 import { PaginationControls } from '@/components/shared/PaginationControls'
 import { PaymentDetailsModal } from '../modals/PaymentDetailsModal'
@@ -323,64 +323,50 @@ export const PaymentsTab = React.memo(function PaymentsTab({ onViewReceipt: _onV
     return row
   }, [bn, structureMap, storeProducts, storeCategoryMap])
 
-  const handlePdfDownload = useCallback((opts: GenericPDFOptionsResult) => {
-    const data = hasSelection ? selectedBatches : batches
-    const totalAmt = data.reduce((s, b) => s + b.totalAmount, 0)
-    const totalDisc = data.reduce((s, b) => s + b.totalDiscount, 0)
-    const rows = data.map((b) => buildPdfRow(b, opts.selectedCols))
-    const summaryRow: Record<string, string | number> = {}
-    summaryRow[bn ? 'তারিখ' : 'Date'] = ''
-    summaryRow[bn ? 'শিক্ষার্থী' : 'Student'] = bn ? 'মোট' : 'Total'
-    summaryRow[bn ? 'রসিদ নং' : 'Receipt No'] = ''
-    summaryRow[bn ? 'পরিশোধিত ফি' : 'Fees Paid'] = ''
+  const buildPaymentsTablePDF = useCallback((opts: GenericPDFOptionsResult, preview: boolean) => {
+    const sourceData = hasSelection ? selectedBatches : batches
+    const data = preview ? sourceData.slice(0, 20) : sourceData
+    const totalAmt = sourceData.reduce((s, b) => s + b.totalAmount, 0)
+    const totalDisc = sourceData.reduce((s, b) => s + b.totalDiscount, 0)
+    const rows: TablePDFRow[] = data.map((b) => ({
+      cells: buildPdfRow(b, opts.selectedCols),
+      photo: studentMap[b.studentId]?.photo,
+      photoFallbackName: b.studentName || b.studentNameBn || '',
+    }))
+    const summaryRow: Record<string, string | number> = {
+      [bn ? 'তারিখ' : 'Date']: '',
+      [bn ? 'শিক্ষার্থী' : 'Student']: bn ? 'মোট' : 'Total',
+      [bn ? 'রসিদ নং' : 'Receipt No']: '',
+      [bn ? 'পরিশোধিত ফি' : 'Fees Paid']: '',
+      [bn ? 'পদ্ধতি' : 'Method']: '',
+    }
     if (opts.selectedCols.includes('amount')) summaryRow[bn ? 'পরিমাণ' : 'Amount'] = totalAmt
     if (opts.selectedCols.includes('discount')) summaryRow[bn ? 'ছাড়' : 'Discount'] = totalDisc
-    summaryRow[bn ? 'পদ্ধতি' : 'Method'] = ''
-    rows.push(summaryRow)
-    const pdfBranding = getPDFBranding()
-    const logoHtml = pdfLogoHTML(pdfBranding)
-    const headers = opts.selectedCols.map((c) => {
-      const col = pdfColumns.find((p) => p.key === c)
-      return col ? (opts.isBn ? col.labelBn : col.label) : c
+    rows.push({ cells: summaryRow, isSummary: true })
+
+    return buildGenericTablePDF({
+      title: opts.title,
+      orientation: opts.orientation,
+      isBn: opts.isBn,
+      headers: resolvePDFHeaders(opts.selectedCols, pdfColumns, opts.isBn),
+      rows,
+      includeImage: opts.includeImage,
+      imageMode: 'person',
+      emptyRows: opts.emptyRows,
+      emptyColumns: opts.emptyColumns,
+      preview,
+      totalCount: sourceData.length,
     })
-    const css = `@page{size:${opts.orientation};margin:5mm}*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:5mm}.hdr{display:flex;align-items:center;gap:16px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:10px;margin-bottom:12px}.sname{font-size:16px;font-weight:700;color:${pdfBranding.brandColor}}.saddr{font-size:10px;color:#666}.ttl{font-size:14px;font-weight:700;color:${pdfBranding.brandColor};margin:10px 0}table{width:100%;border-collapse:collapse;font-size:10px}th{background:${pdfBranding.brandColor};color:#fff;padding:5px 7px;text-align:center;font-weight:600}td{padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center}tr:nth-child(even){background:#f8f9fa}.ftr{margin-top:12px;font-size:9px;color:#999;text-align:right}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact;color-adjust:exact}}`
-    const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr${i === rows.length - 1 ? ' style="font-weight:700;border-top:2px solid #333;background:#f0f0f0"' : ''}>${headers.map((h) => `<td>${r[h] ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table><div class="ftr">Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>`
+  }, [batches, selectedBatches, hasSelection, pdfColumns, bn, buildPdfRow, studentMap])
+
+  const handlePdfDownload = useCallback((opts: GenericPDFOptionsResult) => {
+    const { bodyHTML, css } = buildPaymentsTablePDF(opts, false)
     openPrintWindow(opts.title, bodyHTML, { css })
-  }, [batches, selectedBatches, hasSelection, pdfColumns, bn, buildPdfRow])
+  }, [buildPaymentsTablePDF])
 
   const pdfPreviewRenderer = useCallback((opts: GenericPDFOptionsResult): string => {
-    const data = hasSelection ? selectedBatches : batches
-    const totalAmt = data.reduce((s, b) => s + b.totalAmount, 0)
-    const totalDisc = data.reduce((s, b) => s + b.totalDiscount, 0)
-    const rows = data.slice(0, 20).map((b) => buildPdfRow(b, opts.selectedCols))
-    const summaryRow: Record<string, string | number> = {}
-    summaryRow[bn ? 'তারিখ' : 'Date'] = ''
-    summaryRow[bn ? 'শিক্ষার্থী' : 'Student'] = bn ? 'মোট' : 'Total'
-    summaryRow[bn ? 'রসিদ নং' : 'Receipt No'] = ''
-    summaryRow[bn ? 'পরিশোধিত ফি' : 'Fees Paid'] = ''
-    if (opts.selectedCols.includes('amount')) summaryRow[bn ? 'পরিমাণ' : 'Amount'] = totalAmt
-    if (opts.selectedCols.includes('discount')) summaryRow[bn ? 'ছাড়' : 'Discount'] = totalDisc
-    summaryRow[bn ? 'পদ্ধতি' : 'Method'] = ''
-    rows.push(summaryRow)
-    const pdfBranding = getPDFBranding()
-    const headers = opts.selectedCols.map((c) => {
-      const col = pdfColumns.find((p) => p.key === c)
-      return col ? (opts.isBn ? col.labelBn : col.label) : c
-    })
-    return `<div style="font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a">
-      <div style="display:flex;align-items:center;gap:12px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:8px;margin-bottom:10px">
-        ${pdfLogoHTML(pdfBranding, 28)}
-        <div><div style="font-size:14px;font-weight:700;color:${pdfBranding.brandColor}">${pdfBranding.schoolName}</div>
-        <div style="font-size:9px;color:#666">${pdfBranding.address}</div></div>
-      </div>
-      <div style="font-size:12px;font-weight:700;color:${pdfBranding.brandColor};margin-bottom:8px">${opts.title}</div>
-      <table style="width:100%;border-collapse:collapse;font-size:9px">
-        <thead><tr>${headers.map((h) => `<th style="background:${pdfBranding.brandColor};color:#fff;padding:4px 6px;text-align:center;font-weight:600">${h}</th>`).join('')}</tr></thead>
-        <tbody>${rows.map((r, i) => `<tr${i === rows.length - 1 ? ' style="font-weight:700;border-top:2px solid #333;background:#f0f0f0"' : ''}>${headers.map((h) => `<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r[h] ?? ''}</td>`).join('')}</tr>`).join('')}
-        </tbody>
-      </table>
-    </div>`
-  }, [batches, selectedBatches, hasSelection, pdfColumns, bn, buildPdfRow])
+    return buildPaymentsTablePDF(opts, true).bodyHTML
+  }, [buildPaymentsTablePDF])
 
   const exportExcel = useCallback(() => {
     const data = hasSelection ? selectedBatches : batches

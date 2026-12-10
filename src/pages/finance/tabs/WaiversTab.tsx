@@ -11,7 +11,7 @@ import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classS
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
 import { openPrintWindow } from '@/lib/pdf'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { getPDFBranding, pdfLogoHTML, pdfPersonPhotoTd } from '@/lib/pdfBranding'
 import { XLSX } from '@/lib/excelExport'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
 
@@ -383,7 +383,7 @@ export const WaiversTab = React.memo(function WaiversTab({ onAddWaiver, onAddStu
       const col = pdfColumns.find((p) => p.key === c)
       return col ? (opts.isBn ? col.labelBn : col.label) : c
     })]
-    const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${[...(opts.includeImage ? [`<td>${r.__photo ? `<img src="${r.__photo}" />` : ''}</td>`] : []), ...opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); const h = col ? (opts.isBn ? col.labelBn : col.label) : c; return `<td>${r[h] ?? ''}</td>` })].join('')}</tr>`).join('')}</tbody></table><div class="ftr">Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>`
+    const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr>${[...(opts.includeImage ? [i < rows.length - 1 ? pdfPersonPhotoTd(r.__photo ? String(r.__photo) : '', String(r[bn ? 'শিক্ষার্থী' : 'Student'] ?? ''), 26, 'text-align:center;vertical-align:middle') : '<td></td>'] : []), ...opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); const h = col ? (opts.isBn ? col.labelBn : col.label) : c; return `<td>${r[h] ?? ''}</td>` })].join('')}</tr>`).join('')}</tbody></table><div class="ftr">Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>`
     openPrintWindow(opts.title, bodyHTML, { css })
   }, [exportData, pdfColumns, bn, buildPdfRow])
 
@@ -407,7 +407,7 @@ export const WaiversTab = React.memo(function WaiversTab({ onAddWaiver, onAddStu
       const col = pdfColumns.find((p) => p.key === c)
       return col ? (opts.isBn ? col.labelBn : col.label) : c
     })]
-    return `<div style="display:flex;align-items:center;gap:16px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:10px;margin-bottom:12px">${logoHtml}<div><div style="font-size:16px;font-weight:700;color:${pdfBranding.brandColor}">${pdfBranding.schoolName}</div><div style="font-size:10px;color:#666">${pdfBranding.address}</div></div></div><table style="width:100%;border-collapse:collapse;font-size:10px"><thead><tr>${headers.map((h) => `<th style="background:${pdfBranding.brandColor};color:#fff;padding:5px 7px;text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${[...(opts.includeImage ? [`<td style="padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center">${r.__photo ? `<img src="${r.__photo}" style="width:28px;height:28px;border-radius:50%;object-fit:cover" />` : ''}</td>`] : []), ...opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); const h = col ? (opts.isBn ? col.labelBn : col.label) : c; return `<td style="padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center">${r[h] ?? ''}</td>` })].join('')}</tr>`).join('')}</tbody></table>`
+    return `<div style="display:flex;align-items:center;gap:16px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:10px;margin-bottom:12px">${logoHtml}<div><div style="font-size:16px;font-weight:700;color:${pdfBranding.brandColor}">${pdfBranding.schoolName}</div><div style="font-size:10px;color:#666">${pdfBranding.address}</div></div></div><table style="width:100%;border-collapse:collapse;font-size:10px"><thead><tr>${headers.map((h) => `<th style="background:${pdfBranding.brandColor};color:#fff;padding:5px 7px;text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr>${[...(opts.includeImage ? [i < rows.length - 1 ? pdfPersonPhotoTd(r.__photo ? String(r.__photo) : '', String(r[bn ? 'শিক্ষার্থী' : 'Student'] ?? ''), 24, 'padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center') : '<td style="padding:4px 7px;border-bottom:1px solid #e0e0e0"></td>'] : []), ...opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); const h = col ? (opts.isBn ? col.labelBn : col.label) : c; return `<td style="padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center">${r[h] ?? ''}</td>` })].join('')}</tr>`).join('')}</tbody></table>`
   }, [exportData, pdfColumns, bn, buildPdfRow])
 
   const exportExcel = useCallback(() => {

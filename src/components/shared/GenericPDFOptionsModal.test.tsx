@@ -57,4 +57,24 @@ describe('GenericPDFOptionsModal', () => {
     expect(screen.getByText('Portrait')).toBeInTheDocument()
     expect(screen.getByText('Landscape')).toBeInTheDocument()
   })
+
+  it('toggles includeImage between true and false for person mode and updates preview + download', () => {
+    const onDownload = vi.fn()
+    const previewRenderer = vi.fn((opts) => `<div>photo:${opts.includeImage ? 'ON' : 'OFF'}</div>`)
+    render(<GenericPDFOptionsModal {...defaultProps} onDownload={onDownload} previewRenderer={previewRenderer} />)
+
+    const toggleLabel = screen.getByText('Show student/teacher photo')
+    expect(previewRenderer).toHaveBeenLastCalledWith(expect.objectContaining({ includeImage: true }))
+
+    fireEvent.click(toggleLabel)
+    expect(previewRenderer).toHaveBeenLastCalledWith(expect.objectContaining({ includeImage: false }))
+
+    fireEvent.click(screen.getByText('Download PDF'))
+    expect(onDownload).toHaveBeenCalledWith(expect.objectContaining({ includeImage: false }))
+  })
+
+  it('renders institution logo label when imageMode is logo', () => {
+    render(<GenericPDFOptionsModal {...defaultProps} imageMode="logo" />)
+    expect(screen.getByText('Show institution logo / photo')).toBeInTheDocument()
+  })
 })

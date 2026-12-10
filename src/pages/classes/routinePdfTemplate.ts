@@ -40,6 +40,7 @@ export interface RoutineListPDFOptions {
   emptyColumns: string[]
   orientation: 'portrait' | 'landscape'
   isBn: boolean
+  includeImage?: boolean
   institutionName?: string
 }
 
@@ -155,7 +156,7 @@ export function generateRoutineGridPDF(
 <body>
 <div class="hdr">
   <div style="display:flex;align-items:center;gap:10px">
-    ${pdfLogoHTML(brand)}
+    ${pdfLogoHTML(brand, 32, opts.includeImage !== false)}
     <div>
       <div style="font-size:13px;font-weight:700;color:${brand.brandColor}">${escapeHtml(schoolName)}</div>
       ${brand.address ? `<div style="font-size:8px;color:#888">${escapeHtml(brand.address)}</div>` : ''}

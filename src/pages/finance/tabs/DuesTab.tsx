@@ -14,7 +14,7 @@ import { XLSX } from '@/lib/excelExport'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
 import { openPrintWindow } from '@/lib/pdf'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { getPDFBranding, pdfLogoHTML, pdfPersonPhotoTd } from '@/lib/pdfBranding'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
 import { PaginationControls } from '@/components/shared/PaginationControls'
 import { PaymentDetailsModal } from '../modals/PaymentDetailsModal'
@@ -657,7 +657,7 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
       const col = pdfColumns.find((p) => p.key === c)
       return col ? (opts.isBn ? col.labelBn : col.label) : c
     })]
-    const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${[...(opts.includeImage ? [`<td>${r.__photo ? `<img src="${r.__photo}" />` : ''}</td>`] : []), ...opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); const h = col ? (opts.isBn ? col.labelBn : col.label) : c; return `<td>${r[h] ?? ''}</td>` })].join('')}</tr>`).join('')}</tbody></table><div class="ftr">Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>`
+    const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr>${[...(opts.includeImage ? [i < rows.length - 1 ? pdfPersonPhotoTd(r.__photo ? String(r.__photo) : '', String(r[bn ? 'শিক্ষার্থী' : 'Student'] ?? ''), 26, 'text-align:center;vertical-align:middle') : '<td></td>'] : []), ...opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); const h = col ? (opts.isBn ? col.labelBn : col.label) : c; return `<td>${r[h] ?? ''}</td>` })].join('')}</tr>`).join('')}</tbody></table><div class="ftr">Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>`
     openPrintWindow(opts.title, bodyHTML, { css })
   }, [results, selectedRows, pdfColumns, bn, showMonthPicker, sortedMonths, buildPdfRow])
 
@@ -704,7 +704,7 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
       <div style="font-size:12px;font-weight:700;color:${pdfBranding.brandColor};margin-bottom:8px">${opts.title}</div>
       <table style="width:100%;border-collapse:collapse;font-size:9px">
         <thead><tr>${headers.map((h) => `<th style="background:${pdfBranding.brandColor};color:#fff;padding:4px 6px;text-align:center;font-weight:600">${h}</th>`).join('')}</tr></thead>
-        <tbody>${rows.slice(0, 20).map((r, i) => `<tr${i === totalRowIdx ? ' style="font-weight:700;border-top:2px solid #333;background:#f0f0f0"' : ''}>${[...(opts.includeImage ? [`<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r.__photo ? `<img src="${r.__photo}" style="width:28px;height:28px;border-radius:50%;object-fit:cover" />` : ''}</td>`] : []), ...headers.filter((h) => h !== (bn ? 'ছবি' : 'Photo')).map((h) => `<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r[h] ?? ''}</td>`)].join('')}</tr>`).join('')}
+        <tbody>${rows.slice(0, 20).map((r, i) => `<tr${i === totalRowIdx ? ' style="font-weight:700;border-top:2px solid #333;background:#f0f0f0"' : ''}>${[...(opts.includeImage ? [i < totalRowIdx ? pdfPersonPhotoTd(r.__photo ? String(r.__photo) : '', String(r[bn ? 'শিক্ষার্থী' : 'Student'] ?? ''), 24, 'padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center') : '<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0"></td>'] : []), ...headers.filter((h) => h !== (bn ? 'ছবি' : 'Photo')).map((h) => `<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r[h] ?? ''}</td>`)].join('')}</tr>`).join('')}
         ${rows.length > 21 ? `<tr><td colspan="${headers.length}" style="padding:4px;text-align:center;color:#999;font-style:italic">... ${rows.length - 21} more rows</td></tr>` : ''}
         </tbody>
       </table>

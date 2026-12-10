@@ -1,5 +1,5 @@
 import type { Teacher } from './types'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { getPDFBranding, pdfLogoHTML, pdfPersonPhotoTh, pdfPersonPhotoTd } from '@/lib/pdfBranding'
 import { formatGender } from '@/lib/gender'
 
 export interface TeacherPDFColumn {
@@ -38,6 +38,7 @@ export interface TeacherListPDFOptions {
   emptyColumns: string[]
   orientation: 'portrait' | 'landscape'
   isBn: boolean
+  includeImage?: boolean
   institutionName?: string
 }
 
@@ -79,11 +80,12 @@ export function generateTeacherListPDF(
   const emptyColumns = opts.emptyColumns || []
   const orientation = opts.orientation || 'landscape'
   const isBn = opts.isBn ?? false
+  const showPhoto = opts.includeImage !== false
   const brand = getPDFBranding()
   const schoolName = opts.institutionName || brand.schoolName
 
   const cols = ALL_TEACHER_PDF_COLUMNS.filter((c) => selectedCols.includes(c.key))
-  const totalCols = cols.length + emptyColumns.length
+  const totalCols = cols.length + emptyColumns.length + (showPhoto ? 1 : 0)
 
   const fontSize =
     orientation === 'landscape'
@@ -98,11 +100,13 @@ export function generateTeacherListPDF(
           ? '9px'
           : '0.625rem'
 
-  const dataHeaders = cols.map((c) => `<th>${isBn ? c.labelBn : c.label}</th>`).join('')
+  const photoHeader = showPhoto ? pdfPersonPhotoTh(isBn) : ''
+  const dataHeaders = photoHeader + cols.map((c) => `<th>${isBn ? c.labelBn : c.label}</th>`).join('')
   const extraHeaders = emptyColumns.map((h) => `<th>${h || (isBn ? '(ফাঁকা)' : '(Empty)')}</th>`).join('')
 
   const dataRows = teachers
     .map((t, i) => {
+      const photoCell = showPhoto ? pdfPersonPhotoTd(t.photo, t.nameEn || t.nameBn || '', 24) : ''
       const cells = cols
         .map((c) => {
           if (c.key === 'status') {
@@ -116,7 +120,7 @@ export function generateTeacherListPDF(
         })
         .join('')
       const extra = emptyColumns.map(() => '<td></td>').join('')
-      return `<tr class="${i % 2 === 1 ? 'alt' : ''}">${cells}${extra}</tr>`
+      return `<tr class="${i % 2 === 1 ? 'alt' : ''}">${photoCell}${cells}${extra}</tr>`
     })
     .join('')
 

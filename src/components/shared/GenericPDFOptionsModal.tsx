@@ -31,6 +31,7 @@ interface Props {
   count: number
   isBn: boolean
   showColumns?: boolean
+  imageMode?: 'person' | 'logo'
   previewRenderer?: (opts: GenericPDFOptionsResult) => string
   onClose: () => void
   onDownload: (opts: GenericPDFOptionsResult) => void
@@ -45,6 +46,7 @@ export const GenericPDFOptionsModal = React.memo(function GenericPDFOptionsModal
   count,
   isBn,
   showColumns = true,
+  imageMode = 'person',
   previewRenderer,
   onClose,
   onDownload,
@@ -290,7 +292,9 @@ export const GenericPDFOptionsModal = React.memo(function GenericPDFOptionsModal
                 }}
               >
                 <span style={{ color: includeImage ? 'var(--brand)' : 'var(--text-secondary)', fontSize: '0.8125rem', fontWeight: includeImage ? 600 : 400 }}>
-                  {isBn ? 'শিক্ষার্থী/শিক্ষকের ছবি দেখান' : 'Show student/teacher photo'}
+                  {imageMode === 'logo'
+                    ? (isBn ? 'প্রতিষ্ঠানের লোগো / ছবি দেখান' : 'Show institution logo / photo')
+                    : (isBn ? 'শিক্ষার্থী/শিক্ষকের ছবি দেখান' : 'Show student/teacher photo')}
                 </span>
                 <input
                   type="checkbox"

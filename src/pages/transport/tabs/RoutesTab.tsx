@@ -7,7 +7,7 @@ import { DeleteConfirmDialog } from '@/components/shared/DeleteConfirmDialog'
 import { RouteModal } from '../modals/RouteModal'
 import { toBnNum } from '@/lib/i18n'
 import { openPrintWindow } from '@/lib/pdf'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { buildGenericTablePDF, resolvePDFHeaders } from '@/lib/pdfBranding'
 import { XLSX } from '@/lib/excelExport'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
@@ -120,24 +120,31 @@ export const RoutesTab = ({ searchQuery }: Props) => {
     return row
   }, [bn, assignments, statusLabel])
 
+  const buildRoutesPDF = useCallback((opts: GenericPDFOptionsResult, preview: boolean) => {
+    const source = preview ? filtered.slice(0, 20) : filtered
+    return buildGenericTablePDF({
+      title: opts.title,
+      orientation: opts.orientation,
+      isBn: opts.isBn,
+      headers: resolvePDFHeaders(opts.selectedCols, pdfColumns, opts.isBn),
+      rows: source.map((r, i) => ({ cells: buildPdfRow(r, opts.selectedCols, i) })),
+      includeImage: opts.includeImage,
+      imageMode: 'logo',
+      emptyRows: opts.emptyRows,
+      emptyColumns: opts.emptyColumns,
+      preview,
+      totalCount: filtered.length,
+    })
+  }, [filtered, pdfColumns, buildPdfRow])
+
   const handlePdfDownload = useCallback((opts: GenericPDFOptionsResult) => {
-    const rows = filtered.map((r, i) => buildPdfRow(r, opts.selectedCols, i))
-    const headers = opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); return col ? (opts.isBn ? col.labelBn : col.label) : c })
-    const pdfBranding = getPDFBranding()
-    const logoHtml = pdfLogoHTML(pdfBranding)
-    const css = `@page{size:${opts.orientation};margin:5mm}*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:5mm}.hdr{display:flex;align-items:center;gap:16px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:10px;margin-bottom:12px}.sname{font-size:16px;font-weight:700;color:${pdfBranding.brandColor}}.saddr{font-size:10px;color:#666}.ttl{font-size:14px;font-weight:700;color:${pdfBranding.brandColor};margin:10px 0}table{width:100%;border-collapse:collapse;font-size:10px}th{background:${pdfBranding.brandColor};color:#fff;padding:5px 7px;text-align:center;font-weight:600}td{padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center}tr:nth-child(even){background:#f8f9fa}.ftr{margin-top:12px;font-size:9px;color:#999;text-align:right}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact;color-adjust:exact}}`
-    const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table>${
-      opts.emptyColumns.length > 0 ? `<colgroup>${opts.emptyColumns.map(() => '<col style="width:24px">').join('')}</colgroup>` : ''
-    }<thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}${opts.emptyColumns.map((ec) => `<th>${ec}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${headers.map((h) => `<td>${r[h] ?? ''}</td>`).join('')}${opts.emptyColumns.map(() => '<td></td>').join('')}</tr>`).join('')}${Array.from({ length: opts.emptyRows }).map(() => `<tr>${headers.map(() => '<td>&nbsp;</td>').join('')}${opts.emptyColumns.map(() => '<td>&nbsp;</td>').join('')}</tr>`).join('')}</tbody></table><div class="ftr">Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>`
+    const { bodyHTML, css } = buildRoutesPDF(opts, false)
     openPrintWindow(opts.title, bodyHTML, { css })
-  }, [filtered, pdfColumns, bn, buildPdfRow])
+  }, [buildRoutesPDF])
 
   const pdfPreviewRenderer = useCallback((opts: GenericPDFOptionsResult): string => {
-    const rows = filtered.slice(0, 20).map((r, i) => buildPdfRow(r, opts.selectedCols, i))
-    const headers = opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); return col ? (opts.isBn ? col.labelBn : col.label) : c })
-    const pdfBranding = getPDFBranding()
-    return `<div style="font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a"><div style="display:flex;align-items:center;gap:12px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:8px;margin-bottom:10px">${pdfLogoHTML(pdfBranding, 28)}<div><div style="font-size:14px;font-weight:700;color:${pdfBranding.brandColor}">${pdfBranding.schoolName}</div><div style="font-size:9px;color:#666">${pdfBranding.address}</div></div></div><div style="font-size:13px;font-weight:700;color:${pdfBranding.brandColor};margin:8px 0">${opts.title}</div><table style="width:100%;border-collapse:collapse;font-size:10px"><thead><tr>${headers.map((h) => `<th style="background:${pdfBranding.brandColor};color:#fff;padding:4px 6px;text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${headers.map((h) => `<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r[h] ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table>${filtered.length > 20 ? `<div style="font-size:9px;color:#999;margin-top:6px;text-align:center">... and ${filtered.length - 20} more records</div>` : ''}</div>`
-  }, [filtered, pdfColumns, bn, buildPdfRow])
+    return buildRoutesPDF(opts, true).bodyHTML
+  }, [buildRoutesPDF])
 
   return (
     <div className="space-y-3">
@@ -335,6 +342,7 @@ export const RoutesTab = ({ searchQuery }: Props) => {
           count={filtered.length}
           isBn={bn}
           showColumns={true}
+          imageMode="logo"
           previewRenderer={pdfPreviewRenderer}
           onClose={() => setShowPdfModal(false)}
           onDownload={handlePdfDownload}

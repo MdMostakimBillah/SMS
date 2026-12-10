@@ -1,6 +1,7 @@
 
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { getPDFBranding, pdfLogoHTML, pdfPersonPhotoTh, pdfPersonPhotoTd } from '@/lib/pdfBranding'
 import { escapeHtml } from '@/lib/sanitize'
+import { useTeacherStore } from '@/store/teacherStore'
 
 export interface InvigilatorPDFColumn {
   key: string
@@ -29,6 +30,7 @@ export interface InvigilatorGridRow {
   classSection?: string
   room?: string
   teacher: string
+  photo?: string
   subject: string
   students?: number
   capacity?: number
@@ -54,6 +56,7 @@ export interface InvigilatorPDFOptions {
   emptyColumns: string[]
   orientation: 'portrait' | 'landscape'
   isBn: boolean
+  includeImage?: boolean
   institutionName?: string
 }
 
@@ -67,14 +70,23 @@ export function generateInvigilatorGuardListPDF(
   const emptyColumns = opts.emptyColumns || []
   const orientation = opts.orientation || 'portrait'
   const isBn = opts.isBn ?? false
+  const showPhoto = opts.includeImage !== false
   const isClass = gridData.type === 'class'
   const brand = getPDFBranding()
   const schoolName = opts.institutionName || brand.schoolName
+  const teachers = useTeacherStore.getState().teachers
+  const photoByTeacherName = new Map<string, string>()
+  teachers.forEach((t) => {
+    if (t.photo) {
+      if (t.nameEn) photoByTeacherName.set(t.nameEn.toLowerCase(), t.photo)
+      if (t.nameBn) photoByTeacherName.set(t.nameBn.toLowerCase(), t.photo)
+    }
+  })
 
   const columns = isClass ? INVIGILATOR_CLASS_COLUMNS : INVIGILATOR_ROOM_COLUMNS
   const visibleCols = columns.filter((c) => selectedCols.includes(c.key))
 
-  const totalCols = visibleCols.length + emptyColumns.length
+  const totalCols = visibleCols.length + emptyColumns.length + (showPhoto ? 1 : 0)
 
   const fontSize = totalCols > 6 ? '8px' : totalCols > 4 ? '9px' : '0.625rem'
 
@@ -83,13 +95,16 @@ export function generateInvigilatorGuardListPDF(
     : (isBn ? 'কক্ষ/হল ভিত্তিক গার্ড তালিকা' : 'Room / Hall Wise Guard List')
 
   const pagesHTML = gridData.days.map((day) => {
-    const colHeaders = visibleCols.map((c) => {
+    const photoHeader = showPhoto ? pdfPersonPhotoTh(isBn) : ''
+    const colHeaders = photoHeader + visibleCols.map((c) => {
       const isCenter = c.key === 'students' || c.key === 'capacity' || c.key === 'shift'
       return `<th style="text-align:${isCenter ? 'center' : 'left'}">${escapeHtml(isBn ? c.labelBn : c.label)}</th>`
     }).join('')
     const extraHeaders = emptyColumns.map((h) => `<th>${escapeHtml(h || (isBn ? '(ফাঁকা)' : '(Empty)'))}</th>`).join('')
 
     const rows = day.rows.map((row, idx) => {
+      const teacherPhoto = row.photo || photoByTeacherName.get(row.teacher.toLowerCase())
+      const photoCell = showPhoto ? pdfPersonPhotoTd(teacherPhoto, row.teacher, 22) : ''
       const cells = visibleCols.map((c) => {
         let val = ''
         if (c.key === 'classSection') val = row.classSection || ''
@@ -105,11 +120,11 @@ export function generateInvigilatorGuardListPDF(
         return `<td style="text-align:${isCenter ? 'center' : 'left'};${isBold ? 'font-weight:600' : ''}">${escapeHtml(val)}</td>`
       }).join('')
       const extra = emptyColumns.map(() => '<td></td>').join('')
-      return `<tr class="${idx % 2 === 1 ? 'alt' : ''}">${cells}${extra}</tr>`
+      return `<tr class="${idx % 2 === 1 ? 'alt' : ''}">${photoCell}${cells}${extra}</tr>`
     }).join('')
 
     const blankRowsHTML = Array.from({ length: emptyRows }, () => {
-      const cells = visibleCols.map(() => '<td></td>').join('')
+      const cells = Array.from({ length: visibleCols.length + (showPhoto ? 1 : 0) }, () => '<td></td>').join('')
       const extra = emptyColumns.map(() => '<td></td>').join('')
       return `<tr class="blank">${cells}${extra}</tr>`
     }).join('')

@@ -1,9 +1,9 @@
 import { getBrandColor } from '@/lib/pdf'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { getPDFBranding, pdfLogoHTML, pdfPersonPhotoHTML } from '@/lib/pdfBranding'
 import { escapeHtml } from '@/lib/sanitize'
 
 export interface TabulationStudentRow {
-  student: { id: string; nameEn: string; nameBn: string; roll?: string; academicYear?: string }
+  student: { id: string; nameEn: string; nameBn: string; roll?: string; photo?: string; academicYear?: string }
   subjectMarks: { subjectName?: string; fullMarks: number; obtained: number; passed: boolean }[]
   totalObtained: number
   totalFullMarks: number
@@ -24,6 +24,7 @@ export interface TabulationPdfOptions {
   selectedSubjects?: number[]
   orientation: 'portrait' | 'landscape'
   isBn: boolean
+  includeImage?: boolean
   rotateHeaders?: boolean
   institutionName?: string
 }
@@ -72,6 +73,7 @@ export function generateTabulationPDF(
   const brand = getBrandColor()
   const darkBg = '#1e293b'
   const isBn = opts.isBn
+  const showPhoto = opts.includeImage !== false
   const cols = opts.selectedCols || []
   const selectedSubjects = opts.selectedSubjects
   const orientation = opts.orientation || 'landscape'
@@ -99,6 +101,13 @@ export function generateTabulationPDF(
 
   // Fixed columns
   allCols.push({ key: '__sn', width: rotate ? '26px' : '28px', th: rotate ? rotatedTh('#', brand, darkBg) : normalTh('#', brand, darkBg) })
+  if (showPhoto) {
+    allCols.push({
+      key: '__photo',
+      width: rotate ? '28px' : '32px',
+      th: rotate ? rotatedTh(isBn ? 'ছবি' : 'Photo', brand, darkBg) : normalTh(isBn ? 'ছবি' : 'Photo', brand, darkBg),
+    })
+  }
   allCols.push({ key: '__name', width: rotate ? '26px' : '120px', th: rotate ? rotatedTh(isBn ? 'নাম' : 'Name', brand, darkBg) : normalTh(isBn ? 'নাম' : 'Name', brand, darkBg, 'left') })
 
   if (cols.includes('roll')) {
@@ -129,6 +138,9 @@ export function generateTabulationPDF(
     .map((row, i) => {
       const cells: string[] = []
       cells.push(`<td style="${tdBase};font-weight:600;color:#64748b">${i + 1}</td>`)
+      if (showPhoto) {
+        cells.push(`<td style="${tdBase};padding:3px">${pdfPersonPhotoHTML(row.student.photo, row.student.nameEn || row.student.nameBn || '', 20)}</td>`)
+      }
       cells.push(`<td style="${tdName};font-weight:500">${escapeHtml(isBn ? row.student.nameBn : row.student.nameEn)}</td>`)
       if (cols.includes('roll')) cells.push(`<td style="${tdBase};color:#64748b">${row.student.roll || ''}</td>`)
       filterSubjects(row.subjectMarks).forEach((s) => {

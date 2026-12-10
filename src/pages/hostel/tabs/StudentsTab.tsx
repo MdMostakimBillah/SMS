@@ -12,7 +12,7 @@ import { AssignmentModal } from '../modals/AssignmentModal'
 import { toBnNum } from '@/lib/i18n'
 import { XLSX } from '@/lib/excelExport'
 import { openPrintWindow } from '@/lib/pdf'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { buildGenericTablePDF, resolvePDFHeaders, type TablePDFRow } from '@/lib/pdfBranding'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
 
@@ -136,48 +136,36 @@ export const StudentsTab = ({ searchQuery }: Props) => {
     return row
   }, [bn, monthName])
 
+  const buildHostelStudentsPDF = useCallback((opts: GenericPDFOptionsResult, preview: boolean) => {
+    const source = preview ? filtered.slice(0, 20) : filtered
+    const rows: TablePDFRow[] = source.map((a, i) => ({
+      cells: buildPdfRow(a, opts.selectedCols, i),
+      photo: a.student?.photo,
+      photoFallbackName: a.student?.nameEn || a.student?.nameBn || '',
+    }))
+    return buildGenericTablePDF({
+      title: opts.title,
+      orientation: opts.orientation,
+      isBn: opts.isBn,
+      headers: resolvePDFHeaders(opts.selectedCols, pdfColumns, opts.isBn),
+      rows,
+      includeImage: opts.includeImage,
+      imageMode: 'person',
+      emptyRows: opts.emptyRows,
+      emptyColumns: opts.emptyColumns,
+      preview,
+      totalCount: filtered.length,
+    })
+  }, [filtered, pdfColumns, buildPdfRow])
+
   const handlePdfDownload = useCallback((opts: GenericPDFOptionsResult) => {
-    const rows = filtered.map((a, i) => buildPdfRow(a, opts.selectedCols, i))
-    const headers = opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); return col ? (opts.isBn ? col.labelBn : col.label) : c })
-    const pdfBranding = getPDFBranding()
-    const logoHtml = pdfLogoHTML(pdfBranding)
-    const css = `@page{size:${opts.orientation};margin:5mm}*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:5mm}.hdr{display:flex;align-items:center;gap:16px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:10px;margin-bottom:12px}.sname{font-size:16px;font-weight:700;color:${pdfBranding.brandColor}}.saddr{font-size:10px;color:#666}.ttl{font-size:14px;font-weight:700;color:${pdfBranding.brandColor};margin:10px 0}table{width:100%;border-collapse:collapse;font-size:10px}th{background:${pdfBranding.brandColor};color:#fff;padding:5px 7px;text-align:center;font-weight:600}td{padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center}tr:nth-child(even){background:#f8f9fa}.ftr{margin-top:12px;font-size:9px;color:#999;text-align:right}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact;color-adjust:exact}}`
-    const emptyRow = '<td>&nbsp;</td>'
-    const bodyRows = rows.map((r) => {
-      const cells = headers.map((h) => `<td>${r[h] ?? ''}</td>`).join('')
-      const empties = opts.emptyColumns.map(() => emptyRow).join('')
-      return `<tr>${cells}${empties}</tr>`
-    }).join('')
-    const fillerRows = Array.from({ length: opts.emptyRows }).map(() => {
-      const cells = headers.map(() => `<td>&nbsp;</td>`).join('')
-      const empties = opts.emptyColumns.map(() => emptyRow).join('')
-      return `<tr>${cells}${empties}</tr>`
-    }).join('')
-    const colgroup = opts.emptyColumns.length > 0
-      ? `<colgroup>${opts.emptyColumns.map(() => '<col style="width:24px">').join('')}</colgroup>`
-      : ''
-    const headerCells = headers.map((h) => `<th>${h}</th>`).join('')
-    const emptyHeaders = opts.emptyColumns.map((ec) => `<th>${ec}</th>`).join('')
-    const genDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-    const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table>${colgroup}<thead><tr>${headerCells}${emptyHeaders}</tr></thead><tbody>${bodyRows}${fillerRows}</tbody></table><div class="ftr">Generated: ${genDate}</div>`
+    const { bodyHTML, css } = buildHostelStudentsPDF(opts, false)
     openPrintWindow(opts.title, bodyHTML, { css })
-  }, [filtered, pdfColumns, bn, buildPdfRow])
+  }, [buildHostelStudentsPDF])
 
   const pdfPreviewRenderer = useCallback((opts: GenericPDFOptionsResult): string => {
-    const rows = filtered.slice(0, 20).map((a, i) => buildPdfRow(a, opts.selectedCols, i))
-    const headers = opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); return col ? (opts.isBn ? col.labelBn : col.label) : c })
-    const branding = getPDFBranding()
-    const headerRow = headers.map((h) => `<th style="background:${branding.brandColor};color:#fff;padding:4px 6px;text-align:center">${h}</th>`).join('')
-    const bodyRows = rows.map((r) => {
-      const cells = headers.map((h) => `<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r[h] ?? ''}</td>`).join('')
-      return `<tr>${cells}</tr>`
-    }).join('')
-    const overflowNote = filtered.length > 20
-      ? `<div style="font-size:9px;color:#999;margin-top:6px;text-align:center">... and ${filtered.length - 20} more records</div>`
-      : ''
-    const logo = pdfLogoHTML(branding, 28)
-    return `<div style="font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a"><div style="display:flex;align-items:center;gap:12px;border-bottom:3px solid ${branding.brandColor};padding-bottom:8px;margin-bottom:10px">${logo}<div><div style="font-size:14px;font-weight:700;color:${branding.brandColor}">${branding.schoolName}</div><div style="font-size:9px;color:#666">${branding.address}</div></div></div><div style="font-size:13px;font-weight:700;color:${branding.brandColor};margin:8px 0">${opts.title}</div><table style="width:100%;border-collapse:collapse;font-size:10px"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table>${overflowNote}</div>`
-  }, [filtered, pdfColumns, bn, buildPdfRow])
+    return buildHostelStudentsPDF(opts, true).bodyHTML
+  }, [buildHostelStudentsPDF])
 
   return (
     <div className="space-y-3">

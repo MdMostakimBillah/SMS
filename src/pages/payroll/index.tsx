@@ -193,6 +193,7 @@ export default function PayrollPage() {
         id: t.id,
         nameEn: t.nameEn,
         nameBn: t.nameBn,
+        photo: t.photo,
         departmentId: getDeptName(t.departmentId),
         designation: t.designation,
         salary: t.salary,

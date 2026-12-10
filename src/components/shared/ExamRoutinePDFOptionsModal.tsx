@@ -27,9 +27,10 @@ export const ExamRoutinePDFOptionsModal = React.memo(function ExamRoutinePDFOpti
       recordLabelBn="টি দিন"
       count={count}
       isBn={isBn}
+      imageMode="logo"
       previewRenderer={previewRenderer}
       onClose={onClose}
-        onDownload={(opts) =>
+      onDownload={(opts) =>
         onDownload({
           title: opts.title,
           selectedCols: opts.selectedCols,
@@ -37,6 +38,7 @@ export const ExamRoutinePDFOptionsModal = React.memo(function ExamRoutinePDFOpti
           emptyColumns: opts.emptyColumns,
           orientation: opts.orientation,
           isBn: opts.isBn,
+          includeImage: opts.includeImage,
         })
       }
     />

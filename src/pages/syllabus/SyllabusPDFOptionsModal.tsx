@@ -45,12 +45,16 @@ export const SyllabusPDFOptionsModal = React.memo(function SyllabusPDFOptionsMod
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait')
   const [showChapterDesc, setShowChapterDesc] = useState(true)
   const [showTopicDesc, setShowTopicDesc] = useState(true)
+  const [showPhoto, setShowPhoto] = useState(true)
   const [showPreview, setShowPreview] = useState(true)
   const [pdfLoading, setPdfLoading] = useState(false)
   const [previewHtml, setPreviewHtml] = useState('')
   const previewCancelledRef = useRef(false)
 
-  const options: SyllabusPDFOptions = useMemo(() => ({ orientation, showChapterDesc, showTopicDesc }), [orientation, showChapterDesc, showTopicDesc])
+  const options: SyllabusPDFOptions = useMemo(
+    () => ({ orientation, showChapterDesc, showTopicDesc, showPhoto }),
+    [orientation, showChapterDesc, showTopicDesc, showPhoto]
+  )
 
   useEffect(() => {
     previewCancelledRef.current = false
@@ -192,6 +196,7 @@ export const SyllabusPDFOptionsModal = React.memo(function SyllabusPDFOptionsMod
                 {([
                   [showChapterDesc, setShowChapterDesc, 'Chapter Description', 'অধ্যায় বিবরণ'],
                   [showTopicDesc, setShowTopicDesc, 'Topic Description', 'টপিক বিবরণ'],
+                  [showPhoto, setShowPhoto, 'Institution Logo / Photo', 'প্রতিষ্ঠানের লোগো / ছবি'],
                 ] as const).map(([val, setter, en, bn]) => (
                   <button
                     key={en}

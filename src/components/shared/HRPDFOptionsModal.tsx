@@ -108,9 +108,10 @@ export const HRPDFOptionsModal = React.memo(function HRPDFOptionsModal({
       recordLabelBn="টি"
       count={count}
       isBn={isBn}
+      imageMode={type === 'fund' ? 'logo' : 'person'}
       previewRenderer={previewRenderer}
       onClose={onClose}
-        onDownload={(opts) =>
+      onDownload={(opts) =>
         onDownload({
           title: opts.title,
           selectedCols: opts.selectedCols,
@@ -118,6 +119,7 @@ export const HRPDFOptionsModal = React.memo(function HRPDFOptionsModal({
           emptyColumns: opts.emptyColumns,
           orientation: opts.orientation,
           isBn: opts.isBn,
+          includeImage: opts.includeImage,
         })
       }
     />

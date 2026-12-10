@@ -9,7 +9,7 @@ import { CategoryModal } from '../modals/CategoryModal'
 import { toBnNum } from '@/lib/i18n'
 import { XLSX } from '@/lib/excelExport'
 import { openPrintWindow } from '@/lib/pdf'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { buildGenericTablePDF, resolvePDFHeaders } from '@/lib/pdfBranding'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
@@ -115,61 +115,32 @@ export const TypesTab = ({ searchQuery }: Props) => {
     return row
   }, [bn])
 
-  const pdfPreviewRenderer = useCallback((opts: GenericPDFOptionsResult): string => {
+  const buildTypesPDF = useCallback((opts: GenericPDFOptionsResult, preview: boolean) => {
     const data = selected.size > 0 ? filtered.filter((c) => selected.has(c.id)) : filtered
-    const rows = data.slice(0, 20).map((c, i) => {
-      const row: Record<string, string> = { '#': String(i + 1) }
-      for (const key of opts.selectedCols) {
-        switch (key) {
-          case 'name': row[bn ? 'নাম' : 'Name'] = bn ? (c.nameBn || c.name) : c.name; break
-          case 'amount': row[bn ? 'পরিমাণ' : 'Amount'] = `৳${c.amount.toLocaleString()}`; break
-          case 'type': row[bn ? 'ধরন' : 'Type'] = c.type === 'monthly' ? (bn ? 'মাসিক' : 'Monthly') : (bn ? 'এককালীন' : 'One-time'); break
-        }
-      }
-      return row
+    const source = preview ? data.slice(0, 20) : data
+    return buildGenericTablePDF({
+      title: opts.title,
+      orientation: opts.orientation,
+      isBn: opts.isBn,
+      headers: resolvePDFHeaders(opts.selectedCols, pdfColumns, opts.isBn),
+      rows: source.map((c, i) => ({ cells: buildPdfRow(c, opts.selectedCols, i) })),
+      includeImage: opts.includeImage,
+      imageMode: 'logo',
+      emptyRows: opts.emptyRows,
+      emptyColumns: opts.emptyColumns,
+      preview,
+      totalCount: data.length,
     })
+  }, [filtered, selected, pdfColumns, buildPdfRow])
 
-    const headers = ['#', ...opts.selectedCols.map((key) => {
-      const col = pdfColumns.find((c) => c.key === key)
-      return col ? (opts.isBn ? col.labelBn : col.label) : key
-    })]
-
-    const branding = getPDFBranding()
-    const logo = pdfLogoHTML(branding, 28)
-    const headerRow = headers.map((h) => `<th style="background:${branding.brandColor};color:#fff;padding:4px 6px;text-align:center">${h}</th>`).join('')
-    const bodyRows = rows.map((r) => {
-      const cells = [`<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r['#'] || ''}</td>`]
-      for (const key of opts.selectedCols) {
-        const col = pdfColumns.find((c) => c.key === key)
-        const label = col ? (opts.isBn ? col.labelBn : col.label) : key
-        cells.push(`<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r[label] || ''}</td>`)
-      }
-      return `<tr>${cells.join('')}</tr>`
-    }).join('')
-
-    const overflowNote = data.length > 20
-      ? `<div style="font-size:9px;color:#999;margin-top:6px;text-align:center">... and ${data.length - 20} more records</div>`
-      : ''
-
-    return `<div style="font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a"><div style="display:flex;align-items:center;gap:12px;border-bottom:3px solid ${branding.brandColor};padding-bottom:8px;margin-bottom:10px">${logo}<div><div style="font-size:14px;font-weight:700;color:${branding.brandColor}">${branding.schoolName}</div><div style="font-size:9px;color:#666">${branding.address}</div></div></div><div style="font-size:13px;font-weight:700;color:${branding.brandColor};margin:8px 0">${opts.title}</div><table style="width:100%;border-collapse:collapse;font-size:10px"><thead><tr>${headerRow}</tr></thead><tbody>${bodyRows}</tbody></table>${overflowNote}</div>`
-  }, [filtered, selected, bn, pdfColumns])
+  const pdfPreviewRenderer = useCallback((opts: GenericPDFOptionsResult): string => {
+    return buildTypesPDF(opts, true).bodyHTML
+  }, [buildTypesPDF])
 
   const handlePdfDownload = useCallback((opts: GenericPDFOptionsResult) => {
-    const data = selected.size > 0 ? filtered.filter((c) => selected.has(c.id)) : filtered
-    const rows = data.map((c, i) => buildPdfRow(c, opts.selectedCols, i))
-    const headers = opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); return col ? (opts.isBn ? col.labelBn : col.label) : c })
-    const pdfBranding = getPDFBranding()
-    const logoHtml = pdfLogoHTML(pdfBranding)
-    const css = `@page{size:${opts.orientation};margin:5mm}*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:5mm}.hdr{display:flex;align-items:center;gap:16px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:10px;margin-bottom:12px}.sname{font-size:16px;font-weight:700;color:${pdfBranding.brandColor}}.saddr{font-size:10px;color:#666}.ttl{font-size:14px;font-weight:700;color:${pdfBranding.brandColor};margin:10px 0}table{width:100%;border-collapse:collapse;font-size:10px}th{background:${pdfBranding.brandColor};color:#fff;padding:5px 7px;text-align:center;font-weight:600}td{padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center}tr:nth-child(even){background:#f8f9fa}.ftr{margin-top:12px;font-size:9px;color:#999;text-align:right}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact;color-adjust:exact}}`
-    const bodyRows = rows.map((r) => {
-      const cells = headers.map((h) => `<td>${r[h] ?? ''}</td>`).join('')
-      return `<tr>${cells}</tr>`
-    }).join('')
-    const headerCells = headers.map((h) => `<th>${h}</th>`).join('')
-    const genDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-    const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table><div class="ftr">Generated: ${genDate}</div>`
+    const { bodyHTML, css } = buildTypesPDF(opts, false)
     openPrintWindow(opts.title, bodyHTML, { css })
-  }, [filtered, selected, pdfColumns, bn, buildPdfRow])
+  }, [buildTypesPDF])
 
   return (
     <div className="space-y-3">
@@ -302,7 +273,7 @@ export const TypesTab = ({ searchQuery }: Props) => {
 
       {showModal && <CategoryModal existing={editItem} onSaved={() => { setShowModal(false); setEditItem(null) }} onClose={() => { setShowModal(false); setEditItem(null) }} />}
       {deleteId && <DeleteConfirmDialog title={bn ? 'ক্যাটাগরি মুছে ফেলুন?' : 'Delete category?'} message={bn ? 'এই ক্যাটাগরি এবং এর সব বরাদ্দ স্থায়ীভাবে মুছে ফেলা হবে।' : 'This category and all its assignments will be permanently deleted.'} onConfirm={() => { deleteCategory(deleteId); setDeleteId(null) }} onCancel={() => setDeleteId(null)} isBn={bn} />}
-      {showPdfModal && <GenericPDFOptionsModal columns={pdfColumns} defaultTitle={bn ? 'অন্যান্য আয়ের ক্যাটাগরি' : 'Others Income Categories'} defaultTitleBn="অন্যান্য আয়ের ক্যাটাগরি" recordLabel={bn ? 'ক্যাটাগরি' : 'category'} recordLabelBn="ক্যাটাগরি" count={selected.size > 0 ? selected.size : filtered.length} isBn={bn} previewRenderer={pdfPreviewRenderer} onDownload={(opts: GenericPDFOptionsResult) => { setShowPdfModal(false); handlePdfDownload(opts) }} onClose={() => setShowPdfModal(false)} />}
+      {showPdfModal && <GenericPDFOptionsModal columns={pdfColumns} defaultTitle={bn ? 'অন্যান্য আয়ের ক্যাটাগরি' : 'Others Income Categories'} defaultTitleBn="অন্যান্য আয়ের ক্যাটাগরি" recordLabel={bn ? 'ক্যাটাগরি' : 'category'} recordLabelBn="ক্যাটাগরি" count={selected.size > 0 ? selected.size : filtered.length} isBn={bn} imageMode="logo" previewRenderer={pdfPreviewRenderer} onDownload={(opts: GenericPDFOptionsResult) => { setShowPdfModal(false); handlePdfDownload(opts) }} onClose={() => setShowPdfModal(false)} />}
     </div>
   )
 }

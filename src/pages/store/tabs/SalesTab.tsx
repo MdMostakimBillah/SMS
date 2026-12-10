@@ -6,7 +6,8 @@ import { useStoreStore } from '@/store/storeStore'
 import { toBnNum } from '@/lib/i18n'
 import { ShoppingBag, Receipt, Filter, X, Trash2, CheckSquare, Square, MoreVertical, ChevronDown, FileSpreadsheet, FileText, Search } from 'lucide-react'
 import { openPrintWindow } from '@/lib/pdf'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { buildGenericTablePDF, resolvePDFHeaders, type TablePDFRow } from '@/lib/pdfBranding'
+import { useAdmissionStore } from '@/store/admissionStore'
 import { XLSX } from '@/lib/excelExport'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
@@ -209,55 +210,70 @@ export const SalesTab = ({ isMobile: _isMobile, searchQuery }: Props) => {
     return row
   }, [bn])
 
-  const handlePdfDownload = useCallback((opts: GenericPDFOptionsResult) => {
+  const buildSalesTablePDF = useCallback((opts: GenericPDFOptionsResult, preview: boolean) => {
     const useFlat = hasActiveFilters && flatRows.length > 0
+    const photoById = new Map(useAdmissionStore.getState().students.map((st) => [st.id, st.photo]))
+    const headers = resolvePDFHeaders(opts.selectedCols, pdfColumns, opts.isBn)
+    let rows: TablePDFRow[]
+    let totalCount: number
+
     if (useFlat) {
       const data = selected.size > 0 ? flatRows.filter((r) => selected.has(r.key)) : flatRows
-      const rows = data.map((r, i) => buildFlatPdfRow(r, opts.selectedCols, i))
-      const totalRow: Record<string, string | number> = {}
-      const headers = opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); return col ? (opts.isBn ? col.labelBn : col.label) : c })
-      totalRow[bn ? 'ক্রমিক' : 'S/N'] = ''
-      totalRow[bn ? 'শিক্ষার্থী' : 'Student'] = bn ? 'মোট' : 'Total'
-      if (opts.selectedCols.includes('total')) totalRow[bn ? 'মোট' : 'Total'] = data.reduce((s, r) => s + r.subtotal, 0)
-      rows.push(totalRow)
-      const pdfBranding = getPDFBranding()
-      const logoHtml = pdfLogoHTML(pdfBranding)
-      const css = `@page{size:${opts.orientation};margin:5mm}*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:5mm}.hdr{display:flex;align-items:center;gap:16px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:10px;margin-bottom:12px}.sname{font-size:16px;font-weight:700;color:${pdfBranding.brandColor}}.saddr{font-size:10px;color:#666}.ttl{font-size:14px;font-weight:700;color:${pdfBranding.brandColor};margin:10px 0}table{width:100%;border-collapse:collapse;font-size:10px}th{background:${pdfBranding.brandColor};color:#fff;padding:5px 7px;text-align:center;font-weight:600}td{padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center}tr:nth-child(even){background:#f8f9fa}.ftr{margin-top:12px;font-size:9px;color:#999;text-align:right}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact;color-adjust:exact}}`
-      const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr${i === rows.length - 1 ? ' style="font-weight:700;border-top:2px solid #333;background:#f0f0f0"' : ''}>${headers.map((h) => `<td>${r[h] ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table><div class="ftr">Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>`
-      openPrintWindow(opts.title, bodyHTML, { css })
+      totalCount = data.length
+      rows = (preview ? data.slice(0, 20) : data).map((r, i) => ({
+        cells: buildFlatPdfRow(r, opts.selectedCols, i),
+        photo: photoById.get(r.studentId),
+        photoFallbackName: r.studentName || r.studentNameBn || '',
+      }))
+      if (!preview) {
+        const totalRow: Record<string, string | number> = {
+          [bn ? 'ক্রমিক' : 'S/N']: '',
+          [bn ? 'শিক্ষার্থী' : 'Student']: bn ? 'মোট' : 'Total',
+        }
+        if (opts.selectedCols.includes('total')) totalRow[bn ? 'মোট' : 'Total'] = data.reduce((s, r) => s + r.subtotal, 0)
+        rows.push({ cells: totalRow, isSummary: true })
+      }
     } else {
       const data = selected.size > 0 ? filtered.filter((s) => selected.has(s.id)) : filtered
-      const rows = data.map((s, i) => buildPdfRow(s, opts.selectedCols, i))
-      const totalRow: Record<string, string | number> = {}
-      const headers = opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); return col ? (opts.isBn ? col.labelBn : col.label) : c })
-      totalRow[bn ? 'ক্রমিক' : 'S/N'] = ''
-      totalRow[bn ? 'শিক্ষার্থী' : 'Student'] = bn ? 'মোট' : 'Total'
-      if (opts.selectedCols.includes('total')) totalRow[bn ? 'মোট' : 'Total'] = data.reduce((s, r) => s + r.total, 0)
-      rows.push(totalRow)
-      const pdfBranding = getPDFBranding()
-      const logoHtml = pdfLogoHTML(pdfBranding)
-      const css = `@page{size:${opts.orientation};margin:5mm}*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:5mm}.hdr{display:flex;align-items:center;gap:16px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:10px;margin-bottom:12px}.sname{font-size:16px;font-weight:700;color:${pdfBranding.brandColor}}.saddr{font-size:10px;color:#666}.ttl{font-size:14px;font-weight:700;color:${pdfBranding.brandColor};margin:10px 0}table{width:100%;border-collapse:collapse;font-size:10px}th{background:${pdfBranding.brandColor};color:#fff;padding:5px 7px;text-align:center;font-weight:600}td{padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center}tr:nth-child(even){background:#f8f9fa}.ftr{margin-top:12px;font-size:9px;color:#999;text-align:right}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact;color-adjust:exact}}`
-      const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr${i === rows.length - 1 ? ' style="font-weight:700;border-top:2px solid #333;background:#f0f0f0"' : ''}>${headers.map((h) => `<td>${r[h] ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table><div class="ftr">Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>`
-      openPrintWindow(opts.title, bodyHTML, { css })
+      totalCount = data.length
+      rows = (preview ? data.slice(0, 20) : data).map((s, i) => ({
+        cells: buildPdfRow(s, opts.selectedCols, i),
+        photo: photoById.get(s.soldToId),
+        photoFallbackName: s.soldToName || s.soldToNameBn || '',
+      }))
+      if (!preview) {
+        const totalRow: Record<string, string | number> = {
+          [bn ? 'ক্রমিক' : 'S/N']: '',
+          [bn ? 'শিক্ষার্থী' : 'Student']: bn ? 'মোট' : 'Total',
+        }
+        if (opts.selectedCols.includes('total')) totalRow[bn ? 'মোট' : 'Total'] = data.reduce((s, r) => s + r.total, 0)
+        rows.push({ cells: totalRow, isSummary: true })
+      }
     }
+
+    return buildGenericTablePDF({
+      title: opts.title,
+      orientation: opts.orientation,
+      isBn: opts.isBn,
+      headers,
+      rows,
+      includeImage: opts.includeImage,
+      imageMode: 'person',
+      emptyRows: opts.emptyRows,
+      emptyColumns: opts.emptyColumns,
+      preview,
+      totalCount,
+    })
   }, [filtered, flatRows, selected, pdfColumns, bn, buildPdfRow, buildFlatPdfRow, hasActiveFilters])
 
+  const handlePdfDownload = useCallback((opts: GenericPDFOptionsResult) => {
+    const { bodyHTML, css } = buildSalesTablePDF(opts, false)
+    openPrintWindow(opts.title, bodyHTML, { css })
+  }, [buildSalesTablePDF])
+
   const pdfPreviewRenderer = useCallback((opts: GenericPDFOptionsResult): string => {
-    const useFlat = hasActiveFilters && flatRows.length > 0
-    if (useFlat) {
-      const data = selected.size > 0 ? flatRows.filter((r) => selected.has(r.key)) : flatRows
-      const rows = data.slice(0, 20).map((r, i) => buildFlatPdfRow(r, opts.selectedCols, i))
-      const headers = opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); return col ? (opts.isBn ? col.labelBn : col.label) : c })
-      const pdfBranding = getPDFBranding()
-      return `<div style="font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a"><div style="display:flex;align-items:center;gap:12px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:8px;margin-bottom:10px">${pdfLogoHTML(pdfBranding, 28)}<div><div style="font-size:14px;font-weight:700;color:${pdfBranding.brandColor}">${pdfBranding.schoolName}</div><div style="font-size:9px;color:#666">${pdfBranding.address}</div></div></div><div style="font-size:13px;font-weight:700;color:${pdfBranding.brandColor};margin:8px 0">${opts.title}</div><table style="width:100%;border-collapse:collapse;font-size:10px"><thead><tr>${headers.map((h) => `<th style="background:${pdfBranding.brandColor};color:#fff;padding:4px 6px;text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${headers.map((h) => `<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r[h] ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table>${data.length > 20 ? `<div style="font-size:9px;color:#999;margin-top:6px;text-align:center">... and ${data.length - 20} more records</div>` : ''}</div>`
-    } else {
-      const data = selected.size > 0 ? filtered.filter((s) => selected.has(s.id)) : filtered
-      const rows = data.slice(0, 20).map((s, i) => buildPdfRow(s, opts.selectedCols, i))
-      const headers = opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); return col ? (opts.isBn ? col.labelBn : col.label) : c })
-      const pdfBranding = getPDFBranding()
-      return `<div style="font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a"><div style="display:flex;align-items:center;gap:12px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:8px;margin-bottom:10px">${pdfLogoHTML(pdfBranding, 28)}<div><div style="font-size:14px;font-weight:700;color:${pdfBranding.brandColor}">${pdfBranding.schoolName}</div><div style="font-size:9px;color:#666">${pdfBranding.address}</div></div></div><div style="font-size:13px;font-weight:700;color:${pdfBranding.brandColor};margin:8px 0">${opts.title}</div><table style="width:100%;border-collapse:collapse;font-size:10px"><thead><tr>${headers.map((h) => `<th style="background:${pdfBranding.brandColor};color:#fff;padding:4px 6px;text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${headers.map((h) => `<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r[h] ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table>${data.length > 20 ? `<div style="font-size:9px;color:#999;margin-top:6px;text-align:center">... and ${data.length - 20} more records</div>` : ''}</div>`
-    }
-  }, [filtered, flatRows, selected, pdfColumns, bn, buildPdfRow, buildFlatPdfRow, hasActiveFilters])
+    return buildSalesTablePDF(opts, true).bodyHTML
+  }, [buildSalesTablePDF])
 
   // ─── Excel ──────────────────────────────────────────────────────────
   const exportExcel = useCallback(() => {

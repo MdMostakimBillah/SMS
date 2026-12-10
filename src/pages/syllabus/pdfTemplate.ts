@@ -1,10 +1,11 @@
-import { getPDFBranding, pdfFooterHTML } from '@/lib/pdfBranding'
+import { getPDFBranding, pdfFooterHTML, pdfLogoHTML } from '@/lib/pdfBranding'
 import { escapeHtml } from '@/lib/sanitize'
 
 export interface SyllabusPDFOptions {
   orientation: 'portrait' | 'landscape'
   showChapterDesc: boolean
   showTopicDesc: boolean
+  showPhoto?: boolean
 }
 
 export function generateSyllabusPDFHTML(
@@ -78,7 +79,7 @@ export function generateSyllabusPDFHTML(
 </style></head><body>
 <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:7px;border-bottom:2px solid ${brandColor};margin-bottom:7px">
   <div style="display:flex;align-items:center;gap:10px">
-    ${b.logo ? `<img src="${b.logo}" style="width:36px;height:36px;border-radius:7px;object-fit:contain" />` : `<div style="width:36px;height:36px;background:${brandColor};border-radius:7px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;font-weight:700">ET</div>`}
+    ${pdfLogoHTML(b, 36, options.showPhoto !== false)}
     <div>
       <div style="font-size:16px;font-weight:800;color:${brandColor};letter-spacing:0.3px;font-family:'Poppins','Nunito','Segoe UI',sans-serif;">${escapeHtml(b.schoolNameBn && isBn ? b.schoolNameBn : b.schoolName)}</div>
       ${b.address ? `<div style="font-size:8px;color:#888;margin-top:1px;">${escapeHtml(b.address)}</div>` : ''}

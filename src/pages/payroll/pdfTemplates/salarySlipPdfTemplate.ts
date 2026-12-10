@@ -1,11 +1,12 @@
 import { getBrandColor } from '@/lib/pdf'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { getPDFBranding, pdfLogoHTML, pdfPersonBoxPhotoHTML } from '@/lib/pdfBranding'
 import { escapeHtml } from '@/lib/sanitize'
 
 export interface SalarySlipEmployee {
   id: string
   nameEn: string
   nameBn?: string
+  photo?: string
   departmentId: string
   designation?: string
   salary: number
@@ -21,6 +22,7 @@ export interface SalarySlipEmployee {
 export interface SalarySlipPdfOptions {
   orientation: 'portrait' | 'landscape'
   isBn: boolean
+  includeImage?: boolean
   institutionName?: string
 }
 
@@ -45,11 +47,20 @@ function calcSalary(t: SalarySlipEmployee) {
   return { basic, house, medical, conveyance, bonusVal, overtimeVal, festivalVal, facilityTotal, deductionAmount, fundAmount, gross, totalDeduction, net }
 }
 
-function singleSlipHTML(t: SalarySlipEmployee, month: string, isBn: boolean, brand: string, schoolName: string, logoHTML: string): string {
+function singleSlipHTML(
+  t: SalarySlipEmployee,
+  month: string,
+  isBn: boolean,
+  brand: string,
+  schoolName: string,
+  logoHTML: string,
+  showPhoto = true
+): string {
   const s = calcSalary(t)
   const facilityRows = t.facilityDetails
     .map((f) => `<tr><td>${escapeHtml(isBn ? f.nameBn : f.name)}</td><td style="text-align:right">৳${f.amount.toLocaleString()}</td></tr>`)
     .join('')
+  const employeePhoto = showPhoto ? pdfPersonBoxPhotoHTML(t.photo, brand, 34, 40, isBn ? 'ছবি' : 'Photo') : ''
 
   return `<div class="slip">
     <div class="header">
@@ -60,7 +71,8 @@ function singleSlipHTML(t: SalarySlipEmployee, month: string, isBn: boolean, bra
       <div style="text-align:right"><div style="font-size:7px;color:#666">${isBn ? 'বেতন পর্চি' : 'Payslip For'}</div><div style="font-size:10px;font-weight:700;color:${brand}">${month}</div></div>
     </div>
     <div class="title" style="background:${brand}">SALARY SLIP / বেতন পর্চি</div>
-    <div class="info-row">
+    <div class="info-row" style="align-items:center;gap:8px">
+      ${employeePhoto}
       <div class="info-item"><div class="label">ID</div><div class="value" style="color:${brand}">${escapeHtml(t.id)}</div></div>
       <div class="info-item"><div class="label">${isBn ? 'নাম' : 'Name'}</div><div class="value" style="color:${brand}">${escapeHtml(t.nameEn)}</div></div>
       <div class="info-item"><div class="label">${isBn ? 'বিভাগ' : 'Dept'}</div><div class="value" style="color:${brand}">${escapeHtml(t.departmentId)}</div></div>
@@ -110,6 +122,7 @@ export function generateSingleSalarySlipPDF(
 ): string {
   const brand = getBrandColor()
   const isBn = opts.isBn
+  const showPhoto = opts.includeImage !== false
   const orientation = opts.orientation || 'portrait'
   const pdfBrand = getPDFBranding()
   const schoolName = opts.institutionName || pdfBrand.schoolName
@@ -143,7 +156,7 @@ export function generateSingleSalarySlipPDF(
   .sign-label{font-size:7px;color:#555}
   @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 </style></head><body>
-${singleSlipHTML(employee, month, isBn, brand, schoolName, logoHTML)}
+${singleSlipHTML(employee, month, isBn, brand, schoolName, logoHTML, showPhoto)}
 </body></html>`
 }
 
@@ -155,12 +168,13 @@ export function generateAllSalarySlipsPDF(
   if (!employees || employees.length === 0) return '<p>No data</p>'
   const brand = getBrandColor()
   const isBn = opts.isBn
+  const showPhoto = opts.includeImage !== false
   const pdfBrand = getPDFBranding()
   const schoolName = opts.institutionName || pdfBrand.schoolName
   const logoHTML = pdfLogoHTML(pdfBrand, 32)
 
   const slips = employees
-    .map((emp) => `<div class="slip-wrap">${singleSlipHTML(emp, month, isBn, brand, schoolName, logoHTML)}</div>`)
+    .map((emp) => `<div class="slip-wrap">${singleSlipHTML(emp, month, isBn, brand, schoolName, logoHTML, showPhoto)}</div>`)
     .join('\n')
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Salary Slips - ${escapeHtml(month)}</title>

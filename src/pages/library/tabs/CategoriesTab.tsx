@@ -141,7 +141,7 @@ export function CategoriesTab({ searchQuery }: Props) {
     })]
 
     const branding = getPDFBranding()
-    const logo = pdfLogoHTML(branding)
+    const logo = pdfLogoHTML(branding, 32, opts.includeImage)
     const css = `@page{size:${opts.orientation};margin:5mm}body{font-family:Inter,sans-serif;font-size:10px;color:#1a1a2e}table{width:100%;border-collapse:collapse;margin-top:4px}th,td{border:1px solid #e2e8f0;padding:5px 8px;text-align:left}th{background:#f1f5f9;font-weight:600;font-size:9px}tr:nth-child(even){background:#f8fafc}.hdr{display:flex;align-items:center;gap:8px;margin-bottom:6px}.ttl{font-size:14px;font-weight:700;margin:6px 0 4px}.ftr{margin-top:8px;font-size:8px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:4px}`
 
     let bodyHTML = `<div class="hdr">${logo}<div><div style="font-size:10px;color:#64748b">${branding.address || ''}</div></div></div>`
@@ -187,7 +187,7 @@ export function CategoriesTab({ searchQuery }: Props) {
     })]
 
     const branding = getPDFBranding()
-    const logo = pdfLogoHTML(branding, 28)
+    const logo = pdfLogoHTML(branding, 28, opts.includeImage)
     const headerRow = headers.map((h) => `<th style="background:${branding.brandColor};color:#fff;padding:4px 6px;text-align:center">${h}</th>`).join('')
     const bodyRows = rows.map((r) => {
       const cells = [`<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r['#'] || ''}</td>`]
@@ -399,6 +399,7 @@ export function CategoriesTab({ searchQuery }: Props) {
           count={selected.size}
           isBn={bn}
           showColumns={true}
+          imageMode="logo"
           previewRenderer={pdfPreviewRenderer}
           onClose={() => setShowPdfModal(false)}
           onDownload={handlePdfDownload}

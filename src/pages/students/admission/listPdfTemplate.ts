@@ -1,6 +1,6 @@
 import type { StudentAdmission } from './types'
 import type { Teacher } from '@/pages/teachers/types'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { getPDFBranding, pdfLogoHTML, pdfPersonPhotoTh, pdfPersonPhotoTd } from '@/lib/pdfBranding'
 import { escapeHtml } from '@/lib/sanitize'
 import { formatGender } from '@/lib/gender'
 
@@ -41,6 +41,7 @@ export interface ListPDFOptions {
   emptyColumns: string[]
   orientation: 'portrait' | 'landscape'
   isBn: boolean
+  includeImage?: boolean
   teachers?: Teacher[]
   institutionName?: string
 }
@@ -72,6 +73,7 @@ export function generateListPDF(students: StudentAdmission[], opts: ListPDFOptio
   const emptyRows = opts.emptyRows || 0
   const emptyColumns = opts.emptyColumns || []
   const orientation = opts.orientation || 'landscape'
+  const showPhoto = opts.includeImage !== false
   const brand = getPDFBranding()
   const schoolName = opts.institutionName || brand.schoolName
 
@@ -82,7 +84,7 @@ export function generateListPDF(students: StudentAdmission[], opts: ListPDFOptio
   }
 
   const cols = ALL_PDF_COLUMNS.filter((c) => selectedCols.includes(c.key))
-  const totalCols = cols.length + emptyColumns.length
+  const totalCols = cols.length + emptyColumns.length + (showPhoto ? 1 : 0)
 
   const fontSize =
     orientation === 'landscape'
@@ -98,12 +100,14 @@ export function generateListPDF(students: StudentAdmission[], opts: ListPDFOptio
           : '0.625rem'
 
   // Headers
-  const dataHeaders = cols.map((c) => `<th>${escapeHtml(isBn ? c.labelBn : c.label)}</th>`).join('')
+  const photoHeader = showPhoto ? pdfPersonPhotoTh(isBn) : ''
+  const dataHeaders = photoHeader + cols.map((c) => `<th>${escapeHtml(isBn ? c.labelBn : c.label)}</th>`).join('')
   const extraHeaders = emptyColumns.map((h) => `<th>${escapeHtml(h || (isBn ? '(ফাঁকা)' : '(Empty)'))}</th>`).join('')
 
   // Data rows
   const dataRows = students
     .map((s, i) => {
+      const photoCell = showPhoto ? pdfPersonPhotoTd(s.photo, s.nameEn || s.nameBn || '', 24) : ''
       const cells = cols
         .map((c) => {
           if (c.key === 'status') {
@@ -117,7 +121,7 @@ export function generateListPDF(students: StudentAdmission[], opts: ListPDFOptio
         })
         .join('')
       const extra = emptyColumns.map(() => '<td></td>').join('')
-      return `<tr class="${i % 2 === 1 ? 'alt' : ''}">${cells}${extra}</tr>`
+      return `<tr class="${i % 2 === 1 ? 'alt' : ''}">${photoCell}${cells}${extra}</tr>`
     })
     .join('')
 

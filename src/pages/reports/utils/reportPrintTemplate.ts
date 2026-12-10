@@ -43,7 +43,7 @@ export function buildReportPrintHTML(
   }).join('')
 
   return `
-    ${pdfHeaderHTML(branding, { extraMeta: `${isBn ? 'মোট রেকর্ড:' : 'Records:'} ${rows.length}` })}
+    ${pdfHeaderHTML(branding, { extraMeta: `${isBn ? 'মোট রেকর্ড:' : 'Records:'} ${rows.length}`, showLogo: opts.includeImage !== false })}
     <div class="pdf-ttl">${escapeHtml(opts.title)}</div>
     <table>
       <thead>

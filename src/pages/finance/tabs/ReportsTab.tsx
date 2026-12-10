@@ -10,7 +10,7 @@ import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsMod
 const selectCls = 'h-[2.125rem] text-[0.75rem] px-[0.625rem] rounded-[0.5rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] font-medium outline-none focus:border-[var(--brand)] cursor-pointer transition-colors'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
 import { openPrintWindow } from '@/lib/pdf'
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { buildGenericTablePDF, resolvePDFHeaders, type TablePDFRow } from '@/lib/pdfBranding'
 
 type SortMode = 'default' | 'col-asc' | 'col-desc' | 'pend-asc' | 'pend-desc'
 
@@ -86,8 +86,11 @@ export const ReportsTab = React.memo(function ReportsTab() {
     return row
   }, [bn])
 
-  const handlePdfDownload = useCallback((opts: GenericPDFOptionsResult) => {
-    const rows = sortedSummary.map((c, i) => buildPdfRow(c, opts.selectedCols, i))
+  const buildReportsTablePDF = useCallback((opts: GenericPDFOptionsResult, preview: boolean) => {
+    const source = preview ? sortedSummary.slice(0, 20) : sortedSummary
+    const rows: TablePDFRow[] = source.map((c, i) => ({
+      cells: buildPdfRow(c, opts.selectedCols, i),
+    }))
     const totalDue = sortedSummary.reduce((s, c) => s + c.totalDue, 0)
     const totalPaid = sortedSummary.reduce((s, c) => s + c.totalPaid, 0)
     const totalPending = sortedSummary.reduce((s, c) => s + c.pending, 0)
@@ -101,55 +104,31 @@ export const ReportsTab = React.memo(function ReportsTab() {
     if (opts.selectedCols.includes('collected')) summaryRow[bn ? 'সংগৃহীত' : 'Collected'] = totalPaid
     if (opts.selectedCols.includes('pending')) summaryRow[bn ? 'বকেয়' : 'Pending'] = totalPending
     if (opts.selectedCols.includes('pct')) summaryRow[bn ? 'সংগ্রহ হার' : 'Collection %'] = totalDue > 0 ? `${Math.round((totalPaid / totalDue) * 100)}%` : '0%'
-    rows.push(summaryRow)
-    const pdfBranding = getPDFBranding()
-    const logoHtml = pdfLogoHTML(pdfBranding)
-    const css = `@page{size:${opts.orientation};margin:5mm}*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:5mm}.hdr{display:flex;align-items:center;gap:16px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:10px;margin-bottom:12px}.sname{font-size:16px;font-weight:700;color:${pdfBranding.brandColor}}.saddr{font-size:10px;color:#666}.ttl{font-size:14px;font-weight:700;color:${pdfBranding.brandColor};margin:10px 0}table{width:100%;border-collapse:collapse;font-size:10px}th{background:${pdfBranding.brandColor};color:#fff;padding:5px 7px;text-align:center;font-weight:600}td{padding:4px 7px;border-bottom:1px solid #e0e0e0;text-align:center}tr:nth-child(even){background:#f8f9fa}.ftr{margin-top:12px;font-size:9px;color:#999;text-align:right}`
-    const headers = opts.selectedCols.map((c) => {
-      const col = pdfColumns.find((p) => p.key === c)
-      return col ? (opts.isBn ? col.labelBn : col.label) : c
+    rows.push({ cells: summaryRow, isSummary: true })
+
+    return buildGenericTablePDF({
+      title: opts.title,
+      orientation: opts.orientation,
+      isBn: opts.isBn,
+      headers: resolvePDFHeaders(opts.selectedCols, pdfColumns, opts.isBn),
+      rows,
+      includeImage: opts.includeImage,
+      imageMode: 'logo',
+      emptyRows: opts.emptyRows,
+      emptyColumns: opts.emptyColumns,
+      preview,
+      totalCount: sortedSummary.length,
     })
-    const bodyHTML = `<div class="hdr">${logoHtml}<div><div class="sname">${pdfBranding.schoolName}</div><div class="saddr">${pdfBranding.address}</div></div></div><div class="ttl">${opts.title}</div><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr${i === rows.length - 1 ? ' style="font-weight:700;border-top:2px solid #333;background:#f0f0f0"' : ''}>${opts.selectedCols.map((c) => { const col = pdfColumns.find((p) => p.key === c); const h = col ? (opts.isBn ? col.labelBn : col.label) : c; return `<td>${r[h] ?? ''}</td>` }).join('')}</tr>`).join('')}</tbody></table><div class="ftr">Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</div>`
-    openPrintWindow(opts.title, bodyHTML, { css })
   }, [sortedSummary, pdfColumns, bn, buildPdfRow])
 
+  const handlePdfDownload = useCallback((opts: GenericPDFOptionsResult) => {
+    const { bodyHTML, css } = buildReportsTablePDF(opts, false)
+    openPrintWindow(opts.title, bodyHTML, { css })
+  }, [buildReportsTablePDF])
+
   const pdfPreviewRenderer = useCallback((opts: GenericPDFOptionsResult): string => {
-    const rows = sortedSummary.map((c, i) => buildPdfRow(c, opts.selectedCols, i))
-    const totalDue = sortedSummary.reduce((s, c) => s + c.totalDue, 0)
-    const totalPaid = sortedSummary.reduce((s, c) => s + c.totalPaid, 0)
-    const totalPending = sortedSummary.reduce((s, c) => s + c.pending, 0)
-    const totalStudents = sortedSummary.reduce((s, c) => s + c.studentCount, 0)
-    const summaryRow: Record<string, string | number> = {}
-    if (opts.selectedCols.includes('sn')) summaryRow[bn ? 'ক্রমিক' : 'S/N'] = ''
-    if (opts.selectedCols.includes('class')) summaryRow[bn ? 'শ্রেণি' : 'Class'] = bn ? 'মোট' : 'Total'
-    if (opts.selectedCols.includes('section')) summaryRow[bn ? 'শাখা' : 'Section'] = ''
-    if (opts.selectedCols.includes('students')) summaryRow[bn ? 'শিক্ষার্থী' : 'Students'] = totalStudents
-    if (opts.selectedCols.includes('totalFee')) summaryRow[bn ? 'মোট ফি' : 'Total Fee'] = totalDue
-    if (opts.selectedCols.includes('collected')) summaryRow[bn ? 'সংগৃহীত' : 'Collected'] = totalPaid
-    if (opts.selectedCols.includes('pending')) summaryRow[bn ? 'বকেয়' : 'Pending'] = totalPending
-    if (opts.selectedCols.includes('pct')) summaryRow[bn ? 'সংগ্রহ হার' : 'Collection %'] = totalDue > 0 ? `${Math.round((totalPaid / totalDue) * 100)}%` : '0%'
-    rows.push(summaryRow)
-    const pdfBranding = getPDFBranding()
-    const headers = opts.selectedCols.map((c) => {
-      const col = pdfColumns.find((p) => p.key === c)
-      return col ? (opts.isBn ? col.labelBn : col.label) : c
-    })
-    const totalRowIdx = rows.length - 1
-    return `<div style="font-family:'Segoe UI',Tahoma,sans-serif;font-size:11px;color:#1a1a1a">
-      <div style="display:flex;align-items:center;gap:12px;border-bottom:3px solid ${pdfBranding.brandColor};padding-bottom:8px;margin-bottom:10px">
-        ${pdfLogoHTML(pdfBranding, 28)}
-        <div><div style="font-size:14px;font-weight:700;color:${pdfBranding.brandColor}">${pdfBranding.schoolName}</div>
-        <div style="font-size:9px;color:#666">${pdfBranding.address}</div></div>
-      </div>
-      <div style="font-size:12px;font-weight:700;color:${pdfBranding.brandColor};margin-bottom:8px">${opts.title}</div>
-      <table style="width:100%;border-collapse:collapse;font-size:9px">
-        <thead><tr>${headers.map((h) => `<th style="background:${pdfBranding.brandColor};color:#fff;padding:4px 6px;text-align:center;font-weight:600">${h}</th>`).join('')}</tr></thead>
-        <tbody>${rows.slice(0, 20).map((r, i) => `<tr${i === totalRowIdx ? ' style="font-weight:700;border-top:2px solid #333;background:#f0f0f0"' : ''}>${headers.map((h) => `<td style="padding:3px 6px;border-bottom:1px solid #e0e0e0;text-align:center">${r[h] ?? ''}</td>`).join('')}</tr>`).join('')}
-        ${rows.length > 21 ? `<tr><td colspan="${headers.length}" style="padding:4px;text-align:center;color:#999;font-style:italic">... ${rows.length - 21} more rows</td></tr>` : ''}
-        </tbody>
-      </table>
-    </div>`
-  }, [sortedSummary, pdfColumns, bn, buildPdfRow])
+    return buildReportsTablePDF(opts, true).bodyHTML
+  }, [buildReportsTablePDF])
 
   const stats = [
     { label: bn ? 'মোট সংগ্রহ' : 'Total Collected', value: fmt(summary.totalCollected), icon: DollarSign, bg: 'var(--green-light)', color: 'var(--green)' },
@@ -295,6 +274,7 @@ export const ReportsTab = React.memo(function ReportsTab() {
           count={sortedSummary.length}
           isBn={bn}
           showColumns={true}
+          imageMode="logo"
           previewRenderer={pdfPreviewRenderer}
           onClose={() => setShowPdfModal(false)}
           onDownload={handlePdfDownload}

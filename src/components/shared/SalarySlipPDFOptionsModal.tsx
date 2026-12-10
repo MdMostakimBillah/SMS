@@ -31,7 +31,12 @@ export const SalarySlipPDFOptionsModal = React.memo(function SalarySlipPDFOption
 
   const previewRenderer = useCallback(
     (opts: GenericPDFOptionsResult) => {
-      const pdfOpts: SalarySlipPdfOptions = { orientation: opts.orientation, isBn: opts.isBn, institutionName }
+      const pdfOpts: SalarySlipPdfOptions = {
+        orientation: opts.orientation,
+        isBn: opts.isBn,
+        includeImage: opts.includeImage,
+        institutionName,
+      }
       if (mode === 'single') {
         return generateSingleSalarySlipPDF(props.employee, month, pdfOpts)
       }
@@ -42,7 +47,12 @@ export const SalarySlipPDFOptionsModal = React.memo(function SalarySlipPDFOption
 
   const handleDownload = useCallback(
     (opts: GenericPDFOptionsResult) => {
-      const pdfOpts: SalarySlipPdfOptions = { orientation: opts.orientation, isBn: opts.isBn, institutionName }
+      const pdfOpts: SalarySlipPdfOptions = {
+        orientation: opts.orientation,
+        isBn: opts.isBn,
+        includeImage: opts.includeImage,
+        institutionName,
+      }
       if (mode === 'single') {
         onDownload(generateSingleSalarySlipPDF(props.employee, month, pdfOpts))
       } else {

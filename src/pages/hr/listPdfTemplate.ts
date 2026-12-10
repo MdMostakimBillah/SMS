@@ -1,5 +1,6 @@
-import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
+import { getPDFBranding, pdfLogoHTML, pdfPersonPhotoTh, pdfPersonPhotoTd } from '@/lib/pdfBranding'
 import { escapeHtml } from '@/lib/sanitize'
+import { useTeacherStore } from '@/store/teacherStore'
 
 export interface HRPDFColumn {
   key: string
@@ -72,6 +73,7 @@ export interface HRListPDFOptions {
   emptyColumns: string[]
   orientation: 'portrait' | 'landscape'
   isBn: boolean
+  includeImage?: boolean
   institutionName?: string
 }
 
@@ -169,13 +171,18 @@ function buildPDF(
   cols: HRPDFColumn[],
   opts: HRListPDFOptions,
   getCellFn: (row: any, key: string, idx: number, isBn: boolean) => string,
-  countLabel: string
+  countLabel: string,
+  includePersonPhoto = true
 ): string {
   const isBn = opts.isBn
   const orientation = opts.orientation
-  const totalCols = cols.length + opts.emptyColumns.length
+  const showPersonPhoto = includePersonPhoto && opts.includeImage !== false
+  const showHeaderLogo = includePersonPhoto || opts.includeImage !== false
+  const totalCols = cols.length + opts.emptyColumns.length + (showPersonPhoto ? 1 : 0)
   const brand = getPDFBranding()
   const schoolName = opts.institutionName || brand.schoolName
+  const teachers = useTeacherStore.getState().teachers
+  const teacherById = new Map(teachers.map((t) => [t.id, t]))
 
   const fontSize =
     orientation === 'landscape'
@@ -190,11 +197,16 @@ function buildPDF(
           ? '9px'
           : '0.625rem'
 
-  const dataHeaders = cols.map((c) => `<th>${isBn ? c.labelBn : c.label}</th>`).join('')
+  const photoHeader = showPersonPhoto ? pdfPersonPhotoTh(isBn) : ''
+  const dataHeaders = photoHeader + cols.map((c) => `<th>${isBn ? c.labelBn : c.label}</th>`).join('')
   const extraHeaders = opts.emptyColumns.map((h) => `<th style="min-width:85px">${h || (isBn ? '(ফাঁকা)' : '(Empty)')}</th>`).join('')
 
   const dataRows = data
     .map((row, i) => {
+      const matchedTeacher = teacherById.get(row.teacherId || row.id)
+      const photoUrl = row.photo || matchedTeacher?.photo
+      const fallbackName = row.nameEn || matchedTeacher?.nameEn || row.nameBn || matchedTeacher?.nameBn || ''
+      const photoCell = showPersonPhoto ? pdfPersonPhotoTd(photoUrl, fallbackName, 22) : ''
       const cells = cols
         .map((c) => {
           if (c.key === 'amount') {
@@ -210,7 +222,7 @@ function buildPDF(
         })
         .join('')
       const extra = opts.emptyColumns.map(() => '<td></td>').join('')
-      return `<tr class="${i % 2 === 1 ? 'alt' : ''}">${cells}${extra}</tr>`
+      return `<tr class="${i % 2 === 1 ? 'alt' : ''}">${photoCell}${cells}${extra}</tr>`
     })
     .join('')
 
@@ -249,7 +261,7 @@ function buildPDF(
 <body>
 <div class="hdr">
   <div style="display:flex;align-items:center;gap:10px">
-    ${pdfLogoHTML(brand)}
+    ${pdfLogoHTML(brand, 32, showHeaderLogo)}
     <div>
       <div style="font-size:13px;font-weight:700;color:${brand.brandColor}">${escapeHtml(schoolName)}</div>
       ${brand.address ? `<div style="font-size:8px;color:#888">${escapeHtml(brand.address)}</div>` : ''}
@@ -317,7 +329,7 @@ export function generatePromotionPDF(data: any[], opts: HRListPDFOptions, getTea
 
 export function generateFundPDF(data: any[], opts: HRListPDFOptions): string {
   const cols = HR_FUND_COLUMNS.filter((c) => opts.selectedCols.includes(c.key))
-  return buildPDF(opts.title, data, cols, opts, (row, key, i, isBn) => getFundCell(row, key, i, isBn), isBnLabel('টি', opts.isBn))
+  return buildPDF(opts.title, data, cols, opts, (row, key, i, isBn) => getFundCell(row, key, i, isBn), isBnLabel('টি', opts.isBn), false)
 }
 
 export function generateAssignmentPDF(

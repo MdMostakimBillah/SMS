@@ -2,9 +2,11 @@ import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X, File, LayoutTemplate, Download, Eye, EyeOff, Search } from 'lucide-react'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 import QRCode from 'qrcode'
 import { SkeletonDoc } from '@/components/ui/Skeleton'
 import { getBrandColor } from '@/lib/pdf'
+import { pdfPersonBoxPhotoHTML } from '@/lib/pdfBranding'
 import { useExamStore } from '@/store/examStore'
 import { useTeacherStore } from '@/store/teacherStore'
 import { useClassStore, extractClassNumber } from '@/store/classStore'
@@ -48,7 +50,6 @@ export const CumulativeMarksheetPDFOptionsModal = React.memo(function Cumulative
   institutionAddress,
   publishedExams,
   prevExams,
-  currentWeight: _currentWeight,
   isBn,
   onClose,
   onDownload,
@@ -57,6 +58,7 @@ export const CumulativeMarksheetPDFOptionsModal = React.memo(function Cumulative
   const brand = getBrandColor()
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('landscape')
   const [fontSize, setFontSize] = useState<'default' | 'compact'>('default')
+  const [showPhoto, setShowPhoto] = useState(true)
   const [selectedIds, setSelectedIds] = useState<string[]>(currentExamData.map((s) => s.student.id))
   const [searchQuery, setSearchQuery] = useState('')
   const [showPreview, setShowPreview] = useState(true)
@@ -293,7 +295,7 @@ export const CumulativeMarksheetPDFOptionsModal = React.memo(function Cumulative
             <span style="font-weight:600;">Grade:</span><span style="font-weight:700;color:${gColor};">${r.cumGrade}</span>
             <span style="font-weight:600;">Avg %:</span><span>${avgPct}%</span>
           </div>
-          ${r.student.photo ? `<img src="${r.student.photo}" style="width:60px;height:72px;border-radius:4px;object-fit:cover;border:1px solid #94a3b8;flex-shrink:0;" />` : `<div style="width:60px;height:72px;border-radius:4px;border:1.5px dashed ${brand}30;display:flex;align-items:center;justify-content:center;background:${brand}06;flex-shrink:0;"><span style="font-size:0.5rem;color:#9ca3af;">Photo</span></div>`}
+          ${showPhoto ? pdfPersonBoxPhotoHTML(r.student.photo, brand, 60, 72, isBn ? 'ছবি' : 'Photo') : ''}
         </div>
         <table style="width:100%;border-collapse:collapse;margin-bottom:6px;table-layout:auto;">
           <thead>
@@ -334,7 +336,7 @@ export const CumulativeMarksheetPDFOptionsModal = React.memo(function Cumulative
     }
     build()
     return () => { cancelled.current = true }
-  }, [selectedStudents, currentExamId, currentExamName, currentExamSession, className, sectionName, institutionName, institutionAddress, localPrevExams, calcCurrentWeight, brand, isBn, orientation, fontSize, sectionSubjectIds])
+  }, [selectedStudents, currentExamId, currentExamName, currentExamSession, className, sectionName, institutionName, institutionAddress, localPrevExams, calcCurrentWeight, brand, isBn, orientation, fontSize, showPhoto, sectionSubjectIds])
 
   const handleDownload = () => {
     if (!previewHtml || selectedIds.length === 0) return
@@ -413,6 +415,35 @@ export const CumulativeMarksheetPDFOptionsModal = React.memo(function Cumulative
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Include Student Photo */}
+            <div style={{ marginBottom: '1.25rem' }}>
+              <div style={sectionLabel}>{isBn ? 'শিক্ষার্থীর ছবি' : 'Include Photo'}</div>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '0.625rem 0.875rem',
+                  borderRadius: '0.625rem',
+                  border: `2px solid ${showPhoto ? 'var(--brand)' : 'var(--border)'}`,
+                  background: showPhoto ? 'var(--brand-light)' : 'var(--bg-secondary)',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s',
+                }}
+              >
+                <span style={{ color: showPhoto ? 'var(--brand)' : 'var(--text-secondary)', fontSize: '0.8125rem', fontWeight: showPhoto ? 600 : 400 }}>
+                  {isBn ? 'শিক্ষার্থীর ছবি দেখান' : 'Show student photo'}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={showPhoto}
+                  onChange={(e) => setShowPhoto(e.target.checked)}
+                  style={{ display: 'none' }}
+                />
+                <ToggleSwitch asSpan size="sm" checked={showPhoto} />
+              </label>
             </div>
 
             {/* ③ Exam Weights */}

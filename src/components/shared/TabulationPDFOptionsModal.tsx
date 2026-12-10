@@ -222,6 +222,7 @@ export const TabulationPDFOptionsModal = React.memo(function TabulationPDFOption
               selectedSubjects,
               orientation: opts.orientation,
               isBn: opts.isBn,
+              includeImage: opts.includeImage,
               rotateHeaders,
             })
           }

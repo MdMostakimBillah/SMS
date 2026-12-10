@@ -345,6 +345,7 @@ export default function ReportsPage() {
           recordLabelBn={report.recordLabelBn}
           count={report.rows.length}
           isBn={isBn}
+          imageMode="logo"
           previewRenderer={(opts) => buildReportPrintHTML(report.columns, report.rows.slice(0, 15), opts)}
           onClose={() => setShowPdfModal(false)}
           onDownload={handlePdfDownload}
