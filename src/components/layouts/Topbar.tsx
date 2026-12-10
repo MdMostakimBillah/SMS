@@ -346,7 +346,7 @@ export default React.memo(function Topbar() {
     border: '1px solid var(--border)',
     borderRadius: '0.875rem',
     zIndex: 300,
-    width: isMobile ? 'min(21.25rem, calc(100vw - 16px))' : '21.25rem',
+    width: isMobile ? 'min(24rem, calc(100vw - 16px))' : '26rem',
     maxHeight: '23.75rem',
     overflow: 'hidden',
     boxShadow: 'var(--shadow-lg)',
@@ -651,12 +651,9 @@ export default React.memo(function Topbar() {
                             {n.category && (
                               <span
                                 style={{
-                                  fontSize: '0.625rem',
+                                  fontSize: '0.6875rem',
                                   fontWeight: 500,
-                                  padding: '1px 6px',
-                                  borderRadius: '0.375rem',
-                                  background: cfg.bg,
-                                  color: cfg.color,
+                                  color: 'var(--text-secondary)',
                                   textTransform: 'capitalize',
                                   flexShrink: 0,
                                 }}
@@ -1286,7 +1283,7 @@ export default React.memo(function Topbar() {
               setViewNotification(toastNotif)
               setToastNotif(null)
             }}
-            className="fixed top-4 right-4 z-[99999] max-w-[22rem] w-[calc(100vw-2rem)] bg-[var(--surface)] border border-[var(--border-2)] rounded-2xl p-4 shadow-2xl flex items-start gap-3 cursor-pointer transition-colors hover:border-[var(--border-strong)] animate-in fade-in slide-in-from-top-4 duration-200"
+            className="fixed top-4 right-4 z-[99999] max-w-[26rem] w-[calc(100vw-2rem)] bg-[var(--surface)] border border-[var(--border-2)] rounded-2xl p-4 shadow-2xl flex items-start gap-3 cursor-pointer transition-colors hover:border-[var(--border-strong)] animate-in fade-in slide-in-from-top-4 duration-200"
             role="alert"
           >
             <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-[var(--brand)] flex items-center justify-center shrink-0 mt-0.5">
