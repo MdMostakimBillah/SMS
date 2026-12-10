@@ -143,18 +143,6 @@ const STATIC_OPTIONS: {
     statColor: 'var(--brand)',
   },
   {
-    id: 'status',
-    view: 'status',
-    icon: CheckCircle2,
-    iconColor: 'var(--green)',
-    iconBg: 'var(--green-light)',
-    titleBn: 'ফি স্ট্যাটাস (✓ / বকেয়া)',
-    titleEn: 'Fee Status (Paid / Due)',
-    descBn: 'টাকার পরিমাণ ছাড়া পরিশোধ ও বকেয়া তালিকা।',
-    descEn: 'View Paid (✓) or Due status per category.',
-    statColor: 'var(--green)',
-  },
-  {
     id: 'waivers',
     view: 'waivers',
     icon: BadgePercent,
@@ -191,6 +179,14 @@ const STATIC_OPTIONS: {
     statColor: 'var(--red)',
   },
 ]
+
+const STATUS_VIEW_META = {
+  icon: CheckCircle2,
+  iconColor: 'var(--green)',
+  iconBg: 'var(--green-light)',
+  titleBn: 'ফি স্ট্যাটাস (✓ / বকেয়া)',
+  titleEn: 'Fee Status (Paid / Due)',
+}
 
 export default function FeeManagementPage() {
   const bn = useBn()
@@ -289,7 +285,6 @@ export default function FeeManagementPage() {
     if (opt.id === 'dues') return { valueBn: toBnNum(totalPending), valueEn: totalPending.toLocaleString(), statBn: `${toBnNum(totalPending)}`, statEn: `${totalPending.toLocaleString()}` }
     if (opt.id === 'collect') return { valueBn: toBnNum(totalPending), valueEn: totalPending.toLocaleString(), statBn: `${toBnNum(totalPending)} সংগ্রহযোগ্য`, statEn: `${totalPending.toLocaleString()} collectible` }
     if (opt.id === 'payments') return { valueBn: toBnNum(payments.length), valueEn: String(payments.length), statBn: `${toBnNum(payments.length)}টি`, statEn: `${payments.length} total` }
-    if (opt.id === 'status') return { valueBn: toBnNum(statusOnlySummary.totalStudents || students.length), valueEn: String(statusOnlySummary.totalStudents || students.length), statBn: `${toBnNum(statusOnlySummary.totalStudents || students.length)} জন`, statEn: `${statusOnlySummary.totalStudents || students.length} students` }
     if (opt.id === 'waivers') return { valueBn: toBnNum(totalWaived), valueEn: totalWaived.toLocaleString(), statBn: `${toBnNum(totalWaived)}`, statEn: `${totalWaived.toLocaleString()}` }
     if (opt.id === 'reports') return { valueBn: toBnNum(totalCollected), valueEn: totalCollected.toLocaleString(), statBn: `${toBnNum(totalCollected)} সংগৃহীত`, statEn: `${totalCollected.toLocaleString()} collected` }
     if (opt.id === 'inactive') return { valueBn: toBnNum(totalOverdue), valueEn: totalOverdue.toLocaleString(), statBn: `${toBnNum(totalOverdue)} বকেয়`, statEn: `${totalOverdue.toLocaleString()} overdue` }
@@ -428,15 +423,18 @@ export default function FeeManagementPage() {
     return <FeeSkeleton />
   }
 
+  const canUseStatusOnlyView = !hasMonetaryAccess && canRead('finance.fees.status')
   const effectiveView: ActiveView =
-    activeView && canRead(`finance.fees.${activeView}`)
+    activeView && (activeView === 'status' ? canUseStatusOnlyView : canRead(`finance.fees.${activeView}`))
       ? activeView
-      : !hasMonetaryAccess && canRead('finance.fees.status')
+      : canUseStatusOnlyView
         ? 'status'
         : null
 
   if (effectiveView) {
-    const viewOption = STATIC_OPTIONS.find((o) => o.view === effectiveView)
+    const viewOption = effectiveView === 'status'
+      ? STATUS_VIEW_META
+      : STATIC_OPTIONS.find((o) => o.view === effectiveView)
     const ViewIcon = viewOption?.icon ?? Layers
     const showBackButton = orderedOptions.length > 1 || hasMonetaryAccess
 
