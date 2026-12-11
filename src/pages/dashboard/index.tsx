@@ -234,14 +234,14 @@ export default function DashboardPage() {
     void syncDashboardData()
   }, [syncDashboardData])
 
-  // GSAP animation
+  // Subtle single-pass entrance on load (never leaves sections stuck at opacity: 0)
   useEffect(() => {
     if (isLoading || !containerRef.current) return
     const cards = containerRef.current.querySelectorAll('.gsap-fade-up')
     gsap.fromTo(
       cards,
-      { opacity: 0, y: 12 },
-      { opacity: 1, y: 0, duration: 0.5, stagger: 0.05, ease: 'power2.out' }
+      { opacity: 0.4, y: 6 },
+      { opacity: 1, y: 0, duration: 0.22, stagger: 0.015, ease: 'power3.out', clearProps: 'opacity,transform' }
     )
   }, [isLoading])
 
@@ -293,28 +293,13 @@ export default function DashboardPage() {
 
   const col4 = isMobile ? '1fr 1fr' : isTablet ? 'repeat(2,1fr)' : 'repeat(4,1fr)'
   const col3 = isMobile ? '1fr' : isTablet ? '1fr 1fr' : 'repeat(3,1fr)'
+  const colCharts = isMobile ? '1fr' : isTablet ? '1fr 1fr' : '2fr 1.2fr 1fr'
   const col2 = isMobile ? '1fr' : '1fr 1fr'
-  const gap = isMobile ? '0.625rem' : '0.875rem'
+  const gap = isMobile ? '0.75rem' : '1rem'
 
   const cardStyle: React.CSSProperties = {
-    background: 'var(--surface)',
-    border: '1px solid var(--border)',
-    borderRadius: '0.75rem',
-    padding: isMobile ? '0.875rem' : '1rem',
-    boxShadow: 'var(--shadow-xs)',
+    padding: isMobile ? '1rem' : '1.25rem',
   }
-
-  const sectionHead = (color: string) => (
-    <div
-      style={{
-        width: '0.1875rem',
-        height: '0.875rem',
-        background: color,
-        borderRadius: '0.125rem',
-        flexShrink: 0,
-      }}
-    />
-  )
 
   if (isLoading) return <DashboardSkeleton />
 
@@ -398,8 +383,8 @@ export default function DashboardPage() {
   }
 
   return (
-    <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap }}>
-      {/* Header with DB Status, Sync Button, Export Menu, and Add Task */}
+    <div ref={containerRef} className="dash-root" style={{ display: 'flex', flexDirection: 'column', gap }}>
+      {/* Header with Context, Sync Status, Export Menu, and Add Task */}
       <DashboardHeader
         isBn={isBn}
         isMobile={isMobile}
@@ -414,7 +399,7 @@ export default function DashboardPage() {
         onAddNewTask={() => setShowCreateTask(true)}
       />
 
-      {/* Main KPI Stats */}
+      {/* Primary KPI Strip: Students & Finance */}
       <StatsRow
         isBn={isBn}
         isMobile={isMobile}
@@ -429,7 +414,27 @@ export default function DashboardPage() {
         gap={gap}
       />
 
-      {/* Teacher Quantity & Today Attendance KPIs */}
+      <FinanceCards
+        isBn={isBn}
+        isMobile={isMobile}
+        stats={financeStats}
+        canReadFinance={canRead('finance')}
+        col4={col4}
+        gap={gap}
+      />
+
+      {/* Hero Moment: Monthly Income & Daily Collection Ledger */}
+      <MonthlyIncomeProgressChart
+        isBn={isBn}
+        isMobile={isMobile}
+        canReadFinance={canRead('finance')}
+        progress={monthlyIncomeProgress}
+        cardStyle={cardStyle}
+        onPrevMonth={() => setChartMonth((m) => shiftMonthKey(m, -1))}
+        onNextMonth={() => setChartMonth((m) => shiftMonthKey(m, 1))}
+      />
+
+      {/* Staff Attendance & Operations Strip */}
       <OverviewStatsCards
         isBn={isBn}
         isMobile={isMobile}
@@ -451,17 +456,6 @@ export default function DashboardPage() {
         gap={gap}
       />
 
-      {/* Financial Overview Cards */}
-      <FinanceCards
-        isBn={isBn}
-        isMobile={isMobile}
-        stats={financeStats}
-        canReadFinance={canRead('finance')}
-        col4={col4}
-        gap={gap}
-      />
-
-      {/* Messages, Birthdays & Software Payment KPIs */}
       <OverviewStatsCards
         isBn={isBn}
         isMobile={isMobile}
@@ -496,24 +490,11 @@ export default function DashboardPage() {
         updateTodo={updateTodo}
         deleteTodo={deleteTodo}
         cardStyle={cardStyle}
-        sectionHead={sectionHead}
         col2={col2}
         gap={gap}
       />
 
-      {/* Full-Width Today & Monthly Daily Collection Progress Graph */}
-      <MonthlyIncomeProgressChart
-        isBn={isBn}
-        isMobile={isMobile}
-        canReadFinance={canRead('finance')}
-        progress={monthlyIncomeProgress}
-        cardStyle={cardStyle}
-        sectionHead={sectionHead}
-        onPrevMonth={() => setChartMonth((m) => shiftMonthKey(m, -1))}
-        onNextMonth={() => setChartMonth((m) => shiftMonthKey(m, 1))}
-      />
-
-      {/* Visual Analytics Charts */}
+      {/* Visual Analytics Charts (2fr / 1.2fr / 1fr hierarchy) */}
       <ChartsRow
         isBn={isBn}
         isMobile={isMobile}
@@ -521,8 +502,7 @@ export default function DashboardPage() {
         classDist={classDist}
         statusData={statusData}
         cardStyle={cardStyle}
-        sectionHead={sectionHead}
-        col3={col3}
+        col3={colCharts}
         gap={gap}
       />
 
@@ -537,7 +517,6 @@ export default function DashboardPage() {
         approvedStudents={approvedStudents}
         pendingStudents={pendingStudents}
         cardStyle={cardStyle}
-        sectionHead={sectionHead}
         col3={col3}
         gap={gap}
       />
@@ -547,7 +526,6 @@ export default function DashboardPage() {
         isBn={isBn}
         recentStudents={recentStudents}
         cardStyle={cardStyle}
-        sectionHead={sectionHead}
         col2={col2}
         gap={gap}
       />
@@ -561,7 +539,6 @@ export default function DashboardPage() {
         totalTeachers={totalTeachers}
         activeTeachers={activeTeachers}
         cardStyle={cardStyle}
-        sectionHead={sectionHead}
         col2={col2}
         gap={gap}
       />
