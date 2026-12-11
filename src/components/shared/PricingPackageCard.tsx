@@ -290,18 +290,20 @@ export const PricingPackageCard: React.FC<PricingPackageCardProps> = ({
           onSelect()
         }
       }}
-      className={`group relative rounded-[28px] p-6 sm:p-7 flex flex-col justify-between transition-all duration-300 ${
+      className={`group relative overflow-hidden rounded-[28px] p-6 sm:p-7 flex flex-col justify-between transition-all duration-300 ${
         mode === 'institution' ? 'cursor-pointer' : ''
       } ${
         // Dark contrast theme card (Card 2 "Talent Pro" style)
         isDarkCard
-          ? 'bg-[#181a20] text-white shadow-xl shadow-black/20 border-2 border-yellow-500/30 ring-1 ring-yellow-500/20 hover:border-yellow-400'
+          ? isSelected && mode === 'institution'
+            ? 'bg-[#181a20] text-white shadow-xl shadow-black/20 border-2 border-emerald-500 ring-4 ring-emerald-500/15'
+            : 'bg-[#181a20] text-white shadow-xl shadow-black/20 border-2 border-yellow-500/30 ring-1 ring-yellow-500/20 hover:border-yellow-400'
           : // Light / theme surface card (Card 1 & 3 style)
           isCurrent
           ? 'bg-[var(--surface)] text-[var(--text-primary)] border-2 border-emerald-500 shadow-lg shadow-emerald-500/10 ring-4 ring-emerald-500/10'
           : isSelected
-          ? 'bg-[var(--surface)] text-[var(--text-primary)] border-2 border-[var(--brand)] shadow-lg shadow-[var(--brand)]/15 ring-4 ring-[var(--brand)]/10'
-          : 'bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border)] hover:border-[var(--brand)]/40 hover:shadow-md'
+          ? 'bg-[var(--surface)] text-[var(--text-primary)] border-2 border-[var(--brand)] shadow-lg shadow-black/5 ring-2 ring-[var(--brand)]'
+          : 'bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border)] hover:border-[var(--brand)] hover:shadow-md'
       }`}
     >
       {/* ─── Top Right Corner Notch / Badge (Reference Style) ─── */}
@@ -454,7 +456,7 @@ export const PricingPackageCard: React.FC<PricingPackageCardProps> = ({
                 </div>
               )}
               <span
-                className={`truncate ${
+                className={`leading-snug ${
                   item.isIncluded
                     ? isDarkCard
                       ? 'text-zinc-100 font-medium'
@@ -481,7 +483,7 @@ export const PricingPackageCard: React.FC<PricingPackageCardProps> = ({
               e.stopPropagation()
               if (onSelect) onSelect()
             }}
-            className={`w-full py-2.5 px-6 rounded-full text-xs sm:text-[0.8125rem] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-sm active:scale-98 ${
+            className={`w-full py-2.5 px-6 rounded-full text-xs sm:text-[0.8125rem] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] ${
               isCurrent
                 ? isDarkCard
                   ? 'bg-zinc-800 text-zinc-300 border border-zinc-700 hover:bg-zinc-700'
@@ -579,7 +581,7 @@ export const PricingPackageCard: React.FC<PricingPackageCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onEdit(pkg)}
-                  className={`flex-1 py-2 px-3 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs ${
+                  className={`flex-1 py-2 px-3 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs ${
                     isDarkCard
                       ? 'bg-white text-zinc-950 hover:bg-zinc-100'
                       : 'bg-[var(--brand)] text-white hover:opacity-95'

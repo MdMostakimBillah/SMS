@@ -58,15 +58,12 @@ export const GatewayRailsDeck = React.memo(function GatewayRailsDeck({
           return (
             <div
               key={key}
-              className={`rounded-xl bg-[var(--bg-primary)] border transition-[border-color,box-shadow] overflow-hidden flex flex-col justify-between ${
+              className={`rounded-xl bg-[var(--surface)] border transition-[border-color,box-shadow] overflow-hidden flex flex-col justify-between ${
                 isFiltered
                   ? 'border-[var(--brand)] ring-1 ring-[var(--brand)]/25 shadow-sm'
                   : 'border-[var(--border)] shadow-xs hover:border-[var(--text-muted)]/45'
               }`}
             >
-              {/* Brand 2px top accent hairline */}
-              <div className="h-[2px] w-full shrink-0" style={{ backgroundColor: meta.color }} />
-
               <div className="p-3.5 flex flex-col justify-between gap-3 flex-1">
                 {/* Row 1: Contained landscape logo plate + status badge */}
                 <div className="space-y-2.5">

@@ -475,7 +475,7 @@ export default function AppLayout() {
               </div>
 
               <Suspense fallback={<div className="p-6 text-center text-[0.75rem] text-[var(--text-muted)]">{isBn ? 'লোড হচ্ছে...' : 'Loading payment panel...'}</div>}>
-                <SubscriptionPaymentPanel isBn={isBn} onBack={() => setShowPaymentModal(false)} />
+                <SubscriptionPaymentPanel isBn={isBn} onBack={() => setShowPaymentModal(false)} embedded />
               </Suspense>
             </div>
           </div>
