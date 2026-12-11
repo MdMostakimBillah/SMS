@@ -11,7 +11,7 @@ import { useBn } from '@/hooks/useBn'
 import { useWindowSize } from '@/hooks/useWindowSize'
 import { useSuperAdminStore, PACKAGES, type Institution, type InstitutionPackage, type InstitutionStatus } from '@/store/superAdminStore'
 import { defaultThemeColors } from '@/store/classStore'
-import { sendVerificationCode } from '@/lib/emailService'
+import { useNeonEmailOtp } from '@/hooks/useNeonEmailOtp'
 import { compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUpload'
 import { loadInstitutionData } from '@/pages/auth/InstitutionLogin'
 import { withSlug } from '@/lib/storage'
@@ -102,13 +102,24 @@ export default function CreateSchool() {
   const [createError, setCreateError] = useState('')
   const [subdomainAvailable, setSubdomainAvailable] = useState<boolean | null>(null)
   const [exiting, setExiting] = useState(false)
-  const [emailSent, setEmailSent] = useState(false)
-  const [emailCode, setEmailCode] = useState('')
-  const [emailVerified, setEmailVerified] = useState(false)
-  const [emailCodeInput, setEmailCodeInput] = useState('')
-  const [sendingCode, setSendingCode] = useState(false)
-  const [emailError, setEmailError] = useState('')
-  const [resendTimer, setResendTimer] = useState(0)
+  const {
+    otpSent: emailSent,
+    enteredOtp: emailCodeInput,
+    setEnteredOtp: setEmailCodeInput,
+    sendingOtp: sendingCode,
+    isVerified: emailVerified,
+    verificationToken,
+    resendTimer,
+    demoCodeHint,
+    error: emailError,
+    sendOtp: sendNeonOtp,
+    reset: resetEmailOtp,
+    markVerifiedDirectly,
+  } = useNeonEmailOtp({
+    email: form.adminEmail,
+    purpose: 'registration',
+    isBn,
+  })
   const [inputWidth, setInputWidth] = useState(420)
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null)
   const dragHandlersRef = useRef<{ onMove: (ev: MouseEvent) => void; onUp: () => void } | null>(null)
@@ -154,15 +165,6 @@ export default function CreateSchool() {
     const t = setTimeout(() => inputRef.current?.focus(), 150)
     return () => clearTimeout(t)
   }, [step])
-
-  // Resend cooldown countdown (5 minutes = 300 seconds)
-  useEffect(() => {
-    if (resendTimer <= 0) return
-    const interval = setInterval(() => {
-      setResendTimer((t) => (t <= 1 ? 0 : t - 1))
-    }, 1000)
-    return () => clearInterval(interval)
-  }, [resendTimer])
 
   const handleClose = () => {
     setExiting(true)
@@ -248,6 +250,7 @@ export default function CreateSchool() {
         addressBn: form.addressBn?.trim() || undefined,
         adminEmail: (form.adminEmail || form.email || `admin@${slug}.local`).trim().toLowerCase(),
         adminPassword: form.adminPassword || 'Admin@123456',
+        verificationToken: verificationToken || undefined,
         startTime: form.startTime || '07:30',
         endTime: form.endTime || '14:30',
         sessions: form.sessions?.length ? form.sessions : ['2025-26'],
@@ -449,7 +452,7 @@ export default function CreateSchool() {
                           ref={inputRef}
                           type="email"
                           value={form.adminEmail}
-                          onChange={(e) => { set('adminEmail', e.target.value); setEmailSent(false); setEmailVerified(false); setEmailCode(''); setEmailError(''); setResendTimer(0) }}
+                          onChange={(e) => { set('adminEmail', e.target.value); resetEmailOtp() }}
                           placeholder="admin@school.edu.bd"
                           disabled={emailVerified}
                           className="flex-1 px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/10 transition-all disabled:opacity-50"
@@ -460,8 +463,7 @@ export default function CreateSchool() {
                                type="button"
                                onClick={() => {
                                  if (form.adminEmail.includes('@')) {
-                                   setEmailVerified(true)
-                                   setEmailError('')
+                                   markVerifiedDirectly()
                                  }
                                }}
                                disabled={!form.adminEmail.includes('@')}
@@ -475,39 +477,7 @@ export default function CreateSchool() {
                                onClick={async () => {
                                  const email = form.adminEmail.trim().toLowerCase()
                                  if (email.includes('@')) {
-                                   setSendingCode(true)
-                                   setEmailError('')
-
-                                   // Check database for existing email before sending verification
-                                   try {
-                                     const check = await authApi.checkEmail(email)
-                                     if (!check.available) {
-                                       setSendingCode(false)
-                                       setEmailError(
-                                         check.error ||
-                                         (isBn ? 'এই ইমেইলটি ইতিমধ্যে নিবন্ধিত রয়েছে। অনুগ্রহ করে অন্য ইমেইল দিন।' : 'This email is already registered. Please use another email.')
-                                       )
-                                       return
-                                     }
-                                   } catch {
-                                     // Continue if network check fails
-                                   }
-
-                                   const code = Math.random().toString(36).slice(-6).toUpperCase()
-                                   const result = await sendVerificationCode(email, code)
-                                   if (result.success && !result.simulated) {
-                                     setEmailCode(code)
-                                     setEmailSent(true)
-                                     setResendTimer(60) // 1 minute cooldown
-                                     setEmailError('')
-                                   } else {
-                                     // Email failed — do NOT expose demo code!
-                                     setEmailCode('')
-                                     setEmailSent(false)
-                                     setEmailError(result.error || (isBn ? 'যাচাইকরণ ইমেইল পাঠানো সম্ভব হয়নি। পুনরায় কোড পাঠান।' : 'Failed to send verification email. Please click Resend Code to try again.'))
-                                     setResendTimer(0)
-                                   }
-                                   setSendingCode(false)
+                                   await sendNeonOtp(email)
                                  }
                                }}
                                disabled={!form.adminEmail.includes('@') || sendingCode || (emailSent && resendTimer > 0)}
@@ -531,23 +501,22 @@ export default function CreateSchool() {
                        <div>
                          <label className="block text-xs font-semibold text-[var(--text-primary)] mb-1">{isBn ? 'যাচাইকরণ কোড' : 'Verification Code'}</label>
                          <p className="text-[0.625rem] text-[var(--text-muted)] mb-2">{isBn ? `${form.adminEmail}-এ ৬-ডিজিট কোড পাঠানো হয়েছে` : `A 6-digit code was sent to ${form.adminEmail}`}</p>
+                         {demoCodeHint && (
+                           <div className="mb-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[0.6875rem] flex items-center justify-between">
+                             <span>{isBn ? 'ডেমো কোড:' : 'Demo code:'} <strong>{demoCodeHint}</strong></span>
+                             <button type="button" onClick={() => setEmailCodeInput(demoCodeHint)}
+                               className="px-2 py-0.5 rounded text-[0.625rem] font-semibold bg-amber-500/20 border-none cursor-pointer">
+                               {isBn ? 'পূরণ' : 'Fill'}
+                             </button>
+                           </div>
+                         )}
                          <OtpInput
                            length={6}
                            value={emailCodeInput}
-                           onChange={(v) => {
-                             setEmailCodeInput(v)
-                             if (v.length === 6) {
-                               setTimeout(() => {
-                                 if (v === emailCode) setEmailVerified(true)
-                               }, 200)
-                             }
-                           }}
-                           error={emailCodeInput.length === 6 && emailCodeInput !== emailCode}
+                           onChange={setEmailCodeInput}
+                           error={Boolean(emailError)}
                            disabled={emailVerified}
                          />
-                         {emailCodeInput && emailCodeInput !== emailCode && emailCodeInput.length === 6 && (
-                           <p className="text-[0.6875rem] text-[var(--red)] mt-1.5">{isBn ? 'ভুল কোড। আবার চেষ্টা করুন।' : 'Invalid code. Please try again.'}</p>
-                         )}
                        </div>
                      )}
                     <div>

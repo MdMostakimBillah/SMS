@@ -7,7 +7,6 @@ import { useAuth } from '@/contexts/AuthContext'
 import { getDashboardPath } from '@/lib/navUtils'
 import { isValidLoginSecret, setLoginSecret, clearLoginSecret, verifyLoginSecretStatus } from '@/lib/loginPath'
 import { authApi } from '@/lib/api'
-import { sendVerificationCode } from '@/lib/emailService'
 import { BackgroundPaths } from '@/components/ui/BackgroundPaths'
 import { ForgotPasswordModal } from './ForgotPasswordModal'
 import { SuperAdminSecurityPinForm } from './SuperAdminSecurityPinForm'
@@ -175,12 +174,8 @@ export default function LoginPage() {
       const res = await login(email, password)
       if (res && 'requiresVerification' in res && res.requiresVerification) {
         setVerificationToken(res.verificationToken || '')
-        const vCode = res.verificationCode || ''
         setStep('verification')
         clearError()
-        if (vCode) {
-          sendVerificationCode(email, vCode, 'login').catch(() => {})
-        }
       }
     } catch {
       // error is handled in AuthContext
@@ -202,11 +197,7 @@ export default function LoginPage() {
 
   const handleResendCode = async () => {
     try {
-      const res = await authApi.sendLoginOtp(email, verificationToken)
-      const vCode = res?.code || res?.verificationCode || res?.demoCode || ''
-      if (vCode) {
-        await sendVerificationCode(email, vCode, 'login')
-      }
+      await authApi.sendLoginOtp(email, verificationToken)
     } catch {
       // safe fallback
     }

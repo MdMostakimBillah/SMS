@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { X, Mail, Lock, Eye, EyeOff, CheckCircle, AlertTriangle, Loader2, Send, RefreshCw } from 'lucide-react'
 import { authApi } from '@/lib/api'
-import { sendVerificationCode, sendPasswordNotification } from '@/lib/emailService'
+import { useNeonEmailOtp } from '@/hooks/useNeonEmailOtp'
 import { OtpInput } from '@/components/shared/OtpInput'
 
 interface Props {
@@ -27,19 +27,29 @@ export const ForgotPasswordModal = React.memo(function ForgotPasswordModal({
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
-  // OTP state
-  const [otpCode, setOtpCode] = useState('')
-  const [enteredOtp, setEnteredOtp] = useState('')
-  const [sendingOtp, setSendingOtp] = useState(false)
-  const [otpSent, setOtpSent] = useState(false)
-  const [isOtpVerified, setIsOtpVerified] = useState(false)
-  const [resendTimer, setResendTimer] = useState(0)
-  const [demoCodeHint, setDemoCodeHint] = useState<string | null>(null)
-
   // Submitting state
   const [submitting, setSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState('')
+
+  const {
+    otpSent,
+    enteredOtp,
+    setEnteredOtp,
+    sendingOtp,
+    isVerified: isOtpVerified,
+    verificationToken,
+    resendTimer,
+    demoCodeHint,
+    error: otpError,
+    sendOtp,
+    reset: resetOtp,
+  } = useNeonEmailOtp({
+    email,
+    purpose: 'reset',
+    isBn,
+    isSuperAdmin,
+  })
 
   // Reset state on open/close
   useEffect(() => {
@@ -47,37 +57,18 @@ export const ForgotPasswordModal = React.memo(function ForgotPasswordModal({
       setEmail('')
       setNewPassword('')
       setConfirmPassword('')
-      setOtpCode('')
-      setEnteredOtp('')
-      setSendingOtp(false)
-      setOtpSent(false)
-      setIsOtpVerified(false)
-      setResendTimer(0)
-      setDemoCodeHint(null)
+      resetOtp()
       setSubmitting(false)
       setSuccess(false)
       setError('')
     }
-  }, [isOpen])
+  }, [isOpen, resetOtp])
 
-  // Countdown timer
   useEffect(() => {
-    if (resendTimer <= 0) return
-    const id = setInterval(() => setResendTimer((t) => t - 1), 1000)
-    return () => clearInterval(id)
-  }, [resendTimer])
-
-  // Auto-verify OTP (server verifies authoritatively on resetPassword when otpCode isn't returned)
-  useEffect(() => {
-    if (enteredOtp.length === 6 && otpSent && !isOtpVerified) {
-      if (!otpCode || enteredOtp.toUpperCase() === otpCode.toUpperCase()) {
-        setIsOtpVerified(true)
-        setError('')
-      } else {
-        setError(isBn ? 'যাচাইকরণ কোড ভুল' : 'Invalid verification code')
-      }
+    if (otpError) {
+      setError(otpError)
     }
-  }, [enteredOtp, otpSent, isOtpVerified, otpCode, isBn])
+  }, [otpError])
 
   if (!isOpen) return null
 
@@ -100,63 +91,8 @@ export const ForgotPasswordModal = React.memo(function ForgotPasswordModal({
       return
     }
 
-    setSendingOtp(true)
     setError('')
-
-    try {
-      let code = ''
-      let serverDispatched = false
-      try {
-        const otpRes = await authApi.sendResetOtp({ email: trimmed, isSuperAdmin })
-        code = otpRes.code || otpRes.demoCode || ''
-        serverDispatched = Boolean(otpRes.success) && !code
-      } catch (err: unknown) {
-        if (isSuperAdmin) {
-          setSendingOtp(false)
-          const msg = err instanceof Error ? err.message : null
-          setError(msg || (isBn ? 'কোড পাঠানো সম্ভব হয়নি' : 'Failed to send verification code'))
-          return
-        }
-        code = Array.from({ length: 6 }, () => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 36)]).join('')
-      }
-
-      if (serverDispatched) {
-        // Server sent the real OTP via SMTP and stored it in neon_auth.verification; do not overwrite with a client-side code
-        setOtpCode('')
-        setSendingOtp(false)
-        setOtpSent(true)
-        setResendTimer(60)
-        setDemoCodeHint(null)
-        setError('')
-        return
-      }
-
-      if (!code) {
-        code = Array.from({ length: 6 }, () => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 36)]).join('')
-      }
-      setOtpCode(code)
-
-      const res = await sendVerificationCode(trimmed, code, 'password_change')
-      setSendingOtp(false)
-
-      if (res.success) {
-        setOtpSent(true)
-        setResendTimer(60)
-        if (res.simulated && !isSuperAdmin) {
-          setDemoCodeHint(code)
-        } else {
-          setDemoCodeHint(null)
-        }
-        setError('')
-      } else {
-        setOtpSent(false)
-        setError(res.error || (isBn ? 'কোড পাঠানো সম্ভব হয়নি' : 'Failed to send verification code'))
-      }
-    } catch (err: unknown) {
-      setSendingOtp(false)
-      const msg = err instanceof Error ? err.message : null
-      setError(msg || (isBn ? 'কোড পাঠানো সম্ভব হয়নি' : 'Failed to send verification code'))
-    }
+    await sendOtp(trimmed)
   }
 
   const handleResetPassword = async (e: React.FormEvent) => {
@@ -183,11 +119,9 @@ export const ForgotPasswordModal = React.memo(function ForgotPasswordModal({
         email: trimmed,
         newPassword,
         code: enteredOtp.trim(),
+        verificationToken: verificationToken || undefined,
         emailVerified: true,
       })
-
-      // Send password notification email
-      sendPasswordNotification(trimmed, newPassword).catch(() => {})
 
       setSuccess(true)
       setTimeout(() => {
@@ -271,9 +205,7 @@ export const ForgotPasswordModal = React.memo(function ForgotPasswordModal({
                   disabled={isOtpVerified}
                   onChange={(e) => {
                     setEmail(e.target.value)
-                    setOtpSent(false)
-                    setIsOtpVerified(false)
-                    setEnteredOtp('')
+                    resetOtp()
                     setError('')
                   }}
                   placeholder="admin@institution.edu"

@@ -6,7 +6,7 @@ import { hash } from '@node-rs/argon2'
 import type { PrismaClient } from '@prisma/client'
 import { createApp } from '../app.js'
 import { authRouter } from './auth.js'
-import { upsertNeonVerification } from '../lib/neonAuthSync.js'
+import { upsertNeonVerification, getNeonVerification, deleteNeonVerification } from '../lib/neonAuthSync.js'
 
 const JWT_SECRET = 'test-better-auth-security-secret-32c'
 const PASSWORD = 'StrongPassword!2026'
@@ -128,6 +128,10 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
       },
       school: {
         findFirst: async () => null,
+        findUnique: async ({ where }: any) => {
+          const allSchools = [activeSchool, suspendedSchool, expiredSchool]
+          return allSchools.find((s) => s.id === where?.id) ?? null
+        },
       },
       systemConfig: {
         findUnique: async ({ where }: any) => {
@@ -324,8 +328,79 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
       expect(queries[0].sql).toMatch(/^DELETE FROM neon_auth\.verification/)
       expect(queries[1].sql).toMatch(/^INSERT INTO neon_auth\.verification/)
       expect(queries[1].params).toEqual(['super_admin_verify:super@edutech.local', 'chal-1:654321', 10])
+
+      const readPool = {
+        query: async () => ({ rows: [{ value: 'chal-1:654321' }], rowCount: 1 }),
+      } as any
+      expect(await getNeonVerification('super_admin_verify:super@edutech.local', readPool)).toBe('chal-1:654321')
+      await deleteNeonVerification('super_admin_verify:super@edutech.local', mockPool)
+      expect(queries[2].sql).toMatch(/^DELETE FROM neon_auth\.verification/)
     } finally {
       process.env.DATABASE_URL = prevDbUrl
     }
+  })
+
+  it('send-verification-otp and verify-otp enforce auth rules, rate/attempt limits, and issue single-use verificationToken', async () => {
+    const { prismaMock } = buildMocks()
+    const app = express()
+    app.use(express.json())
+    app.use(cookieParser())
+    app.use('/api/auth', authRouter(prismaMock, JWT_SECRET, 'http://localhost:5173', null))
+
+    // email_change without authentication must fail with 401
+    const unauthChangeRes = await request(app)
+      .post('/api/auth/send-verification-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'new@active.edu', purpose: 'email_change' })
+    expect(unauthChangeRes.status).toBe(401)
+
+    // registration for already registered active email must return 409
+    const dupRegRes = await request(app)
+      .post('/api/auth/send-verification-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'admin@active.edu', purpose: 'registration' })
+    expect(dupRegRes.status).toBe(409)
+
+    // registration for brand-new email issues OTP in dev/test and verifies via /verify-otp
+    const sendRes = await request(app)
+      .post('/api/auth/send-verification-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'fresh-school@edutech.local', purpose: 'registration' })
+    expect(sendRes.status).toBe(200)
+    expect(sendRes.body.success).toBe(true)
+    const code = sendRes.body.code
+    expect(code).toMatch(/^\d{6}$/)
+
+    // wrong OTP returns 400
+    const badVerify = await request(app)
+      .post('/api/auth/verify-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'fresh-school@edutech.local', code: '000000', purpose: 'registration' })
+    expect(badVerify.status).toBe(400)
+
+    // valid OTP verifies and issues verificationToken
+    const goodVerify = await request(app)
+      .post('/api/auth/verify-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'fresh-school@edutech.local', code, purpose: 'registration' })
+    expect(goodVerify.status).toBe(200)
+    expect(goodVerify.body.verified).toBe(true)
+    expect(goodVerify.body.verificationToken).toBeTruthy()
+
+    // single-use OTP cannot be replayed again
+    const replayVerify = await request(app)
+      .post('/api/auth/verify-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'fresh-school@edutech.local', code, purpose: 'registration' })
+    expect(replayVerify.status).toBe(400)
+
+    // production mode fails closed (503) if SMTP fails to deliver email
+    process.env.NODE_ENV = 'production'
+    process.env.VITEST = 'false'
+    const prodFailRes = await request(app)
+      .post('/api/auth/send-verification-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'prod-school@edutech.local', purpose: 'registration' })
+    expect(prodFailRes.status).toBe(503)
   })
 })

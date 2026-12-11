@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Mail, Lock, Eye, EyeOff, CheckCircle, AlertTriangle, Loader2, Send, Shield, RefreshCw } from 'lucide-react'
 import { authApi } from '@/lib/api'
-import { sendVerificationCode, sendEmailChangeNotification } from '@/lib/emailService'
+import { useNeonEmailOtp } from '@/hooks/useNeonEmailOtp'
 import { OtpInput } from '@/components/shared/OtpInput'
 
 interface Props {
@@ -21,50 +21,42 @@ export const ChangeEmailTab = React.memo(function ChangeEmailTab({
   const [currentPassword, setCurrentPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
-  // OTP Verification state
-  const [otpCode, setOtpCode] = useState('')
-  const [enteredOtp, setEnteredOtp] = useState('')
-  const [sendingOtp, setSendingOtp] = useState(false)
-  const [otpSent, setOtpSent] = useState(false)
-  const [isVerified, setIsVerified] = useState(false)
-  const [resendTimer, setResendTimer] = useState(0)
-  const [demoCodeHint, setDemoCodeHint] = useState<string | null>(null)
-
   // Submission state
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
 
-  // Resend cooldown timer
+  const {
+    otpSent,
+    enteredOtp,
+    setEnteredOtp,
+    sendingOtp,
+    isVerified,
+    verificationToken,
+    resendTimer,
+    demoCodeHint,
+    error: otpError,
+    sendOtp,
+    reset: resetOtp,
+  } = useNeonEmailOtp({
+    email: newEmail,
+    purpose: 'email_change',
+    isBn,
+  })
+
   useEffect(() => {
-    if (resendTimer <= 0) return
-    const id = setInterval(() => setResendTimer((t) => t - 1), 1000)
-    return () => clearInterval(id)
-  }, [resendTimer])
+    if (otpError) {
+      setError(otpError)
+    }
+  }, [otpError])
 
   // Reset verification if newEmail changes
   const handleEmailChange = (val: string) => {
     setNewEmail(val)
-    setIsVerified(false)
-    setOtpSent(false)
-    setEnteredOtp('')
-    setOtpCode('')
-    setDemoCodeHint(null)
+    resetOtp()
     setError('')
     setSaved(false)
   }
-
-  // Auto-verify when 6 chars entered
-  useEffect(() => {
-    if (enteredOtp.length === 6 && otpSent && !isVerified) {
-      if (enteredOtp.toUpperCase() === otpCode.toUpperCase()) {
-        setIsVerified(true)
-        setError('')
-      } else {
-        setError(isBn ? 'যাচাইকরণ কোড ভুল' : 'Invalid verification code')
-      }
-    }
-  }, [enteredOtp, otpSent, isVerified, otpCode, isBn])
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail.trim())
   const isChanged = newEmail.trim().toLowerCase() !== currentEmail.trim().toLowerCase()
@@ -79,41 +71,17 @@ export const ChangeEmailTab = React.memo(function ChangeEmailTab({
       setError(isBn ? 'নতুন ইমেইল বর্তমান ইমেইল থেকে ভিন্ন হতে হবে' : 'New email must be different from current email')
       return
     }
-
-    setSendingOtp(true)
     setError('')
-
     try {
-      // Check if email already registered to someone else
       const check = await authApi.checkEmail(trimmed)
       if (!check.available) {
-        setSendingOtp(false)
         setError(check.error || (isBn ? 'এই ইমেইলটি ইতিমধ্যে ব্যবহৃত হচ্ছে' : 'This email is already in use by another account'))
         return
       }
     } catch {
-      // Continue if network check fails
+      // Continue; sendVerificationOtp also enforces server-side uniqueness
     }
-
-    const code = Array.from({ length: 6 }, () => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 36)]).join('')
-    setOtpCode(code)
-
-    const res = await sendVerificationCode(trimmed, code, 'email_change')
-    setSendingOtp(false)
-
-    if (res.success) {
-      setOtpSent(true)
-      setResendTimer(60)
-      if (res.simulated) {
-        setDemoCodeHint(code)
-      } else {
-        setDemoCodeHint(null)
-      }
-      setError('')
-    } else {
-      setOtpSent(false)
-      setError(res.error || (isBn ? 'ইমেইল পাঠাতে ব্যর্থ হয়েছে' : 'Failed to send verification email'))
-    }
+    await sendOtp(trimmed)
   }
 
   const handleSaveEmail = async () => {
@@ -141,26 +109,22 @@ export const ChangeEmailTab = React.memo(function ChangeEmailTab({
           email: trimmed,
           currentPassword: currentPassword.trim() || undefined,
           emailVerified: isVerified,
+          verificationToken: verificationToken || undefined,
         })
       } else {
         await authApi.updateCredentials({
           email: trimmed,
           currentPassword: currentPassword.trim() || undefined,
           emailVerified: isVerified,
+          verificationToken: verificationToken || undefined,
         })
       }
-
-      // Send notice to old email
-      sendEmailChangeNotification(currentEmail, trimmed).catch(() => {})
 
       setSaved(true)
       onEmailUpdated(trimmed)
       setCurrentPassword('')
       setNewEmail('')
-      setIsVerified(false)
-      setOtpSent(false)
-      setEnteredOtp('')
-      setDemoCodeHint(null)
+      resetOtp()
       setTimeout(() => setSaved(false), 4000)
     } catch (err: any) {
       setError(err?.message || (isBn ? 'ইমেইল সংরক্ষণ ব্যর্থ হয়েছে' : 'Failed to save email'))

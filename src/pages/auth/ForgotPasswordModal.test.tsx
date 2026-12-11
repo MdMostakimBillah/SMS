@@ -2,14 +2,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { ForgotPasswordModal } from './ForgotPasswordModal'
 import * as api from '@/lib/api'
-import * as emailService from '@/lib/emailService'
 
 describe('ForgotPasswordModal', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.spyOn(api.authApi, 'sendResetOtp').mockResolvedValue({
+      success: true,
+      message: 'Verification code generated',
+      demoCode: '123456',
+    })
+    vi.spyOn(api.authApi, 'verifyOtp').mockResolvedValue({
+      success: true,
+      verified: true,
+      verificationToken: 'verified-reset-token',
+    })
     vi.spyOn(api.authApi, 'resetPassword').mockResolvedValue({ success: true })
-    vi.spyOn(emailService, 'sendVerificationCode').mockResolvedValue({ success: true, simulated: true })
-    vi.spyOn(emailService, 'sendPasswordNotification').mockResolvedValue({ success: true, simulated: true })
   })
 
   it('does not render when isOpen is false', () => {
@@ -17,7 +24,7 @@ describe('ForgotPasswordModal', () => {
     expect(screen.queryByText('Reset Password')).not.toBeInTheDocument()
   })
 
-  it('renders modal and handles complete reset password flow with email verification and password sent', async () => {
+  it('renders modal and handles complete reset password flow with Neon OTP verification', async () => {
     const handleClose = vi.fn()
     render(<ForgotPasswordModal isOpen={true} onClose={handleClose} isBn={false} />)
 
@@ -32,22 +39,26 @@ describe('ForgotPasswordModal', () => {
     fireEvent.click(sendCodeBtn)
 
     await waitFor(() => {
-      expect(emailService.sendVerificationCode).toHaveBeenCalledWith(
-        'user@test.com',
-        expect.any(String),
-        'password_change'
-      )
+      expect(api.authApi.sendResetOtp).toHaveBeenCalledWith({
+        email: 'user@test.com',
+        isSuperAdmin: false,
+      })
     })
 
-    // In demo mode, demo code box appears
+    // In dev/demo mode when backend returns demoCode, demo code box appears
     await waitFor(() => {
       expect(screen.getByText(/demo code:/i)).toBeInTheDocument()
     })
 
-    // Fill OTP
+    // Fill OTP -> triggers backend /verify-otp
     fireEvent.click(screen.getByRole('button', { name: /fill/i }))
 
     await waitFor(() => {
+      expect(api.authApi.verifyOtp).toHaveBeenCalledWith({
+        email: 'user@test.com',
+        code: '123456',
+        purpose: 'reset',
+      })
       expect(screen.getByText('Email successfully verified')).toBeInTheDocument()
     })
 
@@ -67,13 +78,10 @@ describe('ForgotPasswordModal', () => {
         expect.objectContaining({
           email: 'user@test.com',
           newPassword: 'Secret12345!',
-          code: expect.any(String),
+          code: '123456',
+          verificationToken: 'verified-reset-token',
           emailVerified: true,
         })
-      )
-      expect(emailService.sendPasswordNotification).toHaveBeenCalledWith(
-        'user@test.com',
-        'Secret12345!'
       )
     })
 

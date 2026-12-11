@@ -393,3 +393,29 @@ export async function upsertNeonVerification(
   )
 }
 
+/**
+ * Read the latest unexpired verification value from `neon_auth.verification`.
+ */
+export async function getNeonVerification(
+  identifier: string,
+  pool: Pool = authPool
+): Promise<string | null> {
+  if (!process.env.DATABASE_URL) return null
+  const res = await pool.query<{ value: string }>(
+    `SELECT value FROM neon_auth.verification WHERE identifier = $1 AND "expiresAt" > NOW() ORDER BY "createdAt" DESC LIMIT 1`,
+    [identifier]
+  )
+  return res.rows[0]?.value ? String(res.rows[0].value) : null
+}
+
+/**
+ * Delete verification records for `identifier` from `neon_auth.verification`.
+ */
+export async function deleteNeonVerification(
+  identifier: string,
+  pool: Pool = authPool
+): Promise<void> {
+  if (!process.env.DATABASE_URL) return
+  await pool.query(`DELETE FROM neon_auth.verification WHERE identifier = $1`, [identifier])
+}
+

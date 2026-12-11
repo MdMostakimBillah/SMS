@@ -15,7 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { authApi } from '@/lib/api'
-import { sendVerificationCode, sendPasswordNotification } from '@/lib/emailService'
+import { useNeonEmailOtp } from '@/hooks/useNeonEmailOtp'
 import { OtpInput } from '@/components/shared/OtpInput'
 
 interface Props {
@@ -41,39 +41,35 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
   const [showNewPw, setShowNewPw] = useState(false)
   const [showConfirmPw, setShowConfirmPw] = useState(false)
 
-  // Email verification OTP state
-  const [otpCode, setOtpCode] = useState('')
-  const [enteredOtp, setEnteredOtp] = useState('')
-  const [sendingOtp, setSendingOtp] = useState(false)
-  const [otpSent, setOtpSent] = useState(false)
-  const [isOtpVerified, setIsOtpVerified] = useState(false)
-  const [resendTimer, setResendTimer] = useState(0)
-  const [demoCodeHint, setDemoCodeHint] = useState<string | null>(null)
-
   // Submission state
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [savedMessage, setSavedMessage] = useState('')
   const [error, setError] = useState('')
 
-  // Resend countdown timer
-  useEffect(() => {
-    if (resendTimer <= 0) return
-    const id = setInterval(() => setResendTimer((t) => t - 1), 1000)
-    return () => clearInterval(id)
-  }, [resendTimer])
+  const {
+    otpSent,
+    enteredOtp,
+    setEnteredOtp,
+    sendingOtp,
+    isVerified: isOtpVerified,
+    verificationToken,
+    resendTimer,
+    demoCodeHint,
+    error: otpError,
+    sendOtp,
+    reset: resetOtp,
+  } = useNeonEmailOtp({
+    email: currentEmail,
+    purpose: 'password_change',
+    isBn,
+  })
 
-  // Auto-verify OTP when 6 chars entered
   useEffect(() => {
-    if (enteredOtp.length === 6 && otpSent && !isOtpVerified) {
-      if (enteredOtp.toUpperCase() === otpCode.toUpperCase()) {
-        setIsOtpVerified(true)
-        setError('')
-      } else {
-        setError(isBn ? 'যাচাইকরণ কোড ভুল' : 'Invalid verification code')
-      }
+    if (otpError) {
+      setError(otpError)
     }
-  }, [enteredOtp, otpSent, isOtpVerified, otpCode, isBn])
+  }, [otpError])
 
   const getPasswordStrength = (pw: string): { level: number; label: string; color: string } => {
     if (!pw) return { level: 0, label: '', color: '' }
@@ -97,29 +93,8 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
       setError(isBn ? 'কোনো বৈধ ইমেইল পাওয়া যায়নি' : 'No valid email address associated with account')
       return
     }
-
-    setSendingOtp(true)
     setError('')
-
-    const code = Array.from({ length: 6 }, () => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 36)]).join('')
-    setOtpCode(code)
-
-    const res = await sendVerificationCode(currentEmail, code, 'password_change')
-    setSendingOtp(false)
-
-    if (res.success) {
-      setOtpSent(true)
-      setResendTimer(60)
-      if (res.simulated) {
-        setDemoCodeHint(code)
-      } else {
-        setDemoCodeHint(null)
-      }
-      setError('')
-    } else {
-      setOtpSent(false)
-      setError(res.error || (isBn ? 'যাচাইকরণ ইমেইল পাঠাতে ব্যর্থ হয়েছে' : 'Failed to send verification email'))
-    }
+    await sendOtp(currentEmail)
   }
 
   const handleSavePassword = async () => {
@@ -168,6 +143,7 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
             password: newPassword,
             currentPassword: passCurrent,
             emailVerified,
+            verificationToken: verificationToken || undefined,
           }).catch(() => {})
         }
       } else if (isSuperAdmin) {
@@ -175,33 +151,27 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
           password: newPassword,
           currentPassword: passCurrent,
           emailVerified,
+          verificationToken: verificationToken || undefined,
         })
       } else {
         await authApi.updateCredentials({
           password: newPassword,
           currentPassword: passCurrent,
           emailVerified,
+          verificationToken: verificationToken || undefined,
         })
-      }
-
-      // Send password notification to email ("password sent")
-      if (currentEmail) {
-        sendPasswordNotification(currentEmail, newPassword).catch(() => {})
       }
 
       setSaved(true)
       setSavedMessage(
         isBn
-          ? `পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে! নতুন পাসওয়ার্ড ${currentEmail}-এ পাঠানো হয়েছে।`
-          : `Password changed successfully! New password has been sent to ${currentEmail}.`
+          ? `পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে! নিরাপত্তা বিজ্ঞপ্তি ${currentEmail}-এ পাঠানো হয়েছে।`
+          : `Password changed successfully! Security notice has been sent to ${currentEmail}.`
       )
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-      setIsOtpVerified(false)
-      setOtpSent(false)
-      setEnteredOtp('')
-      setDemoCodeHint(null)
+      resetOtp()
 
       setTimeout(() => setSaved(false), 6000)
     } catch (err: any) {

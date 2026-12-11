@@ -184,6 +184,7 @@ export interface RegisterInstitutionPayload {
   status?: string
   adminEmail: string
   adminPassword: string
+  verificationToken?: string
   startTime?: string
   endTime?: string
   sessions?: string[]
@@ -333,6 +334,21 @@ export const authApi = {
       body: data,
     }),
 
+  sendVerificationOtp: (data: { email: string; purpose: 'registration' | 'email_change' | 'password_change' }) =>
+    apiRequest<{ success: boolean; emailSent?: boolean; message: string; demoCode?: string; code?: string }>(
+      '/api/auth/send-verification-otp',
+      {
+        method: 'POST',
+        body: data,
+      }
+    ),
+
+  verifyOtp: (data: { email: string; code: string; purpose: 'registration' | 'email_change' | 'password_change' | 'reset' }) =>
+    apiRequest<{ success: boolean; verified: boolean; verificationToken: string }>('/api/auth/verify-otp', {
+      method: 'POST',
+      body: data,
+    }),
+
 
   emailLogin: (data: { email: string; code?: string; verified?: boolean; institution?: string }) =>
     apiRequest<LoginAuthResponse>('/api/auth/email-login', {
@@ -395,7 +411,13 @@ export const authApi = {
   getSuperAdmin: () =>
     apiRequest<{ email: string; hasCustomPassword: boolean }>('/api/auth/super-admin'),
 
-  updateSuperAdmin: (data: { email?: string; password?: string; currentPassword?: string; emailVerified?: boolean }) =>
+  updateSuperAdmin: (data: {
+    email?: string
+    password?: string
+    currentPassword?: string
+    emailVerified?: boolean
+    verificationToken?: string
+  }) =>
     apiRequest<{ success: boolean }>('/api/auth/super-admin', {
       method: 'PUT',
       body: data,
@@ -432,13 +454,14 @@ export const authApi = {
     password?: string
     currentPassword?: string
     emailVerified?: boolean
+    verificationToken?: string
   }) =>
     apiRequest<{ success: boolean; user?: SessionUser }>('/api/auth/credentials', {
       method: 'PUT',
       body: data,
     }),
 
-  resetPassword: (data: { email: string; newPassword: string; code: string; emailVerified?: boolean }) =>
+  resetPassword: (data: { email: string; newPassword: string; code?: string; verificationToken?: string; emailVerified?: boolean }) =>
     apiRequest<{ success: boolean }>('/api/auth/reset-password', {
       method: 'POST',
       body: data,

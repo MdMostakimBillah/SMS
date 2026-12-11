@@ -7,16 +7,12 @@ import { authApi } from '@/lib/api'
 vi.mock('@/lib/api', () => ({
   authApi: {
     checkEmail: vi.fn().mockResolvedValue({ available: true }),
+    sendVerificationOtp: vi.fn().mockResolvedValue({ success: true, message: 'ok', demoCode: '123456' }),
+    verifyOtp: vi.fn().mockResolvedValue({ success: true, verified: true, verificationToken: 'tok' }),
     getSuperAdmin: vi.fn().mockResolvedValue({ email: 'superadmin@edutech.bd', hasCustomPassword: true }),
     updateSuperAdmin: vi.fn().mockResolvedValue({ success: true, email: 'newadmin@edutech.bd' }),
     updateCredentials: vi.fn().mockResolvedValue({ success: true }),
   },
-}))
-
-vi.mock('@/lib/emailService', () => ({
-  sendVerificationCode: vi.fn().mockResolvedValue({ success: true, simulated: true }),
-  sendEmailChangeNotification: vi.fn().mockResolvedValue({ success: true }),
-  sendPasswordNotification: vi.fn().mockResolvedValue({ success: true }),
 }))
 
 describe('Super Admin Email and Password change in Settings', () => {
@@ -54,6 +50,7 @@ describe('Super Admin Email and Password change in Settings', () => {
         email: 'newadmin@edutech.bd',
         currentPassword: 'CurrentSuperSecret123!',
         emailVerified: false,
+        verificationToken: undefined,
       })
       expect(onEmailUpdated).toHaveBeenCalledWith('newadmin@edutech.bd')
       expect(screen.getByText(/Email updated successfully!/i)).toBeInTheDocument()
@@ -90,6 +87,7 @@ describe('Super Admin Email and Password change in Settings', () => {
         password: 'NewSuperSecret456!',
         currentPassword: 'OldSuperSecret123!',
         emailVerified: false,
+        verificationToken: undefined,
       })
       expect(screen.getByText(/Password changed successfully!/i)).toBeInTheDocument()
     })

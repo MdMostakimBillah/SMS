@@ -10,10 +10,6 @@ vi.mock('@/components/ui/BackgroundPaths', () => ({
   BackgroundPaths: () => <div data-testid="background-paths" />,
 }))
 
-vi.mock('@/lib/emailService', () => ({
-  sendVerificationCode: vi.fn().mockResolvedValue({ success: true, simulated: false }),
-}))
-
 vi.mock('@/contexts/AuthContext', async () => {
   const actual = await vi.importActual<typeof AuthContextModule>('@/contexts/AuthContext')
   return {

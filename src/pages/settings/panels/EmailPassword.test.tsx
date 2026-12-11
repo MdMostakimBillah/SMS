@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import { EmailPasswordPanel } from './EmailPassword'
 import * as api from '@/lib/api'
-import * as emailService from '@/lib/emailService'
 
 // Mock AuthContext
 const mockUpdateCurrentUser = vi.fn()
@@ -23,10 +22,18 @@ describe('EmailPasswordPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(api.authApi, 'checkEmail').mockResolvedValue({ available: true })
+    vi.spyOn(api.authApi, 'sendVerificationOtp').mockResolvedValue({
+      success: true,
+      emailSent: false,
+      message: 'Verification code generated',
+      demoCode: '654321',
+    })
+    vi.spyOn(api.authApi, 'verifyOtp').mockResolvedValue({
+      success: true,
+      verified: true,
+      verificationToken: 'verified-settings-token',
+    })
     vi.spyOn(api.authApi, 'updateCredentials').mockResolvedValue({ success: true })
-    vi.spyOn(emailService, 'sendVerificationCode').mockResolvedValue({ success: true, simulated: true })
-    vi.spyOn(emailService, 'sendPasswordNotification').mockResolvedValue({ success: true, simulated: true })
-    vi.spyOn(emailService, 'sendEmailChangeNotification').mockResolvedValue({ success: true, simulated: true })
   })
 
   it('renders with Email and Password tabs', () => {
@@ -69,15 +76,12 @@ describe('EmailPasswordPanel', () => {
         password: 'NewPassword123!',
         currentPassword: 'OldPassword123!',
         emailVerified: false,
+        verificationToken: undefined,
       })
     })
 
-    // Confirms password notification email is sent
     await waitFor(() => {
-      expect(emailService.sendPasswordNotification).toHaveBeenCalledWith(
-        'current@test.com',
-        'NewPassword123!'
-      )
+      expect(screen.getByText(/Password changed successfully!/i)).toBeInTheDocument()
     })
   })
 
@@ -114,7 +118,10 @@ describe('EmailPasswordPanel', () => {
 
     await waitFor(() => {
       expect(api.authApi.checkEmail).toHaveBeenCalledWith('updated@test.com')
-      expect(emailService.sendVerificationCode).toHaveBeenCalled()
+      expect(api.authApi.sendVerificationOtp).toHaveBeenCalledWith({
+        email: 'updated@test.com',
+        purpose: 'email_change',
+      })
     })
 
     // In demo mode, demo code box appears
@@ -143,6 +150,7 @@ describe('EmailPasswordPanel', () => {
         email: 'updated@test.com',
         currentPassword: 'MySecretPassword123!',
         emailVerified: true,
+        verificationToken: 'verified-settings-token',
       })
       expect(mockUpdateCurrentUser).toHaveBeenCalledWith({ email: 'updated@test.com' })
     })
@@ -178,6 +186,7 @@ describe('EmailPasswordPanel', () => {
         email: 'no-password@test.com',
         currentPassword: undefined,
         emailVerified: true,
+        verificationToken: 'verified-settings-token',
       })
       expect(mockUpdateCurrentUser).toHaveBeenCalledWith({ email: 'no-password@test.com' })
     })
@@ -197,18 +206,22 @@ describe('EmailPasswordPanel', () => {
     fireEvent.click(sendOtpBtn)
 
     await waitFor(() => {
-      expect(emailService.sendVerificationCode).toHaveBeenCalledWith(
-        'current@test.com',
-        expect.any(String),
-        'password_change'
-      )
+      expect(api.authApi.sendVerificationOtp).toHaveBeenCalledWith({
+        email: 'current@test.com',
+        purpose: 'password_change',
+      })
       expect(screen.getByText(/demo code:/i)).toBeInTheDocument()
     })
 
-    // Click Auto Fill to verify OTP
+    // Click Auto Fill to verify OTP via /verify-otp
     fireEvent.click(screen.getByRole('button', { name: /auto fill/i }))
 
     await waitFor(() => {
+      expect(api.authApi.verifyOtp).toHaveBeenCalledWith({
+        email: 'current@test.com',
+        code: '654321',
+        purpose: 'password_change',
+      })
       expect(screen.getByText(/email successfully verified/i)).toBeInTheDocument()
     })
 
@@ -230,11 +243,8 @@ describe('EmailPasswordPanel', () => {
         password: 'BrandNewPassword123!',
         currentPassword: undefined,
         emailVerified: true,
+        verificationToken: 'verified-settings-token',
       })
-      expect(emailService.sendPasswordNotification).toHaveBeenCalledWith(
-        'current@test.com',
-        'BrandNewPassword123!'
-      )
     })
   })
 })

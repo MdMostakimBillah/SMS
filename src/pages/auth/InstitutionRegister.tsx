@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom'
 import { BrandLogo } from '@/components/ui/BrandLogo'
 import { useSuperAdminStore, PACKAGES, type Institution, type InstitutionPackage, type InstitutionStatus } from '@/store/superAdminStore'
 import { defaultThemeColors } from '@/store/classStore'
-import { sendVerificationCode } from '@/lib/emailService'
+import { useNeonEmailOtp } from '@/hooks/useNeonEmailOtp'
 import { compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUpload'
 import { loadInstitutionData } from '@/pages/auth/InstitutionLogin'
 import { setLocalStorageMode } from '@/lib/storageMode'
@@ -98,14 +98,25 @@ export default function InstitutionRegister() {
   const [theme, setTheme] = useState<'light' | 'dark'>(getGuestTheme)
   const isDark = theme === 'dark'
 
-  // Email verification
-  const [emailSent, setEmailSent] = useState(false)
-  const [emailCode, setEmailCode] = useState('')
-  const [emailVerified, setEmailVerified] = useState(false)
-  const [emailCodeInput, setEmailCodeInput] = useState('')
-  const [sendingCode, setSendingCode] = useState(false)
-  const [emailError, setEmailError] = useState('')
-  const [resendTimer, setResendTimer] = useState(0)
+  // Email verification via backend Neon verification + SMTP
+  const {
+    otpSent: emailSent,
+    enteredOtp: emailCodeInput,
+    setEnteredOtp: setEmailCodeInput,
+    sendingOtp: sendingCode,
+    isVerified: emailVerified,
+    verificationToken,
+    resendTimer,
+    demoCodeHint,
+    error: emailError,
+    setError: setEmailError,
+    sendOtp: sendNeonOtp,
+    reset: resetEmailOtp,
+  } = useNeonEmailOtp({
+    email: form.adminEmail,
+    purpose: 'registration',
+    isBn,
+  })
 
   const [created, setCreated] = useState(false)
   const [createSubmitting, setCreateSubmitting] = useState(false)
@@ -216,65 +227,9 @@ export default function InstitutionRegister() {
       setEmailError(isBn ? 'অনুগ্রহ করে সঠিক ইমেইল ঠিকানা দিন' : 'Please enter a valid email address')
       return
     }
-    setSendingCode(true)
     setEmailError('')
-
-    // Check if email already exists in the database
-    try {
-      const check = await authApi.checkEmail(email)
-      if (!check.available) {
-        setSendingCode(false)
-        setEmailError(
-          check.error ||
-          (isBn ? 'এই ইমেইলটি ইতিমধ্যে নিবন্ধিত রয়েছে। অনুগ্রহ করে অন্য ইমেইল ব্যবহার করুন।' : 'This email is already registered. Please use another email.')
-        )
-        return
-      }
-    } catch {
-      // Continue if network check fails
-    }
-
-    const code = Array.from({ length: 6 }, () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[Math.floor(Math.random() * 36)]).join('')
-    setEmailCode(code)
-    const result = await sendVerificationCode(email, code)
-    setSendingCode(false)
-    if (result.success && !result.simulated) {
-      setEmailSent(true)
-      setResendTimer(60)
-      setEmailError('')
-    } else {
-      // Email not sent — do not expose demo code
-      setEmailSent(false)
-      setEmailCode('')
-      setResendTimer(0)
-      setEmailError(
-        result.error ||
-        (isBn ? 'যাচাইকরণ ইমেইল পাঠানো সম্ভব হয়নি। অনুগ্রহ করে পুনরায় চেষ্টা করুন।' : 'Failed to send verification email. Please try again.')
-      )
-    }
+    await sendNeonOtp(email)
   }
-
-  // Resend countdown
-  useEffect(() => {
-    if (resendTimer <= 0) return
-    const id = setInterval(() => setResendTimer((t) => t - 1), 1000)
-    return () => clearInterval(id)
-  }, [resendTimer])
-
-  // Auto-verify when 6 digits entered
-  useEffect(() => {
-    if (emailCodeInput.length === 6 && !emailVerified && emailSent) {
-      const timer = setTimeout(() => {
-        if (emailCodeInput.toUpperCase() === emailCode) {
-          setEmailVerified(true)
-          setEmailError('')
-        } else {
-          setEmailError(isBn ? 'ভুল কোড' : 'Invalid code')
-        }
-      }, 300)
-      return () => clearTimeout(timer)
-    }
-  }, [emailCodeInput, emailVerified, emailSent, emailCode, isBn])
 
   const handleCreate = async () => {
     setCreateSubmitting(true)
@@ -308,6 +263,7 @@ export default function InstitutionRegister() {
         brandColor: form.brandColor || undefined,
         adminEmail: form.adminEmail.trim().toLowerCase(),
         adminPassword: form.adminPassword,
+        verificationToken: verificationToken || undefined,
         startTime: '07:30',
         endTime: '14:30',
         sessions: ['2025-26'],
@@ -813,7 +769,7 @@ export default function InstitutionRegister() {
                       <div className={`flex-1 flex items-center h-12 px-4 rounded-xl border transition-all duration-200 ${emailVerified ? 'border-[var(--green)]/30' : isDark ? 'border-white/10 bg-white/[0.03] hover:border-white/15' : 'border-[var(--border)] bg-[var(--bg-secondary)] hover:border-[var(--border)]/80'}`}>
                         <Mail size={16} className={`shrink-0 mr-2.5 ${emailVerified ? 'text-[var(--green)]' : isDark ? 'text-white/25' : 'text-[var(--text-muted)]'}`} />
                         <input type="email" value={form.adminEmail}
-                          onChange={(e) => { set('adminEmail', e.target.value); setEmailSent(false); setEmailVerified(false); setEmailCode(''); setEmailError('') }}
+                          onChange={(e) => { set('adminEmail', e.target.value); resetEmailOtp() }}
                           placeholder="admin@school.edu.bd" disabled={emailVerified}
                           className={`flex-1 bg-transparent border-none outline-none text-[0.875rem] ${isDark ? 'text-white placeholder:text-white/20' : 'text-[var(--text-primary)] placeholder:text-[var(--text-muted)]'} disabled:opacity-50`} />
                         {emailVerified && (
@@ -843,6 +799,15 @@ export default function InstitutionRegister() {
                         <p className="text-[0.75rem] text-[var(--text-muted)] text-center">
                           {isBn ? `${form.adminEmail}-এ ৬ ডিজিট কোড পাঠানো হয়েছে` : `A 6-digit code was sent to ${form.adminEmail}`}
                         </p>
+                        {demoCodeHint && (
+                          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[0.75rem] flex items-center justify-between">
+                            <span>{isBn ? 'ডেমো কোড:' : 'Demo code:'} <strong>{demoCodeHint}</strong></span>
+                            <button type="button" onClick={() => setEmailCodeInput(demoCodeHint)}
+                              className="px-2 py-0.5 rounded text-[0.6875rem] font-semibold bg-amber-500/20 border-none cursor-pointer">
+                              {isBn ? 'পূরণ' : 'Fill'}
+                            </button>
+                          </div>
+                        )}
                         <OtpInput length={6} value={emailCodeInput} onChange={setEmailCodeInput} isDark={isDark} />
                         {emailCodeInput.length < 6 && (
                           <p className="text-[0.75rem] text-[var(--text-muted)] text-center">

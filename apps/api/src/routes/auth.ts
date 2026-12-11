@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { fromNodeHeaders } from 'better-auth/node'
 import {
   requireAuth,
+  optionalAuth,
   type AuthenticatedRequest,
   SESSION_COOKIE,
   CSRF_COOKIE,
@@ -22,6 +23,8 @@ import { uploadBase64Media } from '../lib/media-helper.js'
 import { auth, authPool, BETTER_AUTH_SESSION_COOKIES } from '../lib/better-auth.js'
 import {
   clearSuperAdminLockout,
+  deleteNeonVerification,
+  getNeonVerification,
   getSuperAdminLockout,
   issueBetterAuthSession,
   recordSuperAdminFailure,
@@ -30,7 +33,7 @@ import {
   syncUserToNeonAuth,
   upsertNeonVerification,
 } from '../lib/neonAuthSync.js'
-import { sendOtpEmail } from '../lib/mailer.js'
+import { sendOtpEmail, sendSecurityNotificationEmail } from '../lib/mailer.js'
 import { timingSafeStringEqual } from '../lib/secretCrypto.js'
 import { RESERVED_LOGIN_PATHS, sealLoginPath, unsealLoginPath } from '../lib/loginPathCrypto.js'
 import { EnvIntegrityError, readEnvLoginPath, syncLoginPathToEnv } from '../lib/envLoginPathSync.js'
@@ -84,6 +87,7 @@ const registerInstitutionSchema = z.object({
   logo: z.string().optional().or(z.literal('')).nullable(),
   adminEmail: z.string().email('Invalid admin email').max(254),
   adminPassword: z.string().min(8, 'Password must be at least 8 characters').max(128),
+  verificationToken: z.string().max(2048).optional(),
   // Package is the registrant's plan *choice* only — it is whitelisted below
   // and never grants status/billing/caps. The monetization fields (status,
   // plan enforcement, paymentStatus, billingCycle, maxStudents, maxTeachers)
@@ -104,6 +108,7 @@ const superAdminUpdateSchema = z.object({
   password: z.string().min(8).max(128).optional(),
   currentPassword: z.string().min(1).max(128).optional(),
   emailVerified: z.boolean().optional(),
+  verificationToken: z.string().max(2048).optional(),
 })
 
 const updateCredentialsSchema = z.object({
@@ -111,13 +116,28 @@ const updateCredentialsSchema = z.object({
   password: z.string().min(6).max(128).optional(),
   currentPassword: z.string().min(1).max(128).optional(),
   emailVerified: z.boolean().optional(),
+  verificationToken: z.string().max(2048).optional(),
 })
 
 const resetPasswordSchema = z.object({
   email: z.string().email().max(254),
   newPassword: z.string().min(8).max(128),
-  code: z.string().min(4).max(12),
+  code: z.string().min(4).max(12).optional(),
+  verificationToken: z.string().max(2048).optional(),
   emailVerified: z.boolean().optional(),
+})
+
+const verificationPurposeSchema = z.enum(['registration', 'email_change', 'password_change'])
+
+const sendVerificationOtpSchema = z.object({
+  email: z.string().email().max(254),
+  purpose: verificationPurposeSchema,
+})
+
+const verifyOtpSchema = z.object({
+  email: z.string().email().max(254),
+  code: z.string().min(4).max(12),
+  purpose: z.enum(['registration', 'email_change', 'password_change', 'reset']),
 })
 
 const emailLoginSchema = z.object({
@@ -328,6 +348,169 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
     skip: () => process.env.VITEST === 'true',
     message: { error: 'Too many login path updates, please try again later' },
   })
+
+  type OtpVerificationPurpose = 'registration' | 'email_change' | 'password_change' | 'reset'
+
+  async function isEmailAvailableForRegistration(email: string): Promise<{ available: boolean; error?: string }> {
+    const existingUser = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, role: true, schoolId: true },
+    })
+    if (!existingUser) return { available: true }
+    if (existingUser.role === 'super_admin') {
+      return { available: false, error: 'This email is reserved for system administration' }
+    }
+    if (existingUser.schoolId) {
+      const activeSchool = await prisma.school.findUnique({
+        where: { id: existingUser.schoolId },
+        select: { id: true },
+      })
+      if (activeSchool) {
+        return { available: false, error: 'Admin email is already registered to an institution' }
+      }
+    }
+    return { available: true }
+  }
+
+  async function verifyOtpChallenge(
+    storeKey: string,
+    cleanCode: string
+  ): Promise<{ ok: true } | { ok: false; error: string }> {
+    const memEntry = loginOtpStore.get(storeKey)
+    if (memEntry) {
+      if (memEntry.expiresAt < Date.now()) {
+        loginOtpStore.delete(storeKey)
+        await deleteNeonVerification(storeKey).catch(() => {})
+        return { ok: false, error: 'Verification code expired' }
+      }
+      if (!timingSafeStringEqual(memEntry.code.trim().toUpperCase(), cleanCode)) {
+        memEntry.attempts++
+        if (memEntry.attempts >= 5) {
+          loginOtpStore.delete(storeKey)
+          await deleteNeonVerification(storeKey).catch(() => {})
+          return { ok: false, error: 'Too many invalid attempts. Please request a new code.' }
+        }
+        return { ok: false, error: 'Invalid verification code' }
+      }
+      return { ok: true }
+    }
+
+    const neonVal = await getNeonVerification(storeKey).catch(() => null)
+    if (neonVal && timingSafeStringEqual(neonVal.trim().toUpperCase(), cleanCode)) {
+      return { ok: true }
+    }
+    if (neonVal) {
+      loginOtpStore.set(storeKey, {
+        code: neonVal.trim().toUpperCase(),
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        attempts: 1,
+      })
+    }
+    return { ok: false, error: 'Invalid or expired verification code' }
+  }
+
+  async function issueVerifiedEmailToken(
+    email: string,
+    purpose: OtpVerificationPurpose,
+    userId?: string
+  ): Promise<string> {
+    const jti = randomUUID()
+    const verifiedKey = `verified:${purpose}:${email}`
+    loginOtpStore.set(verifiedKey, {
+      code: jti,
+      expiresAt: Date.now() + 15 * 60 * 1000,
+      attempts: 0,
+    })
+    await upsertNeonVerification(verifiedKey, jti, 15).catch((err) => {
+      console.warn('[auth] neon_auth.verification verified token sync failed:', err)
+    })
+    return jwt.sign(
+      {
+        type: 'neon_email_verified',
+        purpose,
+        email,
+        jti,
+        ...(userId ? { userId } : {}),
+      },
+      jwtSecret,
+      { expiresIn: 900 }
+    )
+  }
+
+  async function verifyAndConsumeEmailToken(
+    token: string,
+    expectedEmail: string,
+    expectedPurpose: OtpVerificationPurpose,
+    expectedUserId?: string
+  ): Promise<boolean> {
+    try {
+      const decoded = jwt.verify(token, jwtSecret) as {
+        type?: string
+        purpose?: string
+        email?: string
+        jti?: string
+        userId?: string
+      }
+      if (
+        decoded.type !== 'neon_email_verified' ||
+        decoded.purpose !== expectedPurpose ||
+        decoded.email !== expectedEmail ||
+        !decoded.jti
+      ) {
+        return false
+      }
+      if (expectedUserId && decoded.userId && decoded.userId !== expectedUserId) {
+        return false
+      }
+
+      const verifiedKey = `verified:${expectedPurpose}:${expectedEmail}`
+      const memEntry = loginOtpStore.get(verifiedKey)
+      let storedJti: string | null = memEntry && memEntry.expiresAt > Date.now() ? memEntry.code : null
+      if (!storedJti) {
+        storedJti = await getNeonVerification(verifiedKey).catch(() => null)
+      }
+      if (!storedJti || !timingSafeStringEqual(storedJti, decoded.jti)) {
+        return false
+      }
+      loginOtpStore.delete(verifiedKey)
+      await deleteNeonVerification(verifiedKey).catch(() => {})
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function verifyCredentialReauth(opts: {
+    user: User
+    currentPassword?: string
+    verificationToken?: string
+    wantsEmail: boolean
+    targetEmail: string | null
+    wantsPassword: boolean
+  }): Promise<{ ok: true } | { ok: false; status: number; error: string; reason?: string }> {
+    if (opts.currentPassword) {
+      const valid = await verify(opts.user.passwordHash, opts.currentPassword)
+      if (!valid) {
+        return { ok: false, status: 403, error: 'Current password is incorrect', reason: 'current_password_invalid' }
+      }
+      return { ok: true }
+    }
+    if (opts.verificationToken) {
+      const expectedPurpose: OtpVerificationPurpose = opts.wantsEmail ? 'email_change' : 'password_change'
+      const expectedEmail = (opts.wantsEmail && opts.targetEmail ? opts.targetEmail : opts.user.email).trim().toLowerCase()
+      const validToken = await verifyAndConsumeEmailToken(
+        opts.verificationToken,
+        expectedEmail,
+        expectedPurpose,
+        opts.user.id
+      )
+      if (!validToken) {
+        return { ok: false, status: 400, error: 'Email verification is invalid or expired. Please verify again.' }
+      }
+      return { ok: true }
+    }
+    return { ok: false, status: 400, error: 'Current password or email verification is required' }
+  }
 
   /**
    * Verify super-admin secret login path candidate dynamically against encrypted database record or fallback .env.
@@ -918,32 +1101,8 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       if (!email || !email.includes('@')) {
         return res.status(400).json({ available: false, error: 'Valid email address is required' })
       }
-
-      const existingUser = await prisma.user.findUnique({
-        where: { email },
-        select: { id: true, role: true, schoolId: true },
-      })
-
-      if (!existingUser) {
-        return res.json({ available: true })
-      }
-
-      if (existingUser.role === 'super_admin') {
-        return res.json({ available: false, error: 'This email is reserved for system administration' })
-      }
-
-      if (existingUser.schoolId) {
-        const activeSchool = await prisma.school.findUnique({
-          where: { id: existingUser.schoolId },
-          select: { id: true, name: true },
-        })
-        if (activeSchool) {
-          return res.json({ available: false, error: 'Admin email is already registered to an institution' })
-        }
-      }
-
-      // Orphan user without an active school -> available for re-registration
-      return res.json({ available: true })
+      const check = await isEmailAvailableForRegistration(email)
+      return res.json(check)
     } catch (err) {
       console.error('[auth] check-email failed:', err instanceof Error ? err.message : err)
       res.status(500).json({ available: false, error: 'Internal server error' })
@@ -951,10 +1110,149 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
   })
 
   /**
+   * Send verification OTP stored in Neon `neon_auth.verification` and delivered via backend SMTP.
+   * Replaces legacy client-side EmailJS OTP generation for registration, email change, and password change.
+   */
+  router.post(
+    '/send-verification-otp',
+    optionalAuth(prisma, jwtSecret),
+    requireTrustedOrigin(corsOrigin),
+    loginLimiter,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const parsed = sendVerificationOtpSchema.safeParse(req.body)
+        if (!parsed.success) {
+          return res.status(400).json({ error: 'Valid email address and purpose are required' })
+        }
+
+        const purpose = parsed.data.purpose
+        let targetEmail = parsed.data.email.trim().toLowerCase()
+
+        if (purpose === 'registration') {
+          const check = await isEmailAvailableForRegistration(targetEmail)
+          if (!check.available) {
+            return res.status(409).json({ error: check.error || 'Email is already registered' })
+          }
+        } else {
+          if (!req.userId) {
+            return res.status(401).json({ error: 'Authentication required' })
+          }
+          const currentUser = await prisma.user.findUnique({
+            where: { id: req.userId },
+            select: { id: true, email: true, isActive: true },
+          })
+          if (!currentUser || !currentUser.isActive) {
+            return res.status(401).json({ error: 'Authentication required' })
+          }
+          if (purpose === 'password_change') {
+            targetEmail = currentUser.email.trim().toLowerCase()
+          } else if (purpose === 'email_change') {
+            if (targetEmail === currentUser.email.trim().toLowerCase()) {
+              return res.status(400).json({ error: 'New email must be different from current email' })
+            }
+            const clash = await prisma.user.findUnique({ where: { email: targetEmail }, select: { id: true } })
+            if (clash && clash.id !== currentUser.id) {
+              return res.status(409).json({ error: 'This email is already in use by another account' })
+            }
+          }
+        }
+
+        const code = Math.floor(100000 + Math.random() * 900000).toString()
+        const storeKey = `otp:${purpose}:${targetEmail}`
+
+        loginOtpStore.set(storeKey, {
+          code,
+          expiresAt: Date.now() + 10 * 60 * 1000,
+          attempts: 0,
+        })
+        await upsertNeonVerification(storeKey, code, 10).catch((err) => {
+          console.warn('[auth] neon_auth.verification send-verification-otp sync failed:', err)
+        })
+
+        const emailSent = await sendOtpEmail(targetEmail, code, purpose).catch(() => false)
+        const isProd = process.env.NODE_ENV === 'production' && process.env.VITEST !== 'true'
+
+        if (isProd && !emailSent) {
+          loginOtpStore.delete(storeKey)
+          await deleteNeonVerification(storeKey).catch(() => {})
+          return res.status(503).json({
+            error: 'Failed to send verification email. Please verify SMTP settings or try again.',
+          })
+        }
+
+        audit({
+          action: 'auth.verification_otp.sent',
+          actorId: req.userId,
+          actorRole: req.userRole,
+          outcome: 'success',
+          detail: { email: targetEmail, purpose, emailSent, provider: 'neon_auth_verification' },
+        })
+
+        const exposeDevOtp = !isProd && !emailSent
+        res.json({
+          success: true,
+          emailSent,
+          message: emailSent ? 'Verification code sent to email' : 'Verification code generated',
+          ...(exposeDevOtp ? { code, demoCode: code } : {}),
+        })
+      } catch (err) {
+        console.error('[auth] send-verification-otp failed:', err instanceof Error ? err.message : err)
+        res.status(500).json({ error: 'Failed to send verification code' })
+      }
+    }
+  )
+
+  /**
+   * Verify a 6-digit OTP against Neon `neon_auth.verification` and issue a short-lived signed verificationToken.
+   */
+  router.post(
+    '/verify-otp',
+    optionalAuth(prisma, jwtSecret),
+    requireTrustedOrigin(corsOrigin),
+    loginLimiter,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const parsed = verifyOtpSchema.safeParse(req.body)
+        if (!parsed.success) {
+          return res.status(400).json({ error: 'Valid email, code, and purpose are required' })
+        }
+
+        const email = parsed.data.email.trim().toLowerCase()
+        const cleanCode = parsed.data.code.trim().toUpperCase()
+        const purpose = parsed.data.purpose
+
+        if ((purpose === 'email_change' || purpose === 'password_change') && !req.userId) {
+          return res.status(401).json({ error: 'Authentication required' })
+        }
+
+        const storeKey = purpose === 'reset' ? `reset:${email}` : `otp:${purpose}:${email}`
+        const check = await verifyOtpChallenge(storeKey, cleanCode)
+        if (!check.ok) {
+          return res.status(400).json({ error: check.error })
+        }
+
+        // Consume single-use OTP once verified; downstream submit endpoint checks the signed verificationToken in Neon.
+        loginOtpStore.delete(storeKey)
+        await deleteNeonVerification(storeKey).catch(() => {})
+
+        const verificationToken = await issueVerifiedEmailToken(email, purpose, req.userId)
+        res.json({
+          success: true,
+          verified: true,
+          verificationToken,
+        })
+      } catch (err) {
+        console.error('[auth] verify-otp failed:', err instanceof Error ? err.message : err)
+        res.status(500).json({ error: 'Verification failed' })
+      }
+    }
+  )
+
+  /**
    * Institution Registration — creates a new School tenant and its primary
    * School Admin user atomically in the database.
    */
-  router.post('/register-institution', requireTrustedOrigin(corsOrigin), loginLimiter, async (req: Request, res: Response) => {
+  router.post('/register-institution', optionalAuth(prisma, jwtSecret), requireTrustedOrigin(corsOrigin), loginLimiter, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const parsed = registerInstitutionSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -966,6 +1264,25 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         return res.status(400).json({ error: 'Subdomain or slug is required' })
       }
       const adminEmail = parsed.data.adminEmail.trim().toLowerCase()
+
+      if (parsed.data.verificationToken) {
+        const tokenValid = await verifyAndConsumeEmailToken(
+          parsed.data.verificationToken,
+          adminEmail,
+          'registration'
+        )
+        if (!tokenValid) {
+          return res.status(400).json({
+            error: 'Email verification is invalid or expired. Please verify your email again.',
+            code: 'INVALID_EMAIL_VERIFICATION',
+          })
+        }
+      } else if (process.env.NODE_ENV === 'production' && process.env.VITEST !== 'true' && req.userRole !== 'super_admin') {
+        return res.status(400).json({
+          error: 'Email verification is required before registering an institution.',
+          code: 'EMAIL_VERIFICATION_REQUIRED',
+        })
+      }
 
       // Check subdomain uniqueness
       const existingSchool = await prisma.school.findFirst({
@@ -1199,7 +1516,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       if (!parsed.success) {
         return res.status(400).json({ error: 'Validation failed', details: parsed.error.errors })
       }
-      const { email, password, currentPassword, emailVerified } = parsed.data
+      const { email, password, currentPassword, verificationToken } = parsed.data
 
       const superAdmin =
         (await prisma.user.findFirst({ where: { id: req.userId, role: 'super_admin' } })) ??
@@ -1208,27 +1525,29 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         return res.status(404).json({ error: 'Super admin not configured' })
       }
 
-      // Any credential change — password OR email — requires re-authentication
-      // with the current password (verified once below).
       const wantsPassword = password !== undefined
       const wantsEmail = email !== undefined && email.toLowerCase() !== superAdmin.email
+      const targetEmail = wantsEmail ? email!.trim().toLowerCase() : null
       if (wantsPassword || wantsEmail) {
-        if (currentPassword) {
-          const valid = await verify(superAdmin.passwordHash, currentPassword)
-          if (!valid) {
+        const reauth = await verifyCredentialReauth({
+          user: superAdmin,
+          currentPassword,
+          verificationToken,
+          wantsEmail,
+          targetEmail,
+          wantsPassword,
+        })
+        if (!reauth.ok) {
+          if (reauth.reason) {
             audit({
               action: 'auth.super_admin.update',
               actorId: req.userId,
               actorRole: req.userRole,
               outcome: 'failure',
-              detail: { reason: 'current_password_invalid' },
+              detail: { reason: reauth.reason },
             })
-            return res.status(403).json({ error: 'Current password is incorrect' })
           }
-        } else {
-          if (!emailVerified) {
-            return res.status(400).json({ error: 'Current password or email verification is required' })
-          }
+          return res.status(reauth.status).json({ error: reauth.error })
         }
       }
 
@@ -1307,6 +1626,12 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         outcome: 'success',
         detail: { emailChanged: wantsEmail, passwordChanged: wantsPassword },
       })
+      if (wantsEmail && target) {
+        void sendSecurityNotificationEmail(superAdmin.email, 'email_changed', target).catch(() => {})
+      }
+      if (wantsPassword) {
+        void sendSecurityNotificationEmail(target ?? superAdmin.email, 'password_changed').catch(() => {})
+      }
       res.json({ success: true, email: target ?? superAdmin.email })
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -1441,7 +1766,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       if (!parsed.success) {
         return res.status(400).json({ error: 'Validation failed', details: parsed.error.errors })
       }
-      const { email, password, currentPassword, emailVerified } = parsed.data
+      const { email, password, currentPassword, verificationToken } = parsed.data
 
       const user = await prisma.user.findUnique({
         where: { id: req.userId! },
@@ -1458,25 +1783,26 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         return res.json({ success: true, user: toPublicUser(user) })
       }
 
-      // Password change or email change verification:
-      // If current password provided, verify it against previous password
-      if (currentPassword) {
-        const valid = await verify(user.passwordHash, currentPassword)
-        if (!valid) {
+      const targetEmailPreview = wantsEmail ? email!.trim().toLowerCase() : null
+      const reauth = await verifyCredentialReauth({
+        user,
+        currentPassword,
+        verificationToken,
+        wantsEmail,
+        targetEmail: targetEmailPreview,
+        wantsPassword,
+      })
+      if (!reauth.ok) {
+        if (reauth.reason) {
           audit({
             action: 'auth.credentials.update',
             actorId: req.userId,
             actorRole: req.userRole,
             outcome: 'failure',
-            detail: { reason: 'current_password_invalid' },
+            detail: { reason: reauth.reason },
           })
-          return res.status(403).json({ error: 'Current password is incorrect' })
         }
-      } else {
-        // If current password is not provided, must have verified via email OTP
-        if (!emailVerified) {
-          return res.status(400).json({ error: 'Current password or email verification is required' })
-        }
+        return res.status(reauth.status).json({ error: reauth.error })
       }
 
       let targetEmail: string | null = null
@@ -1537,6 +1863,12 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         outcome: 'success',
         detail: { emailChanged: wantsEmail, passwordChanged: wantsPassword },
       })
+      if (wantsEmail && targetEmail) {
+        void sendSecurityNotificationEmail(user.email, 'email_changed', targetEmail).catch(() => {})
+      }
+      if (wantsPassword) {
+        void sendSecurityNotificationEmail(targetEmail ?? user.email, 'password_changed').catch(() => {})
+      }
 
       res.json({ success: true, user: toPublicUser(updatedUser) })
     } catch (err) {
@@ -1622,45 +1954,22 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       if (!parsed.success) {
         return res.status(400).json({ error: 'Validation failed', details: parsed.error.errors })
       }
-      const { email, newPassword, code } = parsed.data
+      const { email, newPassword, code, verificationToken } = parsed.data
       const targetEmail = email.trim().toLowerCase()
-      const cleanCode = code.trim().toUpperCase()
+      const cleanCode = code ? code.trim().toUpperCase() : ''
 
       let otpVerified = false
       const resetKey = `reset:${targetEmail}`
-      const memEntry = loginOtpStore.get(resetKey)
-      if (memEntry) {
-        if (memEntry.expiresAt < Date.now()) {
-          loginOtpStore.delete(resetKey)
-          return res.status(400).json({ error: 'Verification code expired' })
-        }
-        const expectedBuf = Buffer.from(memEntry.code.trim().toUpperCase())
-        const providedBuf = Buffer.from(cleanCode)
-        if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
-          memEntry.attempts++
-          if (memEntry.attempts >= 5) {
-            loginOtpStore.delete(resetKey)
-            return res.status(400).json({ error: 'Too many invalid attempts. Please request a new code.' })
-          }
-          return res.status(400).json({ error: 'Invalid verification code' })
+
+      if (verificationToken) {
+        otpVerified = await verifyAndConsumeEmailToken(verificationToken, targetEmail, 'reset')
+      }
+      if (!otpVerified && cleanCode) {
+        const check = await verifyOtpChallenge(resetKey, cleanCode)
+        if (!check.ok) {
+          return res.status(400).json({ error: check.error })
         }
         otpVerified = true
-      } else {
-        try {
-          const neonRes = await authPool.query(
-            `SELECT value FROM neon_auth.verification WHERE identifier = $1 AND "expiresAt" > NOW() ORDER BY "createdAt" DESC LIMIT 1`,
-            [resetKey]
-          )
-          if (neonRes.rows.length > 0) {
-            const expectedBuf = Buffer.from(String(neonRes.rows[0].value).trim().toUpperCase())
-            const providedBuf = Buffer.from(cleanCode)
-            if (expectedBuf.length === providedBuf.length && timingSafeEqual(expectedBuf, providedBuf)) {
-              otpVerified = true
-            }
-          }
-        } catch {
-          /* neon_auth optional in local/test */
-        }
       }
 
       if (!otpVerified) {
@@ -1684,11 +1993,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       }
 
       loginOtpStore.delete(resetKey)
-      try {
-        await authPool.query(`DELETE FROM neon_auth.verification WHERE identifier = $1`, [resetKey])
-      } catch {
-        /* ignore */
-      }
+      await deleteNeonVerification(resetKey).catch(() => {})
 
       const newHash = await hash(newPassword, ARGON2_OPTIONS)
 
@@ -1713,6 +2018,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         actorRole: user.role,
         outcome: 'success',
       })
+      void sendSecurityNotificationEmail(targetEmail, 'password_changed').catch(() => {})
 
       res.json({ success: true })
     } catch (err) {
