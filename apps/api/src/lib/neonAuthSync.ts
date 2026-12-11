@@ -373,3 +373,23 @@ export async function clearSuperAdminLockout(
     // ignore in minimal unit-test mocks
   }
 }
+
+/**
+ * Store a single-use verification token/OTP in `neon_auth.verification` using
+ * separate parameterized statements (`pg` rejects multi-statement prepared queries).
+ */
+export async function upsertNeonVerification(
+  identifier: string,
+  value: string,
+  ttlMinutes = 10,
+  pool: Pool = authPool
+): Promise<void> {
+  if (!process.env.DATABASE_URL) return
+  await pool.query(`DELETE FROM neon_auth.verification WHERE identifier = $1`, [identifier])
+  await pool.query(
+    `INSERT INTO neon_auth.verification ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt")
+     VALUES (gen_random_uuid(), $1, $2, NOW() + ($3 * INTERVAL '1 minute'), NOW(), NOW())`,
+    [identifier, value, ttlMinutes]
+  )
+}
+

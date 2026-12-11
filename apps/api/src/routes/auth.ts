@@ -28,6 +28,7 @@ import {
   revokeUserNeonAuthSessions,
   syncSchoolToNeonAuth,
   syncUserToNeonAuth,
+  upsertNeonVerification,
 } from '../lib/neonAuthSync.js'
 import { sendOtpEmail } from '../lib/mailer.js'
 import { timingSafeStringEqual } from '../lib/secretCrypto.js'
@@ -403,12 +404,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
           // Store in Better Auth / Neon Auth verification table (strictly scoped to super_admin_verify:<email>)
           try {
-            await authPool.query(
-              `DELETE FROM neon_auth.verification WHERE identifier = $1;
-               INSERT INTO neon_auth.verification ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt")
-               VALUES (gen_random_uuid(), $1, $2, NOW() + INTERVAL '10 minutes', NOW(), NOW());`,
-              [saIdentifier, `${challengeId}:${verificationCode}`]
-            )
+            await upsertNeonVerification(saIdentifier, `${challengeId}:${verificationCode}`, 10)
           } catch (neonErr) {
             console.warn('[auth] neon_auth.verification insert fallback:', neonErr instanceof Error ? neonErr.message : neonErr)
           }
@@ -1594,12 +1590,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
       // Store in neon_auth.verification table
       try {
-        await authPool.query(
-          `DELETE FROM neon_auth.verification WHERE identifier = $1;
-           INSERT INTO neon_auth.verification ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt")
-           VALUES (gen_random_uuid(), $1, $2, NOW() + INTERVAL '10 minutes', NOW(), NOW());`,
-          [`reset:${email}`, code]
-        )
+        await upsertNeonVerification(`reset:${email}`, code, 10)
       } catch (err) {
         console.warn('[auth] neon_auth.verification send-reset-otp fallback:', err)
       }
@@ -1791,12 +1782,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
           attempts: 0,
         })
         try {
-          await authPool.query(
-            `DELETE FROM neon_auth.verification WHERE identifier = $1;
-             INSERT INTO neon_auth.verification ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt")
-             VALUES (gen_random_uuid(), $1, $2, NOW() + INTERVAL '10 minutes', NOW(), NOW());`,
-            [saIdentifier, `${challengeId}:${code}`]
-          )
+          await upsertNeonVerification(saIdentifier, `${challengeId}:${code}`, 10)
         } catch (err) {
           console.warn('[auth] neon_auth.verification send-login-otp sync failed:', err)
         }
@@ -1807,12 +1793,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
           attempts: 0,
         })
         try {
-          await authPool.query(
-            `DELETE FROM neon_auth.verification WHERE identifier = $1;
-             INSERT INTO neon_auth.verification ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt")
-             VALUES (gen_random_uuid(), $1, $2, NOW() + INTERVAL '10 minutes', NOW(), NOW());`,
-            [email, code]
-          )
+          await upsertNeonVerification(email, code, 10)
         } catch (err) {
           console.warn('[auth] neon_auth.verification send-login-otp sync failed:', err)
         }

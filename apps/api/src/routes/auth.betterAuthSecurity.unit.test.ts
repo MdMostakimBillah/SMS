@@ -6,6 +6,7 @@ import { hash } from '@node-rs/argon2'
 import type { PrismaClient } from '@prisma/client'
 import { createApp } from '../app.js'
 import { authRouter } from './auth.js'
+import { upsertNeonVerification } from '../lib/neonAuthSync.js'
 
 const JWT_SECRET = 'test-better-auth-security-secret-32c'
 const PASSWORD = 'StrongPassword!2026'
@@ -301,5 +302,30 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
       .send({ email: 'admin@suspended.edu', code })
     expect(suspendedEmailLogin.status).toBe(403)
     expect(suspendedEmailLogin.body.code).toBe('INSTITUTION_SUSPENDED')
+  })
+
+  it('upsertNeonVerification uses separate single-statement parameterized queries (safe for node-postgres)', async () => {
+    const prevDbUrl = process.env.DATABASE_URL
+    process.env.DATABASE_URL = 'postgresql://mock/db'
+    const queries: Array<{ sql: string; params: unknown[] }> = []
+    const mockPool = {
+      query: async (sql: string, params: unknown[]) => {
+        if (sql.includes(';')) {
+          throw new Error('cannot insert multiple commands into a prepared statement')
+        }
+        queries.push({ sql, params })
+        return { rows: [], rowCount: 1 }
+      },
+    } as any
+
+    try {
+      await upsertNeonVerification('super_admin_verify:super@edutech.local', 'chal-1:654321', 10, mockPool)
+      expect(queries).toHaveLength(2)
+      expect(queries[0].sql).toMatch(/^DELETE FROM neon_auth\.verification/)
+      expect(queries[1].sql).toMatch(/^INSERT INTO neon_auth\.verification/)
+      expect(queries[1].params).toEqual(['super_admin_verify:super@edutech.local', 'chal-1:654321', 10])
+    } finally {
+      process.env.DATABASE_URL = prevDbUrl
+    }
   })
 })
