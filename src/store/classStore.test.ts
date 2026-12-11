@@ -289,7 +289,7 @@ describe('classStore actions', () => {
     )
   })
 
-  it('in local_computer mode, syncFromServer hydrates from localStorage without calling server API', async () => {
+  it('in local_computer mode, syncFromServer hydrates from localStorage and syncs with Provider Cloud DB (dual persistence)', async () => {
     sessionStorage.setItem('edutech_storage_mode', 'local_computer')
     sessionStorage.setItem('edutech_inst_slug', 'test-slug')
     useClassStore.setState({
@@ -312,11 +312,42 @@ describe('classStore actions', () => {
       })
     )
     vi.mocked(classesApi.get).mockClear()
+    vi.mocked(classesApi.update).mockClear()
+    vi.mocked(classesApi.get).mockResolvedValueOnce({ classes: [], routines: [], sessions: ['2025-26'] })
+    vi.mocked(classesApi.update).mockResolvedValueOnce({ success: true })
 
     await useClassStore.getState().syncFromServer('test-slug')
-    expect(classesApi.get).not.toHaveBeenCalled()
+    expect(classesApi.get).toHaveBeenCalledWith('test-slug', '2025-26')
+    expect(classesApi.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        classes: expect.arrayContaining([expect.objectContaining({ id: 'LOC-1' })]),
+      })
+    )
     expect(useClassStore.getState().classes).toHaveLength(1)
     expect(useClassStore.getState().classes[0].id).toBe('LOC-1')
+  })
+
+  it('in local_computer mode, syncFromServer preserves localStorage data when offline / API unreachable', async () => {
+    sessionStorage.setItem('edutech_storage_mode', 'local_computer')
+    sessionStorage.setItem('edutech_inst_slug', 'offline-slug')
+    localStorage.setItem(
+      'edutech-classes_offline-slug',
+      JSON.stringify({
+        state: {
+          classes: [{ id: 'OFF-1', name: 'Offline Class', sections: [] }],
+          routines: [],
+          sessionClasses: { '2025-26': [{ id: 'OFF-1', name: 'Offline Class', sections: [] }] },
+          sessionRoutines: { '2025-26': [] },
+          institution: { currentSession: '2025-26', storageMode: 'local_computer' },
+        },
+      })
+    )
+    vi.mocked(classesApi.get).mockRejectedValueOnce(new Error('Network offline'))
+
+    await useClassStore.getState().syncFromServer('offline-slug')
+    expect(useClassStore.getState().classes).toHaveLength(1)
+    expect(useClassStore.getState().classes[0].id).toBe('OFF-1')
+    expect(useClassStore.getState().serverSynced).toBe(true)
   })
 
   it('in local_computer mode, creating new session and switching isolates session classes and routines in localStorage', () => {
@@ -545,11 +576,12 @@ describe('classStore actions', () => {
     expect(useClassStore.getState().routines[0].periodDurations).toEqual([45, 40, 40])
   })
 
-  it('local_computer mode persists routines locally without server calls and hydrates from sessionRoutines', async () => {
+  it('local_computer mode persists routines locally AND syncs to Provider Cloud DB and hydrates from sessionRoutines', async () => {
     sessionStorage.setItem('edutech_inst_slug', 'local-pc-school')
     sessionStorage.setItem('edutech_storage_mode_local-pc-school', 'local_computer')
     sessionStorage.setItem('edutech_storage_mode', 'local_computer')
     vi.clearAllMocks()
+    vi.mocked(classesApi.update).mockResolvedValue({ success: true })
 
     useClassStore.getState().setRoutineSlot('CLS-2', 1, 2, {
       subjectId: 'SUB-ENG',
@@ -563,7 +595,11 @@ describe('classStore actions', () => {
       periodDurations: [50, 50],
     })
     flushClassServerSync()
-    expect(classesApi.update).not.toHaveBeenCalled()
+    expect(classesApi.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        routines: expect.arrayContaining([expect.objectContaining({ classId: 'CLS-2', sectionId: 'SEC-B' })]),
+      })
+    )
 
     const savedRaw = localStorage.getItem('edutech-classes_local-pc-school')
     expect(savedRaw).toBeTruthy()
@@ -583,13 +619,116 @@ describe('classStore actions', () => {
         version: 7,
       })
     )
+    vi.mocked(classesApi.get).mockResolvedValueOnce({ classes: [], routines: [], sessions: ['2025-26'] })
 
     await useClassStore.getState().syncFromServer('local-pc-school')
-    expect(classesApi.get).not.toHaveBeenCalled()
+    expect(classesApi.get).toHaveBeenCalledWith('local-pc-school', '2025-26')
     expect(useClassStore.getState().routines).toHaveLength(1)
     expect(useClassStore.getState().routines[0].periods[1][2]).toEqual(
       expect.objectContaining({ subjectId: 'SUB-ENG', sectionId: 'SEC-B' })
     )
     expect(useClassStore.getState().routines[0].periodDurations).toEqual([50, 50])
+  })
+
+  it('mapSchoolToInstitutionSettings preserves local PC logo & banner when server returns null even if current.slug is unset', () => {
+    sessionStorage.setItem('edutech_inst_slug', 'msc')
+    const current = {
+      ...useClassStore.getState().institution,
+      name: 'Magnet Smart Coaching',
+      logo: 'data:image/webp;base64,LOCAL_LOGO',
+      banner: 'data:image/webp;base64,LOCAL_BANNER',
+      storageMode: 'local_computer',
+    }
+    const mapped = mapSchoolToInstitutionSettings(
+      {
+        id: 'school-msc',
+        domain: 'msc',
+        name: 'Magnet Smart Coaching',
+        logo: null,
+        banner: null,
+        storageMode: 'local_computer',
+      },
+      current
+    )
+    expect(mapped.slug).toBe('msc')
+    expect(mapped.logo).toBe('data:image/webp;base64,LOCAL_LOGO')
+    expect(mapped.banner).toBe('data:image/webp;base64,LOCAL_BANNER')
+
+    // When server returns R2 media URLs, they are adopted
+    const mappedWithServerMedia = mapSchoolToInstitutionSettings(
+      {
+        id: 'school-msc',
+        domain: 'msc',
+        name: 'Magnet Smart Coaching',
+        logo: '/api/media/public/logo-123',
+        banner: '/api/media/public/banner-456',
+        storageMode: 'local_computer',
+      },
+      current
+    )
+    expect(mappedWithServerMedia.logo).toBe('/api/media/public/logo-123')
+    expect(mappedWithServerMedia.banner).toBe('/api/media/public/banner-456')
+  })
+
+  it('mapSchoolToInstitutionSettings preserves local_computer mode & images when public response omits storageMode', () => {
+    sessionStorage.setItem('edutech_inst_slug', 'msc-omitted')
+    sessionStorage.setItem('edutech_storage_mode_msc-omitted', 'local_computer')
+    const current = {
+      ...useClassStore.getState().institution,
+      slug: 'msc-omitted',
+      domain: 'msc-omitted',
+      name: 'Magnet Smart Coaching',
+      logo: 'data:image/webp;base64,LOCAL_LOGO_KEEP',
+      banner: 'data:image/webp;base64,LOCAL_BANNER_KEEP',
+      storageMode: 'local_computer',
+    }
+    const mapped = mapSchoolToInstitutionSettings(
+      {
+        id: 'school-msc',
+        domain: 'msc-omitted',
+        name: 'Magnet Smart Coaching',
+        logo: null,
+        banner: null,
+        storageMode: undefined,
+      },
+      current
+    )
+    expect(mapped.storageMode).toBe('local_computer')
+    expect(mapped.logo).toBe('data:image/webp;base64,LOCAL_LOGO_KEEP')
+    expect(mapped.banner).toBe('data:image/webp;base64,LOCAL_BANNER_KEEP')
+  })
+
+  it('syncFromServer hydrates institution logo/banner from localStorage even when classes are empty', async () => {
+    sessionStorage.setItem('edutech_inst_slug', 'empty-cls-school')
+    sessionStorage.setItem('edutech_storage_mode_empty-cls-school', 'local_computer')
+    localStorage.setItem(
+      'edutech-classes_empty-cls-school',
+      JSON.stringify({
+        state: {
+          classes: [],
+          routines: [],
+          sessionClasses: {},
+          sessionRoutines: {},
+          institution: {
+            slug: 'empty-cls-school',
+            name: 'Empty Classes School',
+            logo: 'data:image/webp;base64,LOGO_ONLY',
+            banner: 'data:image/webp;base64,BANNER_ONLY',
+            storageMode: 'local_computer',
+            currentSession: '2025-26',
+            sessions: ['2025-26'],
+          },
+        },
+      })
+    )
+    vi.mocked(classesApi.get).mockResolvedValueOnce({
+      classes: [],
+      routines: [],
+      sessions: ['2025-26'],
+    })
+
+    await useClassStore.getState().syncFromServer('empty-cls-school')
+    expect(useClassStore.getState().institution.logo).toBe('data:image/webp;base64,LOGO_ONLY')
+    expect(useClassStore.getState().institution.banner).toBe('data:image/webp;base64,BANNER_ONLY')
   })
 })

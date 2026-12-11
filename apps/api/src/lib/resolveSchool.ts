@@ -101,8 +101,15 @@ export async function resolveTargetSchool<T extends Prisma.SchoolSelect | undefi
   const targetIdentifier = querySchoolId || querySlug
 
   if (targetIdentifier) {
+    const lowerTarget = targetIdentifier.toLowerCase()
     const school = await prisma.school.findFirst({
-      where: { OR: [{ id: targetIdentifier }, { domain: targetIdentifier }] },
+      where: {
+        OR: [
+          { id: targetIdentifier },
+          { domain: targetIdentifier },
+          ...(lowerTarget !== targetIdentifier ? [{ domain: lowerTarget }] : []),
+        ],
+      },
       ...(select ? { select } : {}),
     })
     if (school) return school

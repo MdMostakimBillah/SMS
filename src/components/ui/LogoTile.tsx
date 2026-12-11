@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
 import { BrandLogo } from './BrandLogo'
-import { resolveMediaUrl } from '@/lib/api'
+import { useMediaSrc } from '@/hooks/useMediaSrc'
 
 interface Props {
   /** Institution logo URL. Missing or broken URLs fall back to the EduTech brand mark. */
@@ -16,18 +15,14 @@ interface Props {
  * Square logo tile used in the sidebar brand area.
  *
  * - Institution logos are letterboxed (`object-contain`) so they are never cropped.
- * - A broken/missing URL falls back to the brand mark instead of an empty tile.
+ * - A broken/missing URL falls back to the local cache, then the brand mark.
  * - The mark fills the tile instead of being a fixed px size, so it stays in
  *   proportion with the surrounding text on large displays (which scale the
  *   root font-size).
  */
 export function LogoTile({ src, alt = 'Logo', className = 'w-10 h-10', rounded = 'rounded-lg' }: Props) {
-  const [failed, setFailed] = useState(false)
-
-  // A new URL (e.g. institution switch) gets a fresh chance before we mark it failed.
-  useEffect(() => { setFailed(false) }, [src])
-
-  const showImg = !!src && !failed
+  const { displaySrc, hasImage, onError } = useMediaSrc(src, 'logo')
+  const showImg = Boolean(src) && hasImage
 
   return (
     <div
@@ -36,10 +31,10 @@ export function LogoTile({ src, alt = 'Logo', className = 'w-10 h-10', rounded =
     >
       {showImg ? (
         <img
-          src={resolveMediaUrl(src as string)}
+          src={displaySrc}
           alt={alt}
           referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
+          onError={onError}
           className="w-full h-full object-contain p-1"
         />
       ) : (

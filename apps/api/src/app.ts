@@ -72,7 +72,11 @@ export function createApp({ prisma, jwtSecret, corsOrigin, storage = null, licen
     callback(null, false)
   }
 
-  app.use(helmet())
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  )
   app.use(compression())
   app.use(cors({ origin: corsDelegate, credentials: true }))
   app.use('/api/storage-requests', express.json({ limit: '50mb' }))

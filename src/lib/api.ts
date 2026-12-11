@@ -46,14 +46,17 @@ export function resolveApiBase(): string {
  */
 export function resolveMediaUrl(url: string | null | undefined): string {
   if (!url) return ''
-  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
-    return url
+  const trimmed = url.trim()
+  if (!trimmed) return ''
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+    return trimmed
   }
-  const base = resolveApiBase()
-  if (url.startsWith('/api/') && base) {
-    return `${base.replace(/\/+$/, '')}${url}`
+  const normalized = trimmed.startsWith('api/') ? `/${trimmed}` : trimmed
+  const base = normalized.startsWith('/api/media/') ? API_BASE : resolveApiBase()
+  if (normalized.startsWith('/api/') && base) {
+    return `${base.replace(/\/+$/, '')}${normalized}`
   }
-  return url
+  return normalized
 }
 
 /** Reads the readable double-submit CSRF cookie set by the backend. */
@@ -226,6 +229,9 @@ export interface PublicSchool {
   addressBn?: string | null
   sessions?: string | null
   breaks?: string | null
+  subjects?: Array<{ id?: string; name: string; nameBn?: string | null }>
+  classesData?: string | null
+  routinesData?: string | null
   package?: string
   status?: string
   plan?: string
@@ -256,6 +262,50 @@ export interface AccountInfo {
   avatar: string | null
   isActive: boolean
   createdAt: string
+}
+
+function mapRawPublicSchool(raw: any, slug: string): PublicSchool {
+  return {
+    id: raw.id || `INST-${slug}`,
+    name: raw.name,
+    nameBn: raw.nameBn || null,
+    brandName: raw.brandName || null,
+    brandColor: raw.brandColor || null,
+    banner: raw.banner || null,
+    bannerPosition: raw.bannerPosition || null,
+    motto: raw.motto || null,
+    mottoBn: raw.mottoBn || null,
+    eiin: raw.eiin || null,
+    website: raw.website || null,
+    addressBn: raw.addressBn || null,
+    sessions: raw.sessions || null,
+    breaks: raw.breaks || null,
+    ...(Array.isArray(raw.subjects) ? { subjects: raw.subjects } : {}),
+    ...(raw.classesData !== undefined ? { classesData: raw.classesData } : {}),
+    ...(raw.routinesData !== undefined ? { routinesData: raw.routinesData } : {}),
+    package: raw.package || raw.plan || 'Basic',
+    plan: raw.plan || raw.package || 'basic',
+    status: raw.status || 'active',
+    expiresAt: raw.expiresAt || null,
+    maxStudents: raw.maxStudents,
+    maxTeachers: raw.maxTeachers,
+    paymentStatus: raw.paymentStatus || 'paid',
+    billingCycle: raw.billingCycle || 'monthly',
+    // Preserve undefined when public endpoint omits internal storageMode so local_computer mode is never clobbered
+    storageMode: raw.storageMode || undefined,
+    serverUrl: raw.serverUrl ?? undefined,
+    folderName: raw.folderName ?? undefined,
+    storageBytes: raw.storageBytes ?? 0,
+    mediaCount: raw.mediaCount ?? 0,
+    domain: raw.domain || raw.slug || slug,
+    slug: raw.slug || raw.domain || slug,
+    email: raw.email || null,
+    phone: raw.phone || null,
+    address: raw.address || null,
+    logo: raw.logo || null,
+    startTime: raw.startTime || '07:30',
+    endTime: raw.endTime || '14:30',
+  }
 }
 
 export const authApi = {
@@ -410,99 +460,36 @@ export const authApi = {
 
   getPublicSchool: async (slug: string) => {
     try {
-      const res = await apiRequest<any>(`/api/schools/public/${encodeURIComponent(slug)}`)
+      const res = await apiRequest<any>(`/api/schools/public/${encodeURIComponent(slug)}`, { useProviderCloud: true })
       const raw = res?.school || (res?.name ? res : null)
       if (raw) {
-        return {
-          school: {
-            id: raw.id || `INST-${slug}`,
-            name: raw.name,
-            nameBn: raw.nameBn || null,
-            brandName: raw.brandName || null,
-            brandColor: raw.brandColor || null,
-            banner: raw.banner || null,
-            bannerPosition: raw.bannerPosition || null,
-            motto: raw.motto || null,
-            mottoBn: raw.mottoBn || null,
-            eiin: raw.eiin || null,
-            website: raw.website || null,
-            addressBn: raw.addressBn || null,
-            sessions: raw.sessions || null,
-            breaks: raw.breaks || null,
-            package: raw.package || raw.plan || 'Basic',
-            plan: raw.plan || raw.package || 'basic',
-            status: raw.status || 'active',
-            expiresAt: raw.expiresAt || null,
-            maxStudents: raw.maxStudents,
-            maxTeachers: raw.maxTeachers,
-            paymentStatus: raw.paymentStatus || 'paid',
-            billingCycle: raw.billingCycle || 'monthly',
-            storageMode: raw.storageMode || 'cloud',
-            serverUrl: raw.serverUrl || '',
-            folderName: raw.folderName || '',
-            storageBytes: raw.storageBytes ?? 0,
-            mediaCount: raw.mediaCount ?? 0,
-            domain: raw.domain || raw.slug || slug,
-            slug: raw.slug || raw.domain || slug,
-            email: raw.email || null,
-            phone: raw.phone || null,
-            address: raw.address || null,
-            logo: raw.logo || null,
-            startTime: raw.startTime || '07:30',
-            endTime: raw.endTime || '14:30',
-          } as PublicSchool,
-        }
+        return { school: mapRawPublicSchool(raw, slug) }
       }
     } catch {
       try {
-        const res2 = await apiRequest<any>(`/api/institutions/${encodeURIComponent(slug)}`)
+        const res2 = await apiRequest<any>(`/api/institutions/${encodeURIComponent(slug)}`, { useProviderCloud: true })
         const raw2 = res2?.school || (res2?.name ? res2 : null)
         if (raw2) {
-          return {
-            school: {
-              id: raw2.id || `INST-${slug}`,
-              name: raw2.name,
-              nameBn: raw2.nameBn || null,
-              brandName: raw2.brandName || null,
-              brandColor: raw2.brandColor || null,
-              banner: raw2.banner || null,
-              bannerPosition: raw2.bannerPosition || null,
-              motto: raw2.motto || null,
-              mottoBn: raw2.mottoBn || null,
-              eiin: raw2.eiin || null,
-              website: raw2.website || null,
-              addressBn: raw2.addressBn || null,
-              sessions: raw2.sessions || null,
-              breaks: raw2.breaks || null,
-              package: raw2.package || raw2.plan || 'Basic',
-              plan: raw2.plan || raw2.package || 'basic',
-              status: raw2.status || 'active',
-              expiresAt: raw2.expiresAt || null,
-              maxStudents: raw2.maxStudents,
-              maxTeachers: raw2.maxTeachers,
-              paymentStatus: raw2.paymentStatus || 'paid',
-              billingCycle: raw2.billingCycle || 'monthly',
-              storageMode: raw2.storageMode || 'cloud',
-              serverUrl: raw2.serverUrl || '',
-              folderName: raw2.folderName || '',
-              storageBytes: raw2.storageBytes ?? 0,
-              mediaCount: raw2.mediaCount ?? 0,
-              domain: raw2.domain || raw2.slug || slug,
-              slug: raw2.slug || raw2.domain || slug,
-              email: raw2.email || null,
-              phone: raw2.phone || null,
-              address: raw2.address || null,
-              logo: raw2.logo || null,
-              startTime: raw2.startTime || '07:30',
-              endTime: raw2.endTime || '14:30',
-            } as PublicSchool,
-          }
+          return { school: mapRawPublicSchool(raw2, slug) }
         }
       } catch {
         /* not found */
       }
     }
     return { school: null }
+  },
+
+  getSchool: async (slugOrId: string) => {
+    try {
+      const res = await apiRequest<any>(`/api/schools/${encodeURIComponent(slugOrId)}`, { useProviderCloud: true })
+      const raw = res?.school || (res?.name ? res : null)
+      if (raw) {
+        return { school: mapRawPublicSchool(raw, slugOrId) }
+      }
+    } catch {
+      /* fall back to public endpoint */
+    }
+    return authApi.getPublicSchool(slugOrId)
   },
 
   checkSubdomain: async (slug: string): Promise<boolean> => {
@@ -584,6 +571,7 @@ export const authApi = {
     return apiRequest<{ success: boolean; school?: any }>(`/api/schools/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: data,
+      useProviderCloud: true,
     })
   },
 
@@ -852,7 +840,7 @@ export const classesApi = {
     }
     if (session) params.set('session', session)
     const q = params.toString() ? `?${params.toString()}` : ''
-    return apiRequest<ClassesResponse>(`/api/classes${q}`)
+    return apiRequest<ClassesResponse>(`/api/classes${q}`, { useProviderCloud: true })
   },
   update: (data: {
     classes?: any[]
@@ -880,6 +868,7 @@ export const classesApi = {
     }>(`/api/classes${params}`, {
       method: 'PUT',
       body,
+      useProviderCloud: true,
     })
   },
   updateRoutines: (routines: any[], schoolId?: string) => {
@@ -888,6 +877,7 @@ export const classesApi = {
     return apiRequest<{ success: boolean; routines?: any[] }>(`/api/classes/routines${params}`, {
       method: 'PUT',
       body: { routines, schoolId: fallbackSlug || undefined },
+      useProviderCloud: true,
     })
   },
 }

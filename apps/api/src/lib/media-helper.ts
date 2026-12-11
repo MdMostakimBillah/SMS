@@ -3,8 +3,25 @@ import type { PrismaClient } from '@prisma/client'
 import type { MediaStorage } from '../storage.js'
 import { matchesSignature } from '../routes/media.js'
 
-const ALLOWED_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const
+const ALLOWED_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const
 const MAX_BASE64_MEDIA_BYTES = 5 * 1024 * 1024 // 5 MB
+
+export class MediaUploadError extends Error {
+  status: number
+  constructor(message: string, status = 400) {
+    super(message)
+    this.name = 'MediaUploadError'
+    this.status = status
+  }
+}
+
+function matchesImageSignature(buffer: Buffer, mime: string): boolean {
+  if (mime === 'image/gif') {
+    const hdr = buffer.subarray(0, 6).toString('ascii')
+    return hdr === 'GIF87a' || hdr === 'GIF89a'
+  }
+  return matchesSignature(buffer, mime)
+}
 
 /**
  * Uploads a base64 dataUrl (e.g. data:image/png;base64,...) directly to Cloudflare R2
@@ -26,46 +43,56 @@ export async function uploadBase64Media(
     return dataUrl
   }
 
+  const matches = dataUrl.match(/^data:([A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+)(?:;[^,]*)?;base64,([\s\S]+)$/)
+  if (!matches || matches.length !== 3) {
+    throw new MediaUploadError('Invalid base64 image payload')
+  }
+  const mime = matches[1].toLowerCase()
+  if (!ALLOWED_IMAGE_MIMES.includes(mime as any)) {
+    throw new MediaUploadError(`Unsupported image MIME type: ${mime}`)
+  }
+
+  const buffer = Buffer.from(matches[2].replace(/\s+/g, ''), 'base64')
+  if (buffer.length === 0 || buffer.length > MAX_BASE64_MEDIA_BYTES) {
+    throw new MediaUploadError('Image size is out of allowed bounds (max 5 MB)')
+  }
+
+  if (!matchesImageSignature(buffer, mime)) {
+    throw new MediaUploadError(`Image signature does not match declared MIME type: ${mime}`)
+  }
+
+  const ext =
+    mime === 'image/jpeg'
+      ? '.jpg'
+      : mime === 'image/webp'
+        ? '.webp'
+        : mime === 'image/gif'
+          ? '.gif'
+          : '.png'
+  const mediaId = randomUUID()
+  const objectKey = `schools/${schoolId}/${category}/${mediaId}${ext}`
+
   try {
-    const matches = dataUrl.match(/^data:([A-Za-z-+/]+);base64,(.+)$/)
-    if (!matches || matches.length !== 3) {
-      return dataUrl
-    }
-    const mime = matches[1].toLowerCase()
-    if (!ALLOWED_IMAGE_MIMES.includes(mime as any)) {
-      console.warn(`[media-helper] rejected upload: unsupported MIME type ${mime}`)
-      return null
-    }
-
-    const buffer = Buffer.from(matches[2], 'base64')
-    if (buffer.length === 0 || buffer.length > MAX_BASE64_MEDIA_BYTES) {
-      console.warn(`[media-helper] rejected upload: size ${buffer.length} out of allowed bounds`)
-      return null
-    }
-
-    if (!matchesSignature(buffer, mime)) {
-      console.warn(`[media-helper] rejected upload: signature mismatch for MIME ${mime}`)
-      return null
-    }
-
-    const ext = mime === 'image/jpeg' ? '.jpg' : mime === 'image/webp' ? '.webp' : '.png'
-    const mediaId = randomUUID()
-    const objectKey = `schools/${schoolId}/${category}/${mediaId}${ext}`
-
     await storage.put(objectKey, buffer, mime)
 
-    // Persist media metadata in PostgreSQL
-    await prisma.mediaObject.create({
-      data: {
-        id: mediaId,
-        schoolId,
-        category,
-        objectKey,
-        fileName: `${category}_${mediaId}${ext}`,
-        mimeType: mime,
-        sizeBytes: buffer.length,
-      },
-    }).catch((err: any) => console.warn('[media-helper] could not record mediaObject in db:', err))
+    // Persist media metadata in PostgreSQL; never return a streaming URL without a DB row
+    try {
+      await prisma.mediaObject.create({
+        data: {
+          id: mediaId,
+          schoolId,
+          category,
+          objectKey,
+          fileName: `${category}_${mediaId}${ext}`,
+          mimeType: mime,
+          sizeBytes: buffer.length,
+        },
+      })
+    } catch (dbErr) {
+      console.warn('[media-helper] could not record mediaObject in db, falling back to inline data URL:', dbErr)
+      await storage.delete(objectKey).catch(() => {})
+      return dataUrl
+    }
 
     return `/api/media/public/${mediaId}`
   } catch (err) {

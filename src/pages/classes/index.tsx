@@ -19,17 +19,77 @@ import { useAdmissionStore } from '@/store/admissionStore'
 import { useAuth } from '@/contexts/AuthContext'
 import { authApi } from '@/lib/api'
 import { getSlug, flushPendingWrites } from '@/lib/storage'
+import { cacheLocalMedia, getCachedLocalMedia, removeCachedLocalMedia } from '@/lib/mediaCache'
 import { flushVaultWrites } from '@/lib/vault/vault'
 import { setLocalStorageMode } from '@/lib/storageMode'
 import { applyThemeColors } from '@/hooks/useThemeColors'
 import { useAppStore } from '@/store/appStore'
 import { useSuperAdminStore } from '@/store/superAdminStore'
-import { SkeletonCards } from '@/components/ui/Skeleton'
+import { SkeletonCards, SkeletonInstitution, SkeletonTable } from '@/components/ui/Skeleton'
 import ClassesTab from './ClassesTab'
 import InstitutionTab from './tabs/InstitutionTab'
 import RoutineTab from './tabs/RoutineTab'
 
 const VALID_CLASS_TABS = ['institution', 'classes', 'routine'] as const
+
+function buildSchoolSyncPayload(
+  form: any,
+  storeSnapshot: ReturnType<typeof useClassStore.getState>,
+  opts?: { includeStorageMode?: boolean }
+) {
+  const brandColor = form.lightColors?.brand || '#6366f1'
+  const hasClassPayload =
+    storeSnapshot.serverSynced ||
+    storeSnapshot.classes.length > 0 ||
+    Object.values(storeSnapshot.sessionClasses || {}).some((list) => Array.isArray(list) && list.length > 0)
+  const hasRoutinePayload =
+    storeSnapshot.serverSynced ||
+    storeSnapshot.routines.length > 0 ||
+    Object.values(storeSnapshot.sessionRoutines || {}).some((list) => Array.isArray(list) && list.length > 0)
+
+  return {
+    name: form.name,
+    nameBn: form.nameBn,
+    brandName: form.brandName,
+    brandColor,
+    logo: form.logo,
+    banner: form.banner,
+    bannerPosition: JSON.stringify(form.bannerPosition || { x: 0, y: 0 }),
+    motto: form.motto,
+    mottoBn: form.mottoBn,
+    eiin: form.eiin,
+    phone: form.phone,
+    email: form.email,
+    address: form.address,
+    addressBn: form.addressBn,
+    website: form.website,
+    startTime: form.startTime,
+    endTime: form.endTime,
+    sessions: JSON.stringify(form.sessions || []),
+    breaks: JSON.stringify(form.breaks || []),
+    subjects: form.subjects || [],
+    ...(opts?.includeStorageMode ? { storageMode: form.storageMode || 'cloud' } : {}),
+    serverUrl: form.serverUrl || '',
+    folderName: form.folderName || '',
+    ...(hasClassPayload
+      ? {
+          classes: {
+            sessionClasses: storeSnapshot.sessionClasses,
+            classes: storeSnapshot.classes,
+            currentSession: form.currentSession || storeSnapshot.institution.currentSession,
+          },
+        }
+      : {}),
+    ...(hasRoutinePayload
+      ? {
+          routines: {
+            sessionRoutines: storeSnapshot.sessionRoutines,
+            routines: storeSnapshot.routines,
+          },
+        }
+      : {}),
+  }
+}
 
 export default function ClassesPage() {
   const navigate = useNavigate()
@@ -70,11 +130,16 @@ export default function ClassesPage() {
     breaks: institution.breaks?.length > 0 ? institution.breaks : [{ id: 'BRK-1', label: 'Tiffin', start: '11:00', end: '11:30' }],
   }))
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [loadingInstitution, setLoadingInstitution] = useState(false)
   const [expandedMode, setExpandedMode] = useState<'light' | 'dark' | null>(null)
   const [newSessionInput, setNewSessionInput] = useState('')
   const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
   const sliderRef = useRef<HTMLDivElement>(null)
   const lastFetchedSlugRef = useRef<string | null>(null)
+  const editingInstRef = useRef(editingInst)
+  editingInstRef.current = editingInst
+  const autoBackfilledRef = useRef<string | null>(null)
 
   const tabs = useMemo(() => [
     { id: 'institution' as const, icon: Settings, label: isBn ? 'প্রতিষ্ঠান' : 'Institution' },
@@ -96,39 +161,117 @@ export default function ClassesPage() {
     }
   }, [tabs, activeTab])
 
-  // Sync instForm when store institution changes
+  // Sync instForm when store institution changes (never clobber active edits)
   useEffect(() => {
+    if (editingInst) return
     setInstForm((prev: any) => ({
       ...prev,
       ...institution,
       breaks: institution.breaks?.length > 0 ? institution.breaks : prev.breaks,
     }))
-  }, [institution])
+  }, [institution, editingInst])
 
   // Fetch institution data and classes/routines from database on mount if available
   useEffect(() => {
+    let active = true
     const viewingId = useSuperAdminStore.getState().viewingInstitutionId || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_viewing_id') : null)
     const slug = (user?.role === 'super_admin' && viewingId) ? viewingId : (getSlug() || user?.subdomain || (user?.schoolId ? String(user.schoolId) : null) || viewingId)
     if (slug) {
-      if (lastFetchedSlugRef.current === slug) return
-      lastFetchedSlugRef.current = slug
+      const fetchKey = `${slug}:${user?.role || 'anon'}:${user?.schoolId || ''}`
+      if (lastFetchedSlugRef.current === fetchKey) return
+      lastFetchedSlugRef.current = fetchKey
 
-      authApi
-        .getPublicSchool(slug)
-        .then((res) => {
+      setLoadingInstitution(true)
+      const pendingInstKey = `edutech_pending_inst_sync_${slug}`
+      const hasPendingInstSync = typeof localStorage !== 'undefined' && localStorage.getItem(pendingInstKey) === '1'
+      const fetcher = user ? authApi.getSchool(slug) : authApi.getPublicSchool(slug)
+
+      fetcher
+        .then(async (res) => {
+          if (!active) return
           if (res?.school) {
-            const mapped = mapSchoolToInstitutionSettings(res.school, useClassStore.getState().institution)
-            updateInstitution(mapped)
-            setInstForm((prev: any) => ({ ...prev, ...mapped }))
+            const prevInst = useClassStore.getState().institution
+            const mapped = mapSchoolToInstitutionSettings(res.school, prevInst)
+
+            const canSyncCloud = user?.role === 'school_admin' || user?.role === 'super_admin'
+            const cachedLogo = getCachedLocalMedia(slug, 'logo')
+            const cachedBanner = getCachedLocalMedia(slug, 'banner')
+            const effectiveLocalLogo = prevInst?.logo || mapped.logo || cachedLogo
+            const effectiveLocalBanner = prevInst?.banner || mapped.banner || cachedBanner
+            const missingCloudLogo = !res.school.logo && Boolean(effectiveLocalLogo)
+            const missingCloudBanner = !res.school.banner && Boolean(effectiveLocalBanner)
+            const targetId =
+              (user?.role === 'super_admin' && viewingId)
+                ? viewingId
+                : (user?.schoolId || res.school.id || slug)
+
+            if (hasPendingInstSync && canSyncCloud && targetId) {
+              // Offline edits saved locally while disconnected: push full local institution profile to Provider Cloud DB first
+              try {
+                const snap = useClassStore.getState()
+                const offlineForm = {
+                  ...mapped,
+                  ...prevInst,
+                  logo: effectiveLocalLogo || '',
+                  banner: effectiveLocalBanner || '',
+                }
+                const syncRes = await authApi.updateSchool(targetId, buildSchoolSyncPayload(offlineForm, snap))
+                if (typeof localStorage !== 'undefined') localStorage.removeItem(pendingInstKey)
+                if (syncRes?.school) {
+                  const synced = mapSchoolToInstitutionSettings(syncRes.school, prevInst)
+                  updateInstitution(synced)
+                  if (!editingInstRef.current) {
+                    setInstForm((prev: any) => ({ ...prev, ...synced }))
+                  }
+                  return
+                }
+              } catch {
+                /* keep pending flag for next online attempt */
+              }
+            }
+
+            const hydratedMapped = {
+              ...mapped,
+              ...(missingCloudLogo ? { logo: effectiveLocalLogo } : {}),
+              ...(missingCloudBanner ? { banner: effectiveLocalBanner } : {}),
+            }
+            updateInstitution(hydratedMapped)
+            if (!editingInstRef.current) {
+              setInstForm((prev: any) => ({ ...prev, ...hydratedMapped }))
+            }
 
             // Apply theme colors dynamically
-            const brand = res.school.brandColor || '#6366f1'
+            const brand = res.school.brandColor || hydratedMapped.lightColors?.brand || '#6366f1'
             const currentTheme = useAppStore.getState().theme
             const isDark = currentTheme === 'dark' || (currentTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
             applyThemeColors(isDark ? generateDarkColors(brand) : generateLightColors(brand))
+
+            // Dual persistence backfill: if local PC storage has logo/banner missing in Provider Cloud DB, sync them up
+            if (canSyncCloud && targetId && (missingCloudLogo || missingCloudBanner) && autoBackfilledRef.current !== slug) {
+              autoBackfilledRef.current = slug
+              try {
+                const syncRes = await authApi.updateSchool(targetId, {
+                  ...(missingCloudLogo ? { logo: effectiveLocalLogo } : {}),
+                  ...(missingCloudBanner ? { banner: effectiveLocalBanner } : {}),
+                  bannerPosition: JSON.stringify(hydratedMapped.bannerPosition || { x: 0, y: 0 }),
+                })
+                if (syncRes?.school) {
+                  const synced = mapSchoolToInstitutionSettings(syncRes.school, useClassStore.getState().institution)
+                  updateInstitution(synced)
+                  if (!editingInstRef.current) {
+                    setInstForm((prev: any) => ({ ...prev, ...synced }))
+                  }
+                }
+              } catch {
+                /* ignore background backfill failure */
+              }
+            }
           }
         })
         .catch(() => {})
+        .finally(() => {
+          if (active) setLoadingInstitution(false)
+        })
     }
 
     // Load classes and routines from database, and teachers/subjects and students for capacity counts
@@ -136,6 +279,7 @@ export default function ClassesPage() {
     useTeacherStore.getState().syncFromServer().catch(() => {})
     useAdmissionStore.getState().syncFromServer().catch(() => {})
     return () => {
+      active = false
       flushPendingWrites()
       flushClassServerSync()
     }
@@ -154,6 +298,27 @@ export default function ClassesPage() {
   }, [classes.length, students, addClass, institution.startTime, institution.endTime])
 
   const handleSaveInstitution = async () => {
+    setSaveError(null)
+    const viewingId = useSuperAdminStore.getState().viewingInstitutionId || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_viewing_id') : null)
+    const targetSlug =
+      (user?.role === 'super_admin' && viewingId)
+        ? viewingId
+        : (getSlug() || user?.subdomain || instForm.slug || instForm.domain || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_inst_slug') : null) || '')
+    const prevStorageMode = institution.storageMode
+
+    if (targetSlug) {
+      if (instForm.logo && typeof instForm.logo === 'string' && instForm.logo.startsWith('data:image/')) {
+        cacheLocalMedia(targetSlug, 'logo', instForm.logo)
+      } else if (!instForm.logo) {
+        removeCachedLocalMedia(targetSlug, 'logo')
+      }
+      if (instForm.banner && typeof instForm.banner === 'string' && instForm.banner.startsWith('data:image/')) {
+        cacheLocalMedia(targetSlug, 'banner', instForm.banner)
+      } else if (!instForm.banner) {
+        removeCachedLocalMedia(targetSlug, 'banner')
+      }
+    }
+
     updateInstitution(instForm)
     setEditingInst(false)
     setSaved(true)
@@ -162,14 +327,12 @@ export default function ClassesPage() {
     await flushVaultWrites()
 
     try {
-      const viewingId = useSuperAdminStore.getState().viewingInstitutionId || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_viewing_id') : null)
       const targetId = (user?.role === 'super_admin' && viewingId)
         ? viewingId
         : (user?.schoolId || getSlug() || viewingId || sessionStorage.getItem('edutech_inst_slug'))
       if (targetId) {
         const brandColor = instForm.lightColors?.brand || '#6366f1'
-        const isLocalComp = instForm.storageMode === 'local_computer'
-        setLocalStorageMode(instForm.storageMode || 'cloud', instForm.serverUrl || '')
+        setLocalStorageMode(instForm.storageMode || prevStorageMode || 'cloud', instForm.serverUrl || '', targetSlug || undefined)
 
         const matchingInst = useSuperAdminStore.getState().institutions.find(
           (i) => i.id === targetId || i.slug === targetId || i.subdomain === targetId
@@ -181,50 +344,25 @@ export default function ClassesPage() {
           })
         }
 
-        const res = await authApi.updateSchool(targetId, {
-          name: instForm.name,
-          nameBn: instForm.nameBn,
-          brandName: instForm.brandName,
-          brandColor,
-          logo: instForm.logo,
-          banner: instForm.banner,
-          bannerPosition: JSON.stringify(instForm.bannerPosition || { x: 0, y: 0 }),
-          motto: instForm.motto,
-          mottoBn: instForm.mottoBn,
-          eiin: instForm.eiin,
-          phone: instForm.phone,
-          email: instForm.email,
-          address: instForm.address,
-          addressBn: instForm.addressBn,
-          website: instForm.website,
-          startTime: instForm.startTime,
-          endTime: instForm.endTime,
-          sessions: JSON.stringify(instForm.sessions || []),
-          breaks: JSON.stringify(instForm.breaks || []),
-          subjects: instForm.subjects || [],
-          storageMode: instForm.storageMode || 'cloud',
-          serverUrl: instForm.serverUrl || '',
-          folderName: instForm.folderName || '',
-          classes: isLocalComp
-            ? null
-            : {
-                sessionClasses: useClassStore.getState().sessionClasses,
-                classes: useClassStore.getState().classes,
-                currentSession: instForm.currentSession || useClassStore.getState().institution.currentSession,
-              },
-          routines: isLocalComp
-            ? null
-            : {
-                sessionRoutines: useClassStore.getState().sessionRoutines,
-                routines: useClassStore.getState().routines,
-              },
-        })
+        const storeSnapshot = useClassStore.getState()
+        const shouldSendStorageMode =
+          user?.role === 'super_admin' ||
+          (Boolean(instForm.storageMode) && instForm.storageMode !== prevStorageMode)
+
+        const res = await authApi.updateSchool(
+          targetId,
+          buildSchoolSyncPayload(instForm, storeSnapshot, { includeStorageMode: shouldSendStorageMode })
+        )
+
+        if (targetSlug && typeof localStorage !== 'undefined') {
+          localStorage.removeItem(`edutech_pending_inst_sync_${targetSlug}`)
+        }
 
         if (res?.school) {
           const mapped = mapSchoolToInstitutionSettings(res.school, instForm)
           updateInstitution(mapped)
           setInstForm(mapped)
-          setLocalStorageMode(mapped.storageMode || 'cloud', mapped.serverUrl || '')
+          setLocalStorageMode(mapped.storageMode || 'cloud', mapped.serverUrl || '', targetSlug || mapped.slug || undefined)
           useAppStore.getState().updateSettings({
             storageSettings: {
               ...(useAppStore.getState().settings?.storageSettings || { serverUrl: '', folderName: '' }),
@@ -259,8 +397,17 @@ export default function ClassesPage() {
           applyThemeColors(isDark ? mapped.darkColors : mapped.lightColors)
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to sync institution to database:', err)
+      if (targetSlug && typeof localStorage !== 'undefined') {
+        try { localStorage.setItem(`edutech_pending_inst_sync_${targetSlug}`, '1') } catch { /* ignore */ }
+      }
+      setSaveError(
+        err?.message ||
+          (isBn
+            ? 'লোকাল স্টোরেজে সংরক্ষিত হয়েছে, তবে প্রোভাইডার ক্লাউড ডাটাবেজে সিঙ্ক করতে সমস্যা হয়েছে।'
+            : 'Saved locally, but failed to sync to Provider Cloud database.')
+      )
     }
   }
 
@@ -329,20 +476,26 @@ export default function ClassesPage() {
 
       {/* Institution Tab */}
       {activeTab === 'institution' && (
-        <InstitutionTab
-          institution={institution}
-          instForm={instForm}
-          setInstForm={setInstForm}
-          editingInst={editingInst}
-          setEditingInst={setEditingInst}
-          saved={saved}
-          expandedMode={expandedMode}
-          setExpandedMode={setExpandedMode}
-          newSessionInput={newSessionInput}
-          setNewSessionInput={setNewSessionInput}
-          handleSaveInstitution={handleSaveInstitution}
-          isBn={isBn}
-        />
+        (loadingInstitution || syncing) && !institution.name ? (
+          <SkeletonInstitution />
+        ) : (
+          <InstitutionTab
+            institution={institution}
+            instForm={instForm}
+            setInstForm={setInstForm}
+            editingInst={editingInst}
+            setEditingInst={setEditingInst}
+            saved={saved}
+            expandedMode={expandedMode}
+            setExpandedMode={setExpandedMode}
+            newSessionInput={newSessionInput}
+            setNewSessionInput={setNewSessionInput}
+            handleSaveInstitution={handleSaveInstitution}
+            saveError={saveError}
+            loadingFromDb={loadingInstitution || syncing}
+            isBn={isBn}
+          />
+        )
       )}
 
       {/* Classes Tab */}
@@ -375,6 +528,12 @@ export default function ClassesPage() {
 
       {/* Routine Tab */}
       {activeTab === 'routine' && (
+        syncing && classes.length === 0 && routines.length === 0 ? (
+          <div className="space-y-4">
+            <div className="skeleton h-10 w-full rounded-lg" />
+            <SkeletonTable rows={6} columns={6} />
+          </div>
+        ) : (
         <>
           <div className="flex items-center gap-2 mb-3 py-2 px-3 rounded-lg bg-[var(--purple-light)] border border-[var(--purple)]">
             <CalendarDays size={14} className="text-[var(--purple)]" />
@@ -431,6 +590,7 @@ export default function ClassesPage() {
             isMobile={isMobile}
           />
         </>
+        )
       )}
 
     </div>

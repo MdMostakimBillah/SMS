@@ -34,7 +34,7 @@ import ColorSettings from '@/components/shared/ColorSettings'
 import { defaultThemeColors, defaultThemeColorsDark, useClassStore } from '@/store/classStore'
 import { useAppStore } from '@/store/appStore'
 import { applyThemeColors } from '@/hooks/useThemeColors'
-import { resolveMediaUrl } from '@/lib/api'
+import { useMediaSrc } from '@/hooks/useMediaSrc'
 import { CloudPermissionModal } from '@/components/shared/CloudPermissionModal'
 
 interface InstitutionTabProps {
@@ -49,11 +49,14 @@ interface InstitutionTabProps {
   newSessionInput: string
   setNewSessionInput: (v: string) => void
   handleSaveInstitution: () => void
+  saveError?: string | null
+  loadingFromDb?: boolean
   isBn: boolean
 }
 
 interface BannerPositionEditorProps {
   banner: string
+  slug?: string
   position: { x: number; y: number }
   onPositionChange: (pos: { x: number; y: number }) => void
   onUpload: (dataUrl: string) => void
@@ -61,11 +64,12 @@ interface BannerPositionEditorProps {
   isBn: boolean
 }
 
-function BannerPositionEditor({ banner, position, onPositionChange, onUpload, onRemove, isBn }: BannerPositionEditorProps) {
+function BannerPositionEditor({ banner, slug, position, onPositionChange, onUpload, onRemove, isBn }: BannerPositionEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 })
   const [posStart, setPosStart] = useState({ x: 0, y: 0 })
+  const { displaySrc: bannerSrc, hasImage: hasValidBanner, loaded: bannerLoaded, onLoad: onBannerLoad, onError: onBannerError, imgRef: bannerImgRef } = useMediaSrc(banner, 'banner', slug)
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     if (!banner) return
@@ -120,13 +124,20 @@ function BannerPositionEditor({ banner, position, onPositionChange, onUpload, on
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleMouseUp}
-        style={{ cursor: banner ? (isDragging ? 'grabbing' : 'grab') : 'default' }}
+        style={{ cursor: hasValidBanner ? (isDragging ? 'grabbing' : 'grab') : 'default' }}
       >
-        {banner && (
-          <img 
-            src={resolveMediaUrl(banner)} 
-            alt="Banner" 
-            className="w-full h-full object-cover pointer-events-none select-none"
+        {hasValidBanner && !bannerLoaded && (
+          <div className="skeleton absolute inset-0 !rounded-none" aria-hidden="true" />
+        )}
+        {hasValidBanner && (
+          <img
+            ref={bannerImgRef}
+            src={bannerSrc}
+            alt="Banner"
+            referrerPolicy="no-referrer"
+            onLoad={onBannerLoad}
+            onError={onBannerError}
+            className={`w-full h-full object-cover pointer-events-none select-none transition-opacity duration-200 ${bannerLoaded ? 'opacity-100' : 'opacity-0'}`}
             style={{
               objectPosition: `${50 + position.x}% ${50 + position.y}%`,
               transform: isDragging ? 'scale(1.02)' : 'scale(1)',
@@ -137,7 +148,7 @@ function BannerPositionEditor({ banner, position, onPositionChange, onUpload, on
         )}
         
         {/* Upload button overlay */}
-        {!banner && (
+        {!hasValidBanner && (
           <div className="absolute inset-0 flex items-center justify-center">
             <label className="flex items-center gap-2 py-2 px-4 rounded-lg bg-black/40 text-white text-sm cursor-pointer hover:bg-black/60 transition-colors">
               <Camera size={16} />
@@ -148,6 +159,7 @@ function BannerPositionEditor({ banner, position, onPositionChange, onUpload, on
                 className="hidden"
                 onChange={async (e) => {
                   const file = e.target.files?.[0]
+                  e.target.value = ''
                   if (!file) return
                   const result = await compressImageWithinLimit(file, { maxDim: 1280 })
                   if (!result.ok) {
@@ -162,7 +174,7 @@ function BannerPositionEditor({ banner, position, onPositionChange, onUpload, on
         )}
 
         {/* Drag indicator */}
-        {banner && !isDragging && (
+        {hasValidBanner && !isDragging && (
           <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1 rounded-md bg-black/50 text-white text-[0.625rem] pointer-events-none">
             <Move size={10} />
             {isBn ? 'টেনে সরান' : 'Drag to reposition'}
@@ -170,7 +182,7 @@ function BannerPositionEditor({ banner, position, onPositionChange, onUpload, on
         )}
 
         {/* Position indicator */}
-        {banner && (
+        {hasValidBanner && (
           <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/50 text-white text-[0.5625rem] pointer-events-none">
             {position.x}, {position.y}
           </div>
@@ -178,7 +190,7 @@ function BannerPositionEditor({ banner, position, onPositionChange, onUpload, on
       </div>
 
       {/* Banner controls */}
-      {banner && (
+      {hasValidBanner && (
         <div className="absolute top-2 right-2 flex gap-1.5">
           <label className="p-1.5 rounded-full bg-black/50 text-white hover:bg-black/70 transition-colors cursor-pointer">
             <Camera size={12} />
@@ -188,6 +200,7 @@ function BannerPositionEditor({ banner, position, onPositionChange, onUpload, on
               className="hidden"
               onChange={async (e) => {
                 const file = e.target.files?.[0]
+                e.target.value = ''
                 if (!file) return
                 const result = await compressImageWithinLimit(file, { maxDim: 1280 })
                 if (!result.ok) {
@@ -209,7 +222,7 @@ function BannerPositionEditor({ banner, position, onPositionChange, onUpload, on
       )}
 
       {/* Position reset button */}
-      {banner && (position.x !== 0 || position.y !== 0) && (
+      {hasValidBanner && (position.x !== 0 || position.y !== 0) && (
         <button
           type="button"
           onClick={() => onPositionChange({ x: 0, y: 0 })}
@@ -234,6 +247,8 @@ export default React.memo(function InstitutionTab({
   newSessionInput,
   setNewSessionInput,
   handleSaveInstitution,
+  saveError,
+  loadingFromDb = false,
   isBn,
 }: InstitutionTabProps) {
   const { canEdit } = usePermission()
@@ -247,6 +262,10 @@ export default React.memo(function InstitutionTab({
   const [quickSessionInput, setQuickSessionInput] = useState('')
   const [showQuickAdd, setShowQuickAdd] = useState(false)
   const restoreFileRef = useRef<HTMLInputElement>(null)
+  const instSlug = institution?.slug || institution?.domain
+  const viewBanner = useMediaSrc(institution?.banner, 'banner', instSlug)
+  const viewLogo = useMediaSrc(institution?.logo, 'logo', instSlug)
+  const editLogo = useMediaSrc(instForm?.logo, 'logo', instSlug)
 
   const handleQuickTelegramBackup = async () => {
     setBackupLoading(true)
@@ -330,12 +349,23 @@ export default React.memo(function InstitutionTab({
         <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
           <Building2 size={18} className="text-[var(--brand)]" />
           {isBn ? 'প্রতিষ্ঠানের তথ্য' : 'Institution Information'}
+          {loadingFromDb && (
+            <span
+              data-testid="institution-db-syncing"
+              className="skeleton inline-block h-4 w-20 rounded-full"
+              title={isBn ? 'ডাটাবেজ থেকে লোড হচ্ছে...' : 'Loading from database...'}
+            />
+          )}
         </div>
         {!editingInst ? (
           canEdit('classes.institution') && (
             <button
               onClick={() => {
-                setInstForm(() => ({ ...institution }))
+                setInstForm(() => ({
+                  ...institution,
+                  breaks: institution.breaks || [],
+                  sessions: institution.sessions?.length ? institution.sessions : ['2025-26'],
+                }))
                 setEditingInst(true)
               }}
               className="flex items-center gap-[0.3125rem] py-[0.375rem] px-3 rounded-[0.4375rem] bg-[var(--brand-light)] border border-[var(--brand)] text-[var(--brand)] text-xs cursor-pointer font-[inherit]"
@@ -370,22 +400,37 @@ export default React.memo(function InstitutionTab({
         )}
       </div>
 
+      {/* Cloud sync error banner */}
+      {saveError && (
+        <div className="mx-4 mt-3 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-500 text-xs flex items-center gap-2">
+          <AlertCircle size={14} className="shrink-0" />
+          <span>{saveError}</span>
+        </div>
+      )}
+
       {/* View Mode - Landing Page Style */}
       {!editingInst && (
         <div>
           {/* Banner */}
           <div className="relative h-48 bg-gradient-to-r from-[var(--brand)] to-[var(--brand-2)] overflow-hidden">
-            {institution.banner && (
-              <img 
-                src={resolveMediaUrl(institution.banner)} 
-                alt="Banner" 
-                className="w-full h-full object-cover"
+            {viewBanner.hasImage && !viewBanner.loaded && (
+              <div className="skeleton absolute inset-0 !rounded-none" aria-hidden="true" />
+            )}
+            {viewBanner.hasImage && (
+              <img
+                ref={viewBanner.imgRef}
+                src={viewBanner.displaySrc}
+                alt="Banner"
+                referrerPolicy="no-referrer"
+                onLoad={viewBanner.onLoad}
+                onError={viewBanner.onError}
+                className={`w-full h-full object-cover transition-opacity duration-200 ${viewBanner.loaded ? 'opacity-100' : 'opacity-0'}`}
                 style={{
                   objectPosition: `${50 + (institution.bannerPosition?.x || 0)}% ${50 + (institution.bannerPosition?.y || 0)}%`
                 }}
               />
             )}
-            {!institution.banner && (
+            {!viewBanner.hasImage && (
               <div className="absolute inset-0 flex items-center justify-center opacity-20">
                 <Image size={80} className="text-white" />
               </div>
@@ -397,9 +442,20 @@ export default React.memo(function InstitutionTab({
           <div className="relative px-5 pb-6">
             {/* Logo */}
             <div className="absolute -top-14 left-5">
-              <div className="w-28 h-28 rounded-2xl border-4 border-[var(--bg-primary)] bg-[var(--bg-secondary)] shadow-xl overflow-hidden">
-                {institution.logo ? (
-                  <img src={resolveMediaUrl(institution.logo)} alt="Logo" className="w-full h-full object-cover" />
+              <div className="relative w-28 h-28 rounded-2xl border-4 border-[var(--bg-primary)] bg-[var(--bg-secondary)] shadow-xl overflow-hidden">
+                {viewLogo.hasImage && !viewLogo.loaded && (
+                  <div className="skeleton absolute inset-1 !rounded-xl" aria-hidden="true" />
+                )}
+                {viewLogo.hasImage ? (
+                  <img
+                    ref={viewLogo.imgRef}
+                    src={viewLogo.displaySrc}
+                    alt="Logo"
+                    referrerPolicy="no-referrer"
+                    onLoad={viewLogo.onLoad}
+                    onError={viewLogo.onError}
+                    className={`w-full h-full object-contain p-1 transition-opacity duration-200 ${viewLogo.loaded ? 'opacity-100' : 'opacity-0'}`}
+                  />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center bg-[var(--brand-light)]">
                     <Building2 size={36} className="text-[var(--brand)]" />
@@ -768,6 +824,7 @@ export default React.memo(function InstitutionTab({
           {/* Banner Upload with Drag Positioning */}
           <BannerPositionEditor
             banner={instForm.banner}
+            slug={instSlug}
             position={instForm.bannerPosition || { x: 0, y: 0 }}
             onPositionChange={(pos) => setInstForm((p: any) => ({ ...p, bannerPosition: pos }))}
             onUpload={(dataUrl) => setInstForm((p: any) => ({ ...p, banner: dataUrl, bannerPosition: { x: 0, y: 0 } }))}
@@ -779,9 +836,20 @@ export default React.memo(function InstitutionTab({
           <div className="relative px-4">
             <div className="absolute -top-10 left-4">
               <div className="relative">
-                <div className="w-20 h-20 rounded-xl border-4 border-[var(--bg-primary)] bg-[var(--bg-secondary)] shadow-lg overflow-hidden">
-                  {instForm.logo ? (
-                    <img src={resolveMediaUrl(instForm.logo)} alt="Logo" className="w-full h-full object-cover" />
+                <div className="relative w-20 h-20 rounded-xl border-4 border-[var(--bg-primary)] bg-[var(--bg-secondary)] shadow-lg overflow-hidden">
+                  {editLogo.hasImage && !editLogo.loaded && (
+                    <div className="skeleton absolute inset-1 !rounded-lg" aria-hidden="true" />
+                  )}
+                  {editLogo.hasImage ? (
+                    <img
+                      ref={editLogo.imgRef}
+                      src={editLogo.displaySrc}
+                      alt="Logo"
+                      referrerPolicy="no-referrer"
+                      onLoad={editLogo.onLoad}
+                      onError={editLogo.onError}
+                      className={`w-full h-full object-contain p-1 transition-opacity duration-200 ${editLogo.loaded ? 'opacity-100' : 'opacity-0'}`}
+                    />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-[var(--brand-light)]">
                       <Building2 size={28} className="text-[var(--brand)]" />
@@ -797,6 +865,7 @@ export default React.memo(function InstitutionTab({
                       className="hidden"
                       onChange={async (e) => {
                         const file = e.target.files?.[0]
+                        e.target.value = ''
                         if (!file) return
                         const result = await compressImageWithinLimit(file, { maxDim: 512 })
                         if (!result.ok) {

@@ -245,6 +245,7 @@ export function syncUserSchool(school: any, u: SessionUser | User): void {
   setLocalStorageMode(mapped.storageMode || 'cloud', mapped.serverUrl || '', targetSlug)
 
   if (mapped.storageMode === 'local_computer' || isLocalComputerMode()) {
+    useClassStore.getState().updateInstitution(mapped)
     const brandColor = school.brandColor || '#6366f1'
     const currentTheme = useAppStore.getState().theme
     const isDark =

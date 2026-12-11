@@ -13,6 +13,7 @@
 
 import { onSlugChange, getSlug } from '../storage'
 import { isWriteAllowed } from '../writeGuard'
+import { cacheLocalMedia, getCachedLocalMedia, removeCachedLocalMedia } from '../mediaCache'
 import { useAppStore } from '@/store/appStore'
 import {
   savePermanentStorageMode,
@@ -665,6 +666,7 @@ function currentUserId(): string | null {
 // ---------------------------------------------------------------------------
 
 function clearInstitutionImage(slug: string, field: 'logo' | 'banner'): boolean {
+  removeCachedLocalMedia(slug, field)
   try {
     const key = `edutech-classes_${slug}`
     const raw = localStorage.getItem(key)
@@ -681,13 +683,14 @@ function clearInstitutionImage(slug: string, field: 'logo' | 'banner'): boolean 
 }
 
 function setInstitutionImage(slug: string, field: 'logo' | 'banner', dataUrl: string): boolean {
+  cacheLocalMedia(slug, field, dataUrl)
   try {
     const key = `edutech-classes_${slug}`
     const raw = localStorage.getItem(key)
     if (!raw) return false
     const parsed = JSON.parse(raw)
     const inst = parsed?.state?.institution
-    if (inst && inst[field] !== dataUrl) {
+    if (inst && (!inst[field] || String(inst[field]).startsWith('data:')) && inst[field] !== dataUrl) {
       inst[field] = dataUrl
       localStorage.setItem(key, JSON.stringify(parsed))
       return true
@@ -809,47 +812,29 @@ async function exportStoreImages(slug: string, keyOrPath: string, json: string):
     // 1. edutech-classes_{slug} or {slug}/classes.json
     if (keyOrPath.includes('classes')) {
       const inst = state.institution
-      if (inst) {
-        if (typeof inst.logo === 'string' && inst.logo.startsWith('data:')) {
-          const sigKey = `${slug}_logo`
-          const sig = getImageSignature(inst.logo)
-          if (exportedImageHashCache.get(sigKey) !== sig) {
-            const img = dataUrlToUint8Array(inst.logo)
-            if (img) {
-              const imgPath = `${slug}/images/logo.${img.ext}`
-              await writeBinaryFile(handle, imgPath, img.bytes)
-              knownVaultFiles.add(imgPath)
-              ownWriteAt.set(imgPath, Date.now())
-
-              const rootImgPath = `images/logo.${img.ext}`
-              await writeBinaryFile(handle, rootImgPath, img.bytes)
-              knownVaultFiles.add(rootImgPath)
-              ownWriteAt.set(rootImgPath, Date.now())
-
-              exportedImageHashCache.set(sigKey, sig)
-            }
+      if (inst && handle) {
+        const vaultHandle = handle
+        const exportInstImage = async (field: 'logo' | 'banner') => {
+          const val = inst[field]
+          const dataUrl =
+            typeof val === 'string' && val.startsWith('data:')
+              ? val
+              : getCachedLocalMedia(slug, field)
+          if (!dataUrl || !dataUrl.startsWith('data:')) return
+          const sigKey = `${slug}_${field}`
+          const sig = getImageSignature(dataUrl)
+          if (exportedImageHashCache.get(sigKey) === sig) return
+          const img = dataUrlToUint8Array(dataUrl)
+          if (!img) return
+          for (const imgPath of [`${slug}/images/${field}.${img.ext}`, `images/${field}.${img.ext}`]) {
+            await writeBinaryFile(vaultHandle, imgPath, img.bytes)
+            knownVaultFiles.add(imgPath)
+            ownWriteAt.set(imgPath, Date.now())
           }
+          exportedImageHashCache.set(sigKey, sig)
         }
-        if (typeof inst.banner === 'string' && inst.banner.startsWith('data:')) {
-          const sigKey = `${slug}_banner`
-          const sig = getImageSignature(inst.banner)
-          if (exportedImageHashCache.get(sigKey) !== sig) {
-            const img = dataUrlToUint8Array(inst.banner)
-            if (img) {
-              const imgPath = `${slug}/images/banner.${img.ext}`
-              await writeBinaryFile(handle, imgPath, img.bytes)
-              knownVaultFiles.add(imgPath)
-              ownWriteAt.set(imgPath, Date.now())
-
-              const rootImgPath = `images/banner.${img.ext}`
-              await writeBinaryFile(handle, rootImgPath, img.bytes)
-              knownVaultFiles.add(rootImgPath)
-              ownWriteAt.set(rootImgPath, Date.now())
-
-              exportedImageHashCache.set(sigKey, sig)
-            }
-          }
-        }
+        await exportInstImage('logo')
+        await exportInstImage('banner')
       }
     }
 

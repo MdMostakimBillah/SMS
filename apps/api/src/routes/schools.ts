@@ -4,7 +4,7 @@ import type { PrismaClient } from '@prisma/client'
 import { requireAuth, optionalAuth, type AuthenticatedRequest } from '../middleware/auth.js'
 import { requireRole } from '../middleware/rbac.js'
 import type { MediaStorage } from '../storage.js'
-import { uploadBase64Media, deletePreviousMedia } from '../lib/media-helper.js'
+import { uploadBase64Media, deletePreviousMedia, MediaUploadError } from '../lib/media-helper.js'
 import { audit } from '../audit.js'
 import { authPool } from '../lib/better-auth.js'
 
@@ -993,11 +993,15 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
       if (endTime !== undefined) dataToUpdate.endTime = String(endTime)
       if (classes !== undefined || classesData !== undefined) {
         const val = classes !== undefined ? classes : classesData
-        dataToUpdate.classesData = typeof val === 'object' ? JSON.stringify(val) : String(val)
+        if (val !== null) {
+          dataToUpdate.classesData = typeof val === 'object' ? JSON.stringify(val) : String(val)
+        }
       }
       if (routines !== undefined || routinesData !== undefined) {
         const val = routines !== undefined ? routines : routinesData
-        dataToUpdate.routinesData = typeof val === 'object' ? JSON.stringify(val) : String(val)
+        if (val !== null) {
+          dataToUpdate.routinesData = typeof val === 'object' ? JSON.stringify(val) : String(val)
+        }
       }
 
       // Institution logo and banner remain available on the server for institution identification and branding
@@ -1084,6 +1088,9 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
 
       res.json({ success: true, school: updated })
     } catch (err) {
+      if (err instanceof MediaUploadError) {
+        return res.status(err.status).json({ error: err.message })
+      }
       console.error('[schools] patch failed:', err instanceof Error ? err.stack || err.message : err)
       const details = err instanceof Error ? err.message : undefined
       res.status(500).json({ error: 'Failed to update institution', ...(details ? { details } : {}) })

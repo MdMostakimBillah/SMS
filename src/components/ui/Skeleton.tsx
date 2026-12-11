@@ -196,3 +196,95 @@ export function SkeletonDoc({ className = '' }: { className?: string }) {
     </div>
   )
 }
+
+/**
+ * Skeleton placeholder matching the Institution Information card layout
+ * while institution profile, banner, logo, and settings load from the database.
+ */
+export function SkeletonInstitution({ className = '' }: { className?: string }) {
+  return (
+    <div
+      data-testid="skeleton-institution"
+      role="status"
+      aria-label="Loading institution..."
+      className={`bg-[var(--bg-primary)] border border-[var(--border)] rounded-xl overflow-hidden ${className}`}
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
+        <div className="flex items-center gap-2">
+          <Skeleton variant="rect" width="1.125rem" height="1.125rem" />
+          <Skeleton width="10rem" height="0.875rem" style={{ marginBottom: 0 }} />
+        </div>
+        <Skeleton variant="rect" width="4rem" height="1.75rem" />
+      </div>
+
+      {/* Banner */}
+      <div className="skeleton h-48 w-full !rounded-none" />
+
+      {/* Profile Section */}
+      <div className="relative px-5 pb-6">
+        {/* Logo */}
+        <div className="absolute -top-14 left-5">
+          <div className="w-28 h-28 rounded-2xl border-4 border-[var(--bg-primary)] bg-[var(--bg-secondary)] shadow-xl overflow-hidden p-1">
+            <div className="skeleton w-full h-full !rounded-xl" />
+          </div>
+        </div>
+
+        <div className="pt-16 space-y-2">
+          <Skeleton variant="title" width="14rem" height="1rem" style={{ marginBottom: 0 }} />
+          <Skeleton width="10rem" height="0.6875rem" style={{ marginBottom: 0 }} />
+          <Skeleton width="6.5rem" height="1.125rem" style={{ marginBottom: 0, borderRadius: '9999px' }} />
+
+          {/* Contact Info Grid */}
+          <div className="mt-4 p-3 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-2.5">
+                  <Skeleton variant="rect" width="2.25rem" height="2.25rem" />
+                  <div className="space-y-1.5 flex-1">
+                    <Skeleton width="3.5rem" height="0.625rem" style={{ marginBottom: 0 }} />
+                    <Skeleton width="8.5rem" height="0.75rem" style={{ marginBottom: 0 }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Schedule & Academic Session */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+            {[0, 1].map((i) => (
+              <div key={i} className="p-3 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)] space-y-3">
+                <div className="flex items-center gap-2">
+                  <Skeleton variant="rect" width="1.75rem" height="1.75rem" />
+                  <Skeleton width="7.5rem" height="0.75rem" style={{ marginBottom: 0 }} />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Skeleton variant="rect" height="3.25rem" />
+                  <Skeleton variant="rect" height="3.25rem" />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Storage Card */}
+          <div className="mt-3 p-4 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)] space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Skeleton variant="rect" width="2rem" height="2rem" />
+                <div className="space-y-1.5">
+                  <Skeleton width="11rem" height="0.75rem" style={{ marginBottom: 0 }} />
+                  <Skeleton width="8rem" height="0.625rem" style={{ marginBottom: 0 }} />
+                </div>
+              </div>
+              <Skeleton width="8rem" height="1.625rem" style={{ marginBottom: 0, borderRadius: '9999px' }} />
+            </div>
+            <div className="flex gap-2">
+              <Skeleton variant="rect" width="9rem" height="2rem" />
+              <Skeleton variant="rect" width="9rem" height="2rem" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

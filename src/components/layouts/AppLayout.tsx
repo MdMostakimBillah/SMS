@@ -105,7 +105,7 @@ export default function AppLayout() {
         if (lastSyncedKeyRef.current === syncKey) return
         lastSyncedKeyRef.current = syncKey
 
-        authApi.getPublicSchool(viewingId).then((res) => {
+        authApi.getSchool(viewingId).then((res) => {
           if (res?.school) {
             const targetSlug = res.school.domain || res.school.slug || viewingId
             setSlug(targetSlug)
@@ -184,14 +184,15 @@ export default function AppLayout() {
       setLocalStorageMode(mapped.storageMode || 'cloud', mapped.serverUrl || '', targetSlug)
 
       if (mapped.storageMode === 'local_computer' || isLocalComputerMode()) {
+        const schoolId = user.school.id || targetSlug || 'school'
+        const syncKey = `school-local:${schoolId}`
         const brand = user.school.brandColor || '#6366f1'
         const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
         applyThemeColors(isDark ? generateDarkColors(brand) : generateLightColors(brand))
-        const classUpdates: Record<string, any> = {}
-        if (user.school.expiresAt !== undefined) classUpdates.expiresAt = user.school.expiresAt || null
-        if (user.school.status) classUpdates.status = user.school.status
-        if (Object.keys(classUpdates).length > 0) {
-          useClassStore.getState().updateInstitution(classUpdates)
+        if (lastSyncedKeyRef.current !== syncKey) {
+          lastSyncedKeyRef.current = syncKey
+          useClassStore.getState().updateInstitution(mapped)
+          useClassStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})
         }
         return
       }
@@ -221,7 +222,7 @@ export default function AppLayout() {
         if (lastSyncedKeyRef.current === syncKey) return
         lastSyncedKeyRef.current = syncKey
 
-        authApi.getPublicSchool(pathSlug).then((res) => {
+        authApi.getSchool(pathSlug).then((res) => {
           if (res?.school) {
             setSlug(pathSlug)
             const mapped = mapSchoolToInstitutionSettings(res.school, useClassStore.getState().institution)

@@ -6,6 +6,7 @@ import { markExplicitUserDelete, isRecentExplicitDelete } from '@/lib/vault/brid
 import { classesApi } from '@/lib/api'
 import { isLocalComputerMode } from '@/lib/storageMode'
 import { getPermanentStorageModeSync, getPermanentTelegramSync } from '@/lib/permanentConfig'
+import { cacheLocalMedia, getCachedLocalMedia } from '@/lib/mediaCache'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 
 export interface BreakTime {
@@ -148,10 +149,24 @@ export function generateDarkColors(brandHex: string): ThemeColors {
   }
 }
 
+function safeJsonParse<T>(raw: unknown, fallback: T): T {
+  if (raw === null || raw === undefined || raw === '') return fallback
+  if (typeof raw !== 'string') return raw as T
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
 export function mapSchoolToInstitutionSettings(school: any, current?: InstitutionSettings): InstitutionSettings {
-  const targetSlug = (school.domain || school.slug || '').trim()
-  const currentSlug = (current?.slug || current?.domain || '').trim()
-  const isSameInstitution = Boolean(targetSlug && currentSlug && targetSlug === currentSlug) || (!targetSlug && Boolean(current))
+  const targetSlug = (school.domain || school.slug || '').trim().toLowerCase()
+  const currentSlug = (current?.slug || current?.domain || '').trim().toLowerCase()
+  const activeSlug = (getSlug() || '').trim().toLowerCase()
+  const isSameInstitution =
+    Boolean(targetSlug && currentSlug && targetSlug === currentSlug) ||
+    (!currentSlug && Boolean(current) && (!targetSlug || !activeSlug || activeSlug === targetSlug)) ||
+    (!targetSlug && Boolean(current))
   const safePrev = isSameInstitution ? current : undefined
   const brand = school.brandColor || safePrev?.lightColors?.brand || '#6366f1'
 
@@ -203,19 +218,29 @@ export function mapSchoolToInstitutionSettings(school: any, current?: Institutio
       ? school.currentSession
       : (resolvedSessions[0] || '2025-26')
 
+  const mediaSlug = targetSlug || activeSlug
+  if (school.logo && safePrev?.logo?.startsWith('data:image/')) {
+    cacheLocalMedia(mediaSlug, 'logo', safePrev.logo)
+  }
+  if (school.banner && safePrev?.banner?.startsWith('data:image/')) {
+    cacheLocalMedia(mediaSlug, 'banner', safePrev.banner)
+  }
+
   return {
     ...(targetSlug ? { slug: targetSlug, domain: targetSlug } : safePrev?.slug ? { slug: safePrev.slug, domain: safePrev.domain } : {}),
     name: school.name || safePrev?.name || '',
     nameBn: school.nameBn || safePrev?.nameBn || school.name || '',
-    logo: isLocalComp
-      ? (safePrev?.logo || school.logo || '')
-      : (school.logo !== undefined ? (school.logo || '') : (safePrev?.logo || '')),
-    banner: isLocalComp
-      ? (safePrev?.banner || school.banner || '')
-      : (school.banner !== undefined ? (school.banner || '') : (safePrev?.banner || '')),
-    bannerPosition: school.bannerPosition
-      ? (typeof school.bannerPosition === 'string' ? JSON.parse(school.bannerPosition) : school.bannerPosition)
-      : safePrev?.bannerPosition || { x: 0, y: 0 },
+    logo: school.logo
+      ? school.logo
+      : (isLocalComp
+          ? (safePrev?.logo || getCachedLocalMedia(mediaSlug, 'logo') || '')
+          : (school.logo !== undefined ? '' : (safePrev?.logo || ''))),
+    banner: school.banner
+      ? school.banner
+      : (isLocalComp
+          ? (safePrev?.banner || getCachedLocalMedia(mediaSlug, 'banner') || '')
+          : (school.banner !== undefined ? '' : (safePrev?.banner || ''))),
+    bannerPosition: safeJsonParse(school.bannerPosition, safePrev?.bannerPosition || { x: 0, y: 0 }),
     brandName: school.brandName || safePrev?.brandName || school.name || 'EduTech',
     motto: school.motto !== undefined ? (school.motto || '') : (safePrev?.motto || ''),
     mottoBn: school.mottoBn !== undefined ? (school.mottoBn || '') : (safePrev?.mottoBn || ''),
@@ -231,7 +256,7 @@ export function mapSchoolToInstitutionSettings(school: any, current?: Institutio
     startTime: school.startTime || safePrev?.startTime || '07:30',
     endTime: school.endTime || safePrev?.endTime || '14:30',
     breaks: school.breaks
-      ? (typeof school.breaks === 'string' ? JSON.parse(school.breaks) : school.breaks)
+      ? safeJsonParse(school.breaks, safePrev?.breaks?.length ? safePrev.breaks : [{ id: 'BRK-1', label: 'Tiffin', start: '11:00', end: '11:30' }])
       : safePrev?.breaks?.length ? safePrev.breaks : [{ id: 'BRK-1', label: 'Tiffin', start: '11:00', end: '11:30' }],
     currentSession: resolvedCurrentSession,
     sessions: resolvedSessions,
@@ -472,8 +497,25 @@ interface ClassState {
 let serverSyncTimer: any = null
 let pendingServerSyncGet: (() => ClassState) | null = null
 
+const PENDING_CLASS_SYNC_PREFIX = 'edutech_pending_class_sync_'
+
+function markPendingClassSync(slug?: string | null) {
+  if (!slug || typeof localStorage === 'undefined') return
+  try { localStorage.setItem(`${PENDING_CLASS_SYNC_PREFIX}${slug}`, '1') } catch { /* ignore */ }
+}
+
+function clearPendingClassSync(slug?: string | null) {
+  if (!slug || typeof localStorage === 'undefined') return
+  try { localStorage.removeItem(`${PENDING_CLASS_SYNC_PREFIX}${slug}`) } catch { /* ignore */ }
+}
+
+function hasPendingClassSync(slug?: string | null): boolean {
+  if (!slug || typeof localStorage === 'undefined') return false
+  try { return localStorage.getItem(`${PENDING_CLASS_SYNC_PREFIX}${slug}`) === '1' } catch { return false }
+}
+
 async function executeClassServerSync(get: () => ClassState) {
-  if (isLocalComputerMode()) return
+  const effectiveSlug = getSlug() || (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('edutech_viewing_id') || sessionStorage.getItem('edutech_school_id')) : undefined) || undefined
   try {
     const s = get()
     const anyClasses = s.classes.length > 0 || Object.values(s.sessionClasses || {}).some((c) => c && c.length > 0)
@@ -482,7 +524,6 @@ async function executeClassServerSync(get: () => ClassState) {
     if (!anyClasses && !anyRoutines && !isRecentExplicitDelete() && !s.serverSynced) {
       return
     }
-    const effectiveSlug = getSlug() || (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('edutech_viewing_id') || sessionStorage.getItem('edutech_school_id')) : undefined) || undefined
     await classesApi.update({
       classes: s.classes,
       routines: s.routines,
@@ -492,8 +533,9 @@ async function executeClassServerSync(get: () => ClassState) {
       currentSession: s.institution.currentSession,
       schoolId: effectiveSlug,
     })
+    clearPendingClassSync(effectiveSlug)
   } catch {
-    // Warning only
+    markPendingClassSync(effectiveSlug)
   }
 }
 
@@ -511,7 +553,6 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 }
 
 function queueServerSync(get: () => ClassState) {
-  if (isLocalComputerMode()) return
   try {
     const state = get()
     const hasAnyClasses = state.classes.length > 0 || Object.values(state.sessionClasses || {}).some((c) => c && c.length > 0)
@@ -1005,42 +1046,61 @@ export const useClassStore = create<ClassState>()(
       },
 
       syncFromServer: async (slugOrId?: string) => {
-        // In Local Computer mode, local PC storage is authoritative — do not make server network calls
-        if (isLocalComputerMode()) {
-          const slug = slugOrId || getSlug()
-          const key = slug ? `edutech-classes_${slug}` : 'edutech-classes'
-          const raw = localStorage.getItem(key) || (slug ? localStorage.getItem('edutech-classes') : null)
-          if (raw) {
+        // Hydrate from local PC storage first so offline reload or unhydrated top-level arrays are preserved
+        const slug = slugOrId || getSlug()
+        const key = slug ? `edutech-classes_${slug}` : 'edutech-classes'
+        let raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null
+        if (!raw && slug && typeof localStorage !== 'undefined') {
+          const fallbackRaw = localStorage.getItem('edutech-classes')
+          if (fallbackRaw) {
             try {
-              const parsed = JSON.parse(raw)
-              const st = parsed?.state ?? parsed
-              if (
-                st &&
-                ((st.classes && st.classes.length > 0) ||
-                  (st.routines && st.routines.length > 0) ||
-                  (st.sessionClasses && Object.keys(st.sessionClasses).length > 0) ||
-                  (st.sessionRoutines && Object.keys(st.sessionRoutines).length > 0))
-              ) {
-                const currentSess = st.institution?.currentSession || _get().institution.currentSession || '2025-26'
-                const activeClasses = (st.classes && st.classes.length > 0)
-                  ? st.classes
-                  : (st.sessionClasses?.[currentSess] || Object.values(st.sessionClasses || {})[0] || [])
-                const activeRoutines = (st.routines && st.routines.length > 0)
-                  ? st.routines
-                  : (st.sessionRoutines?.[currentSess] || Object.values(st.sessionRoutines || {})[0] || [])
-                set({
+              const fp = JSON.parse(fallbackRaw)
+              const fSlug = (fp?.state?.institution?.slug || fp?.state?.institution?.domain || '').trim().toLowerCase()
+              if (!fSlug || fSlug === slug.trim().toLowerCase()) {
+                raw = fallbackRaw
+              }
+            } catch { /* ignore */ }
+          }
+        }
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw)
+            const st = parsed?.state ?? parsed
+            const hasLocalClassesOrRoutines = Boolean(
+              st &&
+              ((st.classes && st.classes.length > 0) ||
+                (st.routines && st.routines.length > 0) ||
+                (st.sessionClasses && Object.keys(st.sessionClasses).length > 0) ||
+                (st.sessionRoutines && Object.keys(st.sessionRoutines).length > 0))
+            )
+            const hasLocalInst = Boolean(
+              st?.institution &&
+              (st.institution.name ||
+                st.institution.logo ||
+                st.institution.banner ||
+                (Array.isArray(st.institution.breaks) && st.institution.breaks.length > 0))
+            )
+            if (hasLocalClassesOrRoutines || hasLocalInst) {
+              const currentSess = st.institution?.currentSession || _get().institution.currentSession || '2025-26'
+              const activeClasses = (st.classes && st.classes.length > 0)
+                ? st.classes
+                : (st.sessionClasses?.[currentSess] || Object.values(st.sessionClasses || {})[0] || [])
+              const activeRoutines = (st.routines && st.routines.length > 0)
+                ? st.routines
+                : (st.sessionRoutines?.[currentSess] || Object.values(st.sessionRoutines || {})[0] || [])
+              set({
+                ...(hasLocalClassesOrRoutines ? {
                   classes: activeClasses,
                   routines: activeRoutines,
                   sessionClasses: st.sessionClasses || { [currentSess]: activeClasses },
                   sessionRoutines: st.sessionRoutines || { [currentSess]: activeRoutines },
-                  ...(st.institution ? { institution: { ..._get().institution, ...st.institution } } : {}),
-                })
-              }
-            } catch {}
-          }
-          set({ serverSynced: true, syncing: false })
-          return
+                } : {}),
+                ...(st.institution ? { institution: { ..._get().institution, ...st.institution } } : {}),
+              })
+            }
+          } catch {}
         }
+        const pendingOfflinePush = hasPendingClassSync(slug)
 
         set({ syncing: true })
         try {
@@ -1141,7 +1201,15 @@ export const useClassStore = create<ClassState>()(
                   const localForSess = state.sessionClasses?.[sess] || (sess === activeSession ? state.classes : [])
                   const merged = mergeClassLists(localForSess, normalized)
                   normalizedSessionClasses[sess] = merged
-                  if (localForSess.some((lc) => (lc.subjectIds?.length ?? 0) > 0 || (lc.sections || []).some((ls) => (ls.subjectIds?.length ?? 0) > 0))) {
+                  const serverClassIds = new Set(normalized.map((c) => c.id))
+                  if (
+                    localForSess.some(
+                      (lc) =>
+                        !serverClassIds.has(lc.id) ||
+                        (lc.subjectIds?.length ?? 0) > 0 ||
+                        (lc.sections || []).some((ls) => (ls.subjectIds?.length ?? 0) > 0)
+                    )
+                  ) {
                     needsPush = true
                   }
                 }
@@ -1150,7 +1218,14 @@ export const useClassStore = create<ClassState>()(
               for (const [sess, list] of Object.entries(state.sessionClasses || {})) {
                 if (allowedSessions.has(sess)) {
                   mergedSessionClasses[sess] = list
+                  if (!res.sessionClasses?.[sess] && Array.isArray(list) && list.length > 0) {
+                    needsPush = true
+                  }
                 }
+              }
+              const serverSessionSet = new Set(res.sessions || [])
+              if (effectiveSessions.some((s) => !serverSessionSet.has(s))) {
+                needsPush = true
               }
               Object.assign(mergedSessionClasses, normalizedSessionClasses)
 
@@ -1197,7 +1272,7 @@ export const useClassStore = create<ClassState>()(
                 serverSynced: true,
                 syncing: false,
               }))
-              if (needsPush) {
+              if (needsPush || pendingOfflinePush) {
                 void queueServerSync(_get)
               }
             } else if (hasServerClasses || hasServerRoutines) {
@@ -1257,9 +1332,18 @@ export const useClassStore = create<ClassState>()(
                 serverSynced: true,
                 syncing: false,
               }))
+              const serverClassIdSet = new Set(normalizedServerClasses.map((c) => c.id))
+              const serverSessSet = new Set(res.sessions || [])
               if (
+                pendingOfflinePush ||
                 needsRoutinePush ||
-                state.classes.some((lc) => (lc.subjectIds?.length ?? 0) > 0 || (lc.sections || []).some((ls) => (ls.subjectIds?.length ?? 0) > 0))
+                effectiveSessions.some((s) => !serverSessSet.has(s)) ||
+                state.classes.some(
+                  (lc) =>
+                    !serverClassIdSet.has(lc.id) ||
+                    (lc.subjectIds?.length ?? 0) > 0 ||
+                    (lc.sections || []).some((ls) => (ls.subjectIds?.length ?? 0) > 0)
+                )
               ) {
                 void queueServerSync(_get)
               }
@@ -1279,6 +1363,7 @@ export const useClassStore = create<ClassState>()(
                 currentSession: state.institution.currentSession,
                 schoolId: slugOrId,
               })
+              clearPendingClassSync(slug)
               set({ serverSynced: true, syncing: false })
             } else {
               const effectiveSessions = isRecentExplicitDelete()
@@ -1308,16 +1393,15 @@ export const useClassStore = create<ClassState>()(
           }
         } catch (err) {
           console.warn('[classStore] syncFromServer failed:', err)
-          set({ syncing: false })
+          set({ serverSynced: isLocalComputerMode(), syncing: false })
         }
       },
 
       syncToServer: async () => {
-        if (isLocalComputerMode()) return
         set({ syncing: true })
+        const effectiveSlug = getSlug() || (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('edutech_viewing_id') || sessionStorage.getItem('edutech_school_id')) : undefined) || undefined
         try {
           const state = _get()
-          const effectiveSlug = getSlug() || (typeof sessionStorage !== 'undefined' ? (sessionStorage.getItem('edutech_viewing_id') || sessionStorage.getItem('edutech_school_id')) : undefined) || undefined
           await classesApi.update({
             classes: state.classes,
             routines: state.routines,
@@ -1327,9 +1411,11 @@ export const useClassStore = create<ClassState>()(
             currentSession: state.institution.currentSession,
             schoolId: effectiveSlug,
           })
+          clearPendingClassSync(effectiveSlug)
           set({ serverSynced: true, syncing: false })
         } catch (err) {
           console.warn('[classStore] syncToServer failed:', err)
+          markPendingClassSync(effectiveSlug)
           set({ syncing: false })
         }
       },

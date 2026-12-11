@@ -120,8 +120,12 @@ function loadInstitutionData(inst: Institution, opts: LoadInstitutionOptions = {
   // through to the new institution's own values instead.
   const prev = opts.fresh ? null : current
   const effectiveStorageMode = inst.storageMode || prev?.storageMode || 'cloud'
+  const targetSlug = inst.slug || inst.subdomain || prev?.slug
   useClassStore.getState().updateInstitution({
-    name: inst.name, nameBn: inst.nameBn, logo: inst.logo, banner: inst.banner,
+    ...(targetSlug ? { slug: targetSlug, domain: targetSlug } : {}),
+    name: inst.name, nameBn: inst.nameBn,
+    logo: inst.logo || prev?.logo || '',
+    banner: inst.banner || prev?.banner || '',
     brandName: inst.brandName || inst.name, motto: inst.motto, mottoBn: inst.mottoBn,
     eiin: inst.eiin, phone: inst.phone, email: inst.email,
     address: inst.address, website: inst.website, subjects: inst.optionalSubjects || [],
