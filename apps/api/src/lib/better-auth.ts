@@ -27,7 +27,16 @@ const ARGON2_OPTIONS = {
   parallelism: 1,
 } as const
 
+const isCookieSecure = process.env.COOKIE_SECURE !== 'false'
+const authSecret = process.env.BETTER_AUTH_SECRET?.trim() || process.env.JWT_SECRET?.trim()
+
+export const BETTER_AUTH_SESSION_COOKIES = [
+  'better-auth.session_token',
+  '__Secure-better-auth.session_token',
+] as const
+
 export const auth = betterAuth({
+  ...(authSecret ? { secret: authSecret } : {}),
   baseURL:
     process.env.BETTER_AUTH_URL ||
     (process.env.RENDER_EXTERNAL_URL ? `${process.env.RENDER_EXTERNAL_URL}` : undefined) ||
@@ -39,6 +48,13 @@ export const auth = betterAuth({
     schemaName: 'neon_auth',
   },
   advanced: {
+    useSecureCookies: isCookieSecure,
+    defaultCookieAttributes: {
+      httpOnly: true,
+      secure: isCookieSecure,
+      sameSite: isCookieSecure ? 'none' : 'lax',
+      path: '/',
+    },
     database: {
       generateId: 'uuid',
     },

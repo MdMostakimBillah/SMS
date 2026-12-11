@@ -13,6 +13,7 @@ import 'dotenv/config'
 import { randomUUID } from 'node:crypto'
 import { PrismaClient, type UserRole } from '@prisma/client'
 import { hash } from '@node-rs/argon2'
+import { syncUserToNeonAuth } from '../src/lib/neonAuthSync.js'
 
 const SUPER_ADMIN_ROLE: UserRole = 'super_admin'
 
@@ -65,10 +66,11 @@ async function main() {
     const defaultSchoolId = defaultSchool?.id ?? null
 
     if (existingByEmail) {
-      await prisma.user.update({
+      const updated = await prisma.user.update({
         where: { id: existingByEmail.id },
         data: { email, passwordHash, role: SUPER_ADMIN_ROLE, schoolId: existingByEmail.schoolId ?? defaultSchoolId, isActive: true },
       })
+      await syncUserToNeonAuth(updated)
       console.log(`[seed] Super admin credentials rotated (id=${existingByEmail.id}, email=${email}).`)
     } else {
       if (existingSuperAdmin) {
@@ -85,6 +87,7 @@ async function main() {
           isActive: true,
         },
       })
+      await syncUserToNeonAuth(created)
       console.log(`[seed] Super admin created (id=${created.id}, email=${email}).`)
     }
     console.log('[seed] Password stored as an Argon2id hash. It cannot be read back; rotate with --force if forgotten.')

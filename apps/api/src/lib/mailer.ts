@@ -1,11 +1,11 @@
 import nodemailer, { type Transporter } from 'nodemailer'
 
-const host = process.env.SMTP_HOST || 'smtp.gmail.com'
+const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim()
 const port = Number(process.env.SMTP_PORT) || 465
 const secure = port === 465
 const user = (process.env.SMTP_USER || process.env.GMAIL_USER || '').trim()
 const pass = (process.env.SMTP_PASS || process.env.GMAIL_PASS || process.env.GMAIL_APP_PASSWORD || '').trim()
-const from = process.env.SMTP_FROM || user || 'EduTech Security <noreply@edutech.local>'
+const from = (process.env.SMTP_FROM || user || 'EduTech Security <noreply@edutech.local>').trim()
 
 let transporter: Transporter | null = null
 
@@ -19,6 +19,31 @@ if (user && pass) {
     })
   } catch (err) {
     console.warn('[mailer] Failed to initialize nodemailer transporter:', err)
+  }
+}
+
+export function isSmtpConfigured(): boolean {
+  return Boolean(transporter && user && pass)
+}
+
+export function getSmtpStatus(): { configured: boolean; host: string; port: number; user: string | null } {
+  return {
+    configured: isSmtpConfigured(),
+    host,
+    port,
+    user: user ? user.replace(/^(..).*(@.*)$/, '$1***$2') : null,
+  }
+}
+
+export async function verifySmtpConnection(): Promise<{ ok: boolean; error?: string }> {
+  if (!transporter) {
+    return { ok: false, error: 'SMTP_USER / SMTP_PASS not configured' }
+  }
+  try {
+    await transporter.verify()
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }
 }
 

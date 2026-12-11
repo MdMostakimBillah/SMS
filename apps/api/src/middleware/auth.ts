@@ -74,13 +74,15 @@ async function resolveSession(
           where: { id: claims.jti },
           include: {
             user: {
-              select: { id: true, role: true, schoolId: true, isActive: true },
+              select: { id: true, email: true, role: true, schoolId: true, isActive: true },
             },
           },
         })
         if (session && session.userId === claims.userId && !session.revokedAt && session.expiresAt.getTime() > Date.now()) {
           const user = session.user
-          if (user && user.isActive) {
+          const envSuper = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase()
+          const superAllowed = user?.role !== 'super_admin' || !envSuper || user.email.toLowerCase() === envSuper
+          if (user && user.isActive && superAllowed) {
             let resolvedSchoolId = user.schoolId
             if (user.role === 'super_admin') {
               if (req.headers['x-school-id']) {
@@ -130,10 +132,12 @@ async function resolveSession(
             { email: { equals: emailLower, mode: 'insensitive' } },
           ],
         },
-        select: { id: true, role: true, schoolId: true, isActive: true, avatar: true },
+        select: { id: true, email: true, role: true, schoolId: true, isActive: true, avatar: true },
       })
 
-      if (user && user.isActive) {
+      const envSuper = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase()
+      const superAllowed = user?.role !== 'super_admin' || !envSuper || user.email.toLowerCase() === envSuper
+      if (user && user.isActive && superAllowed) {
         let resolvedSchoolId = user.schoolId
         if (user.role === 'super_admin') {
           if (req.headers['x-school-id']) {

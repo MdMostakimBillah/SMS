@@ -7,6 +7,7 @@ import type { MediaStorage } from '../storage.js'
 import { uploadBase64Media, deletePreviousMedia, MediaUploadError } from '../lib/media-helper.js'
 import { audit } from '../audit.js'
 import { authPool } from '../lib/better-auth.js'
+import { syncSchoolToNeonAuth } from '../lib/neonAuthSync.js'
 
 const updateBookmarksSchema = z.object({
   bookmarks: z.array(z.string().trim().min(1).max(300)).max(300),
@@ -1084,6 +1085,25 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
       // If user changed or removed their banner, delete previous image from R2 storage and database
       if (banner !== undefined && existingSchool.banner && existingSchool.banner !== updated.banner) {
         await deletePreviousMedia(storage, prisma, id, existingSchool.banner)
+      }
+
+      await syncSchoolToNeonAuth(updated)
+      if (dataToUpdate.status === 'suspended' || dataToUpdate.status === 'inactive') {
+        await prisma.session
+          .updateMany({
+            where: { user: { schoolId: id, role: { not: 'super_admin' } }, revokedAt: null },
+            data: { revokedAt: new Date() },
+          })
+          .catch(() => {})
+        await authPool
+          .query(
+            `DELETE FROM neon_auth.session s
+             USING neon_auth.user u
+             WHERE s."userId" = u.id AND u.role <> 'super_admin'
+               AND u.id IN (SELECT "userId" FROM neon_auth.member WHERE "organizationId" = $1::uuid)`,
+            [id]
+          )
+          .catch(() => {})
       }
 
       res.json({ success: true, school: updated })

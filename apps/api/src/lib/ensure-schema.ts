@@ -232,6 +232,44 @@ export async function ensureDatabaseSchema(prisma: PrismaClient): Promise<void> 
         "updatedAt" TIMESTAMP DEFAULT NOW()
       );
     `).catch(() => {})
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS neon_auth.organization (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        name TEXT NOT NULL,
+        slug TEXT NOT NULL UNIQUE,
+        logo TEXT,
+        metadata TEXT,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+    `).catch(() => {})
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS neon_auth.member (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        "organizationId" UUID NOT NULL REFERENCES neon_auth.organization(id) ON DELETE CASCADE,
+        "userId" UUID NOT NULL REFERENCES neon_auth.user(id) ON DELETE CASCADE,
+        role TEXT NOT NULL,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+    `).catch(() => {})
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS neon_auth.invitation (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        "organizationId" UUID NOT NULL REFERENCES neon_auth.organization(id) ON DELETE CASCADE,
+        email TEXT NOT NULL,
+        role TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        "expiresAt" TIMESTAMP NOT NULL,
+        "inviterId" UUID NOT NULL REFERENCES neon_auth.user(id) ON DELETE CASCADE,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT NOW()
+      );
+    `).catch(() => {})
+
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "neon_auth_account_user_provider_idx" ON neon_auth.account("userId", "providerId");`).catch(() => {})
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "neon_auth_member_org_user_idx" ON neon_auth.member("organizationId", "userId");`).catch(() => {})
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "neon_auth_verification_identifier_idx" ON neon_auth.verification(identifier);`).catch(() => {})
     console.log('[schema] Database schema verified successfully.')
   } catch (err) {
     console.warn('[schema] Warning: Neon auth schema setup skipped:', err instanceof Error ? err.message : err)

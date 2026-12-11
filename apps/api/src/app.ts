@@ -37,7 +37,8 @@ import { institutionPaymentsRouter } from './routes/institutionPayments.js'
 import { smsRouter } from './routes/sms.js'
 import { storageRequestsRouter } from './routes/storageRequests.js'
 import { csrfProtection } from './middleware/csrf.js'
-import { LAN_OR_LOCAL_ORIGIN_RE } from './middleware/origin.js'
+import { LAN_OR_LOCAL_ORIGIN_RE, requireTrustedOrigin } from './middleware/origin.js'
+import { SCHOOL_AUTH_SELECT } from './lib/resolveSchool.js'
 import type { MediaStorage } from './storage.js'
 import type { DbKeepAlive } from './lib/db-keepalive.js'
 
@@ -149,8 +150,91 @@ export function createApp({ prisma, jwtSecret, corsOrigin, storage = null, licen
     }
   })
 
-  // Auth routes: legacy endpoints handled first, unhandled auth endpoints fall through to Better Auth
+  // Auth routes: hardened application endpoints handled first; Better Auth endpoints guarded before toNodeHandler(auth)
   app.use('/api/auth', authRouter(prisma, jwtSecret, corsOrigin, storage))
+
+  const trustedOriginCheck = requireTrustedOrigin(corsOrigin)
+  app.use('/api/auth', async (req: Request, res: Response, next: NextFunction) => {
+    const subPath = (req.path || '/').toLowerCase()
+
+    // Block anonymous sign-up via Better Auth's built-in endpoint
+    if (subPath === '/sign-up' || subPath.startsWith('/sign-up/')) {
+      return res.status(403).json({ error: 'Registration is disabled. Contact your administrator.' })
+    }
+
+    // Guard Better Auth email sign-in: enforce trusted origin, block super_admin 2FA bypass, and enforce institution status
+    if (subPath === '/sign-in/email' && req.method.toUpperCase() === 'POST') {
+      return trustedOriginCheck(req, res, async () => {
+        try {
+          const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
+          if (rawEmail) {
+            const envSuper = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase()
+            if (envSuper && rawEmail === envSuper) {
+              return res.status(403).json({
+                error: 'Super Administrator must authenticate via the 2-step verification portal.',
+                code: 'SUPER_ADMIN_VERIFICATION_REQUIRED',
+              })
+            }
+            const user = await prisma.user.findUnique({
+              where: { email: rawEmail },
+              include: { school: { select: SCHOOL_AUTH_SELECT } },
+            })
+            if (user) {
+              if (user.role === 'super_admin') {
+                return res.status(403).json({
+                  error: 'Super Administrator must authenticate via the 2-step verification portal.',
+                  code: 'SUPER_ADMIN_VERIFICATION_REQUIRED',
+                })
+              }
+              if (!user.isActive) {
+                return res.status(401).json({ error: 'Invalid credentials' })
+              }
+              if (user.school) {
+                if (user.school.status === 'suspended') {
+                  return res.status(403).json({
+                    error: 'This institution has been suspended by the Super Administrator. Please contact support.',
+                    code: 'INSTITUTION_SUSPENDED',
+                  })
+                }
+                if (user.school.status === 'inactive') {
+                  return res.status(403).json({
+                    error: 'This institution account is inactive. Please contact support.',
+                    code: 'INSTITUTION_INACTIVE',
+                  })
+                }
+                if (user.school.expiresAt && new Date(user.school.expiresAt).getTime() < Date.now()) {
+                  return res.status(403).json({
+                    error: 'Subscription expired. Please contact administrator to renew your license.',
+                    code: 'SUBSCRIPTION_EXPIRED',
+                  })
+                }
+              }
+            }
+          }
+          next()
+        } catch {
+          res.status(500).json({ error: 'Internal server error' })
+        }
+      })
+    }
+
+    // Block Better Auth built-in password reset for super_admin (must use SUPER_ADMIN_EMAIL-verified flow)
+    if (
+      (subPath.includes('forget-password') || subPath.includes('request-password-reset')) &&
+      req.method.toUpperCase() === 'POST'
+    ) {
+      const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
+      if (rawEmail) {
+        const user = await prisma.user.findUnique({ where: { email: rawEmail }, select: { role: true } }).catch(() => null)
+        if (user?.role === 'super_admin') {
+          return res.status(403).json({ error: 'Use the Super Administrator verification flow to reset credentials.' })
+        }
+      }
+    }
+
+    next()
+  })
+
   app.all('/api/auth', toNodeHandler(auth))
   app.all('/api/auth/*', toNodeHandler(auth))
   app.use('/api/teachers', teacherRouter(prisma, jwtSecret))

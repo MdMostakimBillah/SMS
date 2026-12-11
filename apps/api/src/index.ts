@@ -6,6 +6,7 @@ import { createStorageFromEnv } from './storage.js'
 import { ensureDatabaseSchema } from './lib/ensure-schema.js'
 import { DbKeepAlive } from './lib/db-keepalive.js'
 import { authPool } from './lib/better-auth.js'
+import { syncAllAccountsToNeonAuth, syncSchoolToNeonAuth, syncUserToNeonAuth } from './lib/neonAuthSync.js'
 import { readEnvLoginPath } from './lib/envLoginPathSync.js'
 
 // Hydrate only VITE_LOGIN_PATH from project root .env when api cwd/.env omits it,
@@ -61,7 +62,7 @@ async function ensureSuperAdmin(prisma: PrismaClient) {
         timeCost: 3,
         parallelism: 1,
       })
-      await prisma.user.create({
+      const created = await prisma.user.create({
         data: {
           email,
           passwordHash,
@@ -70,7 +71,10 @@ async function ensureSuperAdmin(prisma: PrismaClient) {
           isActive: true,
         },
       })
-      console.log(`[bootstrap] Super admin created successfully with Argon2id encryption.`)
+      await syncUserToNeonAuth(created)
+      console.log(`[bootstrap] Super admin created successfully with Argon2id encryption and synced to neon_auth.`)
+    } else {
+      await syncUserToNeonAuth(existing)
     }
   } catch (err) {
     console.error('[bootstrap] Failed to verify super admin account:', err instanceof Error ? err.message : err)
@@ -83,7 +87,7 @@ async function ensureSuperAdminPlatformSchool(prisma: PrismaClient) {
       where: { OR: [{ domain: 'edutech' }, { domain: 'main' }] },
     })
     if (!existing) {
-      await prisma.school.create({
+      const createdPlatform = await prisma.school.create({
         data: {
           name: 'EduTech Platform',
           nameBn: 'এডুটেক প্ল্যাটফর্ম',
@@ -98,7 +102,10 @@ async function ensureSuperAdminPlatformSchool(prisma: PrismaClient) {
           mottoBn: 'স্মার্ট ও আধুনিক শিক্ষাব্যবস্থাপনা',
         },
       })
+      await syncSchoolToNeonAuth(createdPlatform)
       console.log(`[bootstrap] Default EduTech Platform account verified/created.`)
+    } else {
+      await syncSchoolToNeonAuth(existing)
     }
   } catch (err) {
     console.error('[bootstrap] Failed to verify EduTech platform school:', err instanceof Error ? err.message : err)
@@ -107,8 +114,9 @@ async function ensureSuperAdminPlatformSchool(prisma: PrismaClient) {
 
 const prisma = new PrismaClient()
 await ensureDatabaseSchema(prisma)
-void ensureSuperAdmin(prisma)
-void ensureSuperAdminPlatformSchool(prisma)
+await ensureSuperAdminPlatformSchool(prisma)
+await ensureSuperAdmin(prisma)
+void syncAllAccountsToNeonAuth(prisma)
 
 // Neon Database Heartbeat Keep-Alive:
 // Prevents Neon serverless compute from auto-suspending after 5 minutes of inactivity.

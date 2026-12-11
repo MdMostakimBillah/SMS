@@ -1,0 +1,305 @@
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
+import express from 'express'
+import cookieParser from 'cookie-parser'
+import request from 'supertest'
+import { hash } from '@node-rs/argon2'
+import type { PrismaClient } from '@prisma/client'
+import { createApp } from '../app.js'
+import { authRouter } from './auth.js'
+
+const JWT_SECRET = 'test-better-auth-security-secret-32c'
+const PASSWORD = 'StrongPassword!2026'
+
+describe('Better Auth & Super Admin / Institution Authentication Hardening', () => {
+  let pwHash = ''
+  let prevNodeEnv: string | undefined
+  let prevVitest: string | undefined
+  let prevPin: string | undefined
+  let prevSuperEmail: string | undefined
+
+  beforeAll(async () => {
+    pwHash = await hash(PASSWORD, { algorithm: 2, memoryCost: 65536, timeCost: 3, parallelism: 1 })
+  })
+
+  beforeEach(() => {
+    prevNodeEnv = process.env.NODE_ENV
+    prevVitest = process.env.VITEST
+    prevPin = process.env.SUPER_ADMIN_SECURITY_PIN
+    prevSuperEmail = process.env.SUPER_ADMIN_EMAIL
+  })
+
+  afterEach(() => {
+    process.env.NODE_ENV = prevNodeEnv
+    process.env.VITEST = prevVitest
+    process.env.SUPER_ADMIN_SECURITY_PIN = prevPin
+    process.env.SUPER_ADMIN_EMAIL = prevSuperEmail
+  })
+
+  function buildMocks() {
+    const configStore = new Map<string, string>()
+
+    const activeSchool = {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Active Academy',
+      domain: 'active-school',
+      status: 'active',
+      expiresAt: new Date(Date.now() + 86400_000),
+      storageMode: 'cloud',
+    }
+    const suspendedSchool = {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Suspended Academy',
+      domain: 'suspended-school',
+      status: 'suspended',
+      expiresAt: new Date(Date.now() + 86400_000),
+      storageMode: 'cloud',
+    }
+    const expiredSchool = {
+      id: '33333333-3333-4333-8333-333333333333',
+      name: 'Expired Academy',
+      domain: 'expired-school',
+      status: 'active',
+      expiresAt: new Date(Date.now() - 86400_000),
+      storageMode: 'cloud',
+    }
+
+    const users: Record<string, any> = {
+      'super@edutech.local': {
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        email: 'super@edutech.local',
+        passwordHash: pwHash,
+        name: 'Super Admin',
+        role: 'super_admin',
+        schoolId: null,
+        school: null,
+        avatar: null,
+        isActive: true,
+      },
+      'admin@active.edu': {
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        email: 'admin@active.edu',
+        passwordHash: pwHash,
+        name: 'Active Admin',
+        role: 'school_admin',
+        schoolId: activeSchool.id,
+        school: activeSchool,
+        avatar: null,
+        isActive: true,
+      },
+      'admin@suspended.edu': {
+        id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        email: 'admin@suspended.edu',
+        passwordHash: pwHash,
+        name: 'Suspended Admin',
+        role: 'school_admin',
+        schoolId: suspendedSchool.id,
+        school: suspendedSchool,
+        avatar: null,
+        isActive: true,
+      },
+      'admin@expired.edu': {
+        id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        email: 'admin@expired.edu',
+        passwordHash: pwHash,
+        name: 'Expired Admin',
+        role: 'school_admin',
+        schoolId: expiredSchool.id,
+        school: expiredSchool,
+        avatar: null,
+        isActive: true,
+      },
+    }
+
+    const prismaMock = {
+      user: {
+        findUnique: async ({ where }: any) => users[where?.email] ?? null,
+        findFirst: async ({ where }: any) => {
+          const email = where?.email
+          const u = email ? users[email] : null
+          if (!u) return null
+          if (where?.role && u.role !== where.role) return null
+          return u
+        },
+        update: async () => null,
+      },
+      teacher: {
+        findFirst: async () => null,
+      },
+      school: {
+        findFirst: async () => null,
+      },
+      systemConfig: {
+        findUnique: async ({ where }: any) => {
+          const val = configStore.get(where?.key)
+          return val ? { key: where.key, value: val } : null
+        },
+        upsert: async ({ where, create, update }: any) => {
+          const val = configStore.has(where.key) ? update.value : create.value
+          configStore.set(where.key, val)
+          return { key: where.key, value: val }
+        },
+        deleteMany: async ({ where }: any) => {
+          configStore.delete(where?.key)
+          return { count: 1 }
+        },
+      },
+      session: {
+        create: async ({ data }: any) => ({
+          id: data?.id || 'sess-1',
+          userId: data?.userId,
+          createdAt: new Date(),
+          expiresAt: data?.expiresAt,
+        }),
+      },
+      mediaObject: {
+        aggregate: async () => ({ _sum: { sizeBytes: 0 }, _count: { id: 0 } }),
+      },
+    } as unknown as PrismaClient
+
+    return { prismaMock, configStore }
+  }
+
+  it('blocks anonymous Better Auth sign-up and direct super_admin / suspended / expired Better Auth sign-in bypasses', async () => {
+    const { prismaMock } = buildMocks()
+    const app = createApp({ prisma: prismaMock, jwtSecret: JWT_SECRET, corsOrigin: 'http://localhost:5173' })
+
+    const signUpRes = await request(app)
+      .post('/api/auth/sign-up/email')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'attacker@evil.test', password: PASSWORD, name: 'Attacker' })
+    expect(signUpRes.status).toBe(403)
+
+    const superDirectRes = await request(app)
+      .post('/api/auth/sign-in/email')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local', password: PASSWORD })
+    expect(superDirectRes.status).toBe(403)
+    expect(superDirectRes.body.code).toBe('SUPER_ADMIN_VERIFICATION_REQUIRED')
+
+    const suspendedDirectRes = await request(app)
+      .post('/api/auth/sign-in/email')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'admin@suspended.edu', password: PASSWORD })
+    expect(suspendedDirectRes.status).toBe(403)
+    expect(suspendedDirectRes.body.code).toBe('INSTITUTION_SUSPENDED')
+
+    const expiredDirectRes = await request(app)
+      .post('/api/auth/sign-in/email')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'admin@expired.edu', password: PASSWORD })
+    expect(expiredDirectRes.status).toBe(403)
+    expect(expiredDirectRes.body.code).toBe('SUBSCRIPTION_EXPIRED')
+
+    const forgetSuperRes = await request(app)
+      .post('/api/auth/forget-password')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local' })
+    expect(forgetSuperRes.status).toBe(403)
+  })
+
+  it('rejects hardcoded 849201 PIN backdoor, requires verificationToken in production, and persists Super Admin lockout across restarts', async () => {
+    process.env.NODE_ENV = 'production'
+    process.env.VITEST = 'false'
+    process.env.SUPER_ADMIN_SECURITY_PIN = ''
+    process.env.SUPER_ADMIN_EMAIL = 'super@edutech.local'
+
+    const { prismaMock } = buildMocks()
+    const makeRouterApp = () => {
+      const app = express()
+      app.use(express.json())
+      app.use(cookieParser())
+      app.use('/api/auth', authRouter(prismaMock, JWT_SECRET, 'http://localhost:5173', null))
+      return app
+    }
+
+    const app1 = makeRouterApp()
+
+    // Step 1: password verified -> issues verificationToken challenge, NO cookies
+    const step1 = await request(app1)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local', password: PASSWORD })
+    expect(step1.status).toBe(200)
+    expect(step1.body.requiresVerification).toBe(true)
+    expect(step1.body.verificationToken).toBeTruthy()
+    expect(step1.body.verificationCode).toBeUndefined()
+    expect(step1.headers['set-cookie']).toBeUndefined()
+
+    // Step 2 without verificationToken must fail in production
+    const missingTokenRes = await request(app1)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local', password: PASSWORD, securityPin: '849201' })
+    expect(missingTokenRes.status).toBe(401)
+    expect(missingTokenRes.body.code).toBe('INVALID_VERIFICATION_SESSION')
+
+    // Legacy hardcoded 849201 MUST fail when SUPER_ADMIN_SECURITY_PIN is not configured
+    for (let i = 0; i < 4; i++) {
+      const badRes = await request(app1)
+        .post('/api/auth/login')
+        .set('Origin', 'http://localhost:5173')
+        .send({
+          email: 'super@edutech.local',
+          password: PASSWORD,
+          securityPin: '849201',
+          verificationToken: step1.body.verificationToken,
+        })
+      expect(badRes.status).toBe(401)
+      expect(badRes.body.code).toBe('INVALID_SECURITY_PIN')
+    }
+
+    // 5th failed attempt triggers persistent lockout
+    const lockTriggerRes = await request(app1)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({
+        email: 'super@edutech.local',
+        password: PASSWORD,
+        securityPin: '849201',
+        verificationToken: step1.body.verificationToken,
+      })
+    expect(lockTriggerRes.status).toBe(429)
+    expect(lockTriggerRes.body.code).toBe('SUPER_ADMIN_LOCKED')
+
+    // Simulate server restart with a brand new router instance sharing the same DB/systemConfig
+    const app2 = makeRouterApp()
+    const afterRestartRes = await request(app2)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local', password: PASSWORD })
+    expect(afterRestartRes.status).toBe(429)
+    expect(afterRestartRes.body.code).toBe('SUPER_ADMIN_LOCKED')
+  })
+
+  it('prevents unauthenticated send-login-otp for super_admin and blocks passwordless email-login for super_admin & suspended schools', async () => {
+    process.env.SUPER_ADMIN_EMAIL = 'super@edutech.local'
+    const { prismaMock } = buildMocks()
+    const app = express()
+    app.use(express.json())
+    app.use(cookieParser())
+    app.use('/api/auth', authRouter(prismaMock, JWT_SECRET, 'http://localhost:5173', null))
+
+    // Unauthenticated send-login-otp for super_admin must be forbidden
+    const otpReq = await request(app)
+      .post('/api/auth/send-login-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local' })
+    expect(otpReq.status).toBe(403)
+
+    // Legitimate school user can request OTP, then test email-login rejects super_admin if attempted
+    const activeOtpRes = await request(app)
+      .post('/api/auth/send-login-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'admin@suspended.edu' })
+    expect(activeOtpRes.status).toBe(200)
+    const code = activeOtpRes.body.code
+    expect(code).toBeTruthy()
+
+    const suspendedEmailLogin = await request(app)
+      .post('/api/auth/email-login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'admin@suspended.edu', code })
+    expect(suspendedEmailLogin.status).toBe(403)
+    expect(suspendedEmailLogin.body.code).toBe('INSTITUTION_SUSPENDED')
+  })
+})

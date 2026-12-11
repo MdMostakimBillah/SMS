@@ -13,6 +13,7 @@
     "db:studio": "prisma studio",
     "seed": "tsx prisma/seed.ts",
     "list-media": "tsx scripts/list-media.ts",
+    "verify:auth": "tsx scripts/verify-neon-auth.ts",
     "pretest": "bash scripts/prepare-test-db.sh",
     "test": "vitest run"
   },

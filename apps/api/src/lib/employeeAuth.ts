@@ -6,6 +6,7 @@ import {
   doesUserBelongToInstitution,
   type SchoolAuthSummary,
 } from './resolveSchool.js'
+import { syncUserToNeonAuth } from './neonAuthSync.js'
 
 export const EMPLOYEE_ARGON2_OPTIONS = {
   algorithm: 2,
@@ -109,7 +110,7 @@ export async function ensureEmployeeAuthUser(
 
   try {
     const pwHash = await hash(defaultPassword, EMPLOYEE_ARGON2_OPTIONS)
-    return await prisma.user.create({
+    const created = await prisma.user.create({
       data: {
         email: targetEmail,
         passwordHash: pwHash,
@@ -121,6 +122,8 @@ export async function ensureEmployeeAuthUser(
       },
       include: { school: { select: SCHOOL_AUTH_SELECT } },
     })
+    await syncUserToNeonAuth(created)
+    return created
   } catch (err: unknown) {
     // Handle concurrent first-time login race condition cleanly (P2002 unique email violation)
     const code = typeof err === 'object' && err !== null && 'code' in err ? (err as { code?: unknown }).code : undefined

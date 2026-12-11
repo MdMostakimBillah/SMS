@@ -105,9 +105,11 @@ export const ForgotPasswordModal = React.memo(function ForgotPasswordModal({
 
     try {
       let code = ''
+      let serverDispatched = false
       try {
         const otpRes = await authApi.sendResetOtp({ email: trimmed, isSuperAdmin })
         code = otpRes.code || otpRes.demoCode || ''
+        serverDispatched = Boolean(otpRes.success) && !code
       } catch (err: unknown) {
         if (isSuperAdmin) {
           setSendingOtp(false)
@@ -116,6 +118,17 @@ export const ForgotPasswordModal = React.memo(function ForgotPasswordModal({
           return
         }
         code = Array.from({ length: 6 }, () => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 36)]).join('')
+      }
+
+      if (serverDispatched) {
+        // Server sent the real OTP via SMTP and stored it in neon_auth.verification; do not overwrite with a client-side code
+        setOtpCode('')
+        setSendingOtp(false)
+        setOtpSent(true)
+        setResendTimer(60)
+        setDemoCodeHint(null)
+        setError('')
+        return
       }
 
       if (!code) {
