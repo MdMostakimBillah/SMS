@@ -15,6 +15,7 @@ import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
 import { getSlug } from '@/lib/storage'
+import { StatCard } from '@/components/shared/StatCard'
 
 type View = 'income' | 'expenses' | 'profit-loss'
 type SourceType = 'monthly' | 'onetime' | 'other' | 'store'
@@ -24,22 +25,17 @@ function StatCards({ stats, bn }: { stats: { totalIncome: number; totalExpenses:
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {[
-        { labelBn: 'মোট আয়', labelEn: 'Total Income', value: stats.totalIncome, icon: <TrendingUp size={14} />, color: 'var(--green)', prefix: '৳' },
-        { labelBn: 'মোট খরচ', labelEn: 'Total Expenses', value: stats.totalExpenses, icon: <TrendingDown size={14} />, color: 'var(--red)', prefix: '৳' },
-        { labelBn: isProfit ? 'নিট লাভ' : 'নিট ক্ষতি', labelEn: isProfit ? 'Net Profit' : 'Net Loss', value: Math.abs(stats.netProfit), icon: isProfit ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />, color: isProfit ? 'var(--green)' : 'var(--red)', prefix: isProfit ? '+' : '-' },
-        { labelBn: 'লাভের হার', labelEn: 'Profit Margin', value: stats.margin, icon: <DollarSign size={14} />, color: 'var(--brand)', suffix: '%' },
+        { labelBn: 'মোট আয়', labelEn: 'Total Income', value: stats.totalIncome, icon: <TrendingUp size={14} />, prefix: '৳' },
+        { labelBn: 'মোট খরচ', labelEn: 'Total Expenses', value: stats.totalExpenses, icon: <TrendingDown size={14} />, prefix: '৳' },
+        { labelBn: isProfit ? 'নিট লাভ' : 'নিট ক্ষতি', labelEn: isProfit ? 'Net Profit' : 'Net Loss', value: Math.abs(stats.netProfit), icon: isProfit ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />, prefix: isProfit ? '+' : '-' },
+        { labelBn: 'লাভের হার', labelEn: 'Profit Margin', value: stats.margin, icon: <DollarSign size={14} />, suffix: '%' },
       ].map((s) => (
-        <div key={s.labelEn} className="flex items-center gap-3 p-3 rounded-[0.625rem] bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-          <div className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}18`, color: s.color }}>
-            {s.icon}
-          </div>
-          <div className="min-w-0">
-            <div className="font-bold text-[1.125rem] text-[var(--text-primary)] leading-tight">
-              {s.prefix || ''}{bn ? toBnNum(s.value) : s.value.toLocaleString()}{s.suffix || ''}
-            </div>
-            <div className="text-[0.6875rem] text-[var(--text-secondary)] whitespace-nowrap">{bn ? s.labelBn : s.labelEn}</div>
-          </div>
-        </div>
+        <StatCard
+          key={s.labelEn}
+          label={bn ? s.labelBn : s.labelEn}
+          value={`${s.prefix || ''}${bn ? toBnNum(s.value) : s.value.toLocaleString()}${s.suffix || ''}`}
+          icon={s.icon}
+        />
       ))}
     </div>
   )

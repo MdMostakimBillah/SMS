@@ -39,29 +39,29 @@ export const FeesTab = React.memo(function FeesTab({
     <div className="space-y-4">
       {/* 3 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="p-4 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+        <div className="dash-card p-4">
           <span className="text-xs text-[var(--text-secondary)] font-medium">
             {isBn ? 'মোট নির্ধারিত ফি' : 'Total Billed Amount'}
           </span>
-          <div className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] mt-1">
+          <div className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] mt-1 tabular-nums">
             ৳{totalBilled.toLocaleString()}
           </div>
         </div>
 
-        <div className="p-4 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+        <div className="dash-card p-4">
           <span className="text-xs text-[var(--text-secondary)] font-medium">
             {isBn ? 'মোট পরিশোধিত' : 'Total Paid'}
           </span>
-          <div className="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+          <div className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] mt-1 tabular-nums">
             ৳{totalPaid.toLocaleString()}
           </div>
         </div>
 
-        <div className="p-4 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+        <div className="dash-card p-4">
           <span className="text-xs text-[var(--text-secondary)] font-medium">
             {isBn ? 'মোট বকেয়া' : 'Total Outstanding Due'}
           </span>
-          <div className="text-xl sm:text-2xl font-bold text-rose-500 mt-1">
+          <div className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] mt-1 tabular-nums">
             ৳{totalDue.toLocaleString()}
           </div>
         </div>

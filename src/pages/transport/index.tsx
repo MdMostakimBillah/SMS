@@ -9,6 +9,7 @@ import { toBnNum } from '@/lib/i18n'
 import { VehiclesTab } from './tabs/VehiclesTab'
 import { RoutesTab } from './tabs/RoutesTab'
 import { StudentsTab } from './tabs/StudentsTab'
+import { StatCard } from '@/components/shared/StatCard'
 
 type View = 'vehicles' | 'routes' | 'students'
 const VALID_VIEWS: readonly View[] = ['vehicles', 'routes', 'students']
@@ -17,22 +18,17 @@ function StatCards({ stats, bn }: { stats: { totalVehicles: number; activeRoutes
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {[
-        { labelBn: 'মোট যানবাহন', labelEn: 'Total Vehicles', value: stats.totalVehicles, icon: <Bus size={14} />, color: 'var(--brand)' },
-        { labelBn: 'সক্রিয় রুট', labelEn: 'Active Routes', value: stats.activeRoutes, icon: <MapPin size={14} />, color: 'var(--teal)' },
-        { labelBn: 'বরাদ্দ ছাত্র', labelEn: 'Assigned Students', value: stats.assignedStudents, icon: <Users size={14} />, color: 'var(--amber)' },
-        { labelBn: 'মোট আসন', labelEn: 'Total Capacity', value: stats.totalCapacity, icon: <Bus size={14} />, color: 'var(--green)' },
+        { labelBn: 'মোট যানবাহন', labelEn: 'Total Vehicles', value: stats.totalVehicles, icon: <Bus size={14} /> },
+        { labelBn: 'সক্রিয় রুট', labelEn: 'Active Routes', value: stats.activeRoutes, icon: <MapPin size={14} /> },
+        { labelBn: 'বরাদ্দ ছাত্র', labelEn: 'Assigned Students', value: stats.assignedStudents, icon: <Users size={14} /> },
+        { labelBn: 'মোট আসন', labelEn: 'Total Capacity', value: stats.totalCapacity, icon: <Bus size={14} /> },
       ].map((s) => (
-        <div key={s.labelEn} className="flex items-center gap-3 p-3 rounded-[0.625rem] bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-          <div className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}18`, color: s.color }}>
-            {s.icon}
-          </div>
-          <div className="min-w-0">
-            <div className="font-bold text-[1.125rem] text-[var(--text-primary)] leading-tight">
-              {bn ? toBnNum(s.value) : s.value}
-            </div>
-            <div className="text-[0.6875rem] text-[var(--text-secondary)] whitespace-nowrap">{bn ? s.labelBn : s.labelEn}</div>
-          </div>
-        </div>
+        <StatCard
+          key={s.labelEn}
+          label={bn ? s.labelBn : s.labelEn}
+          value={bn ? toBnNum(s.value) : s.value}
+          icon={s.icon}
+        />
       ))}
     </div>
   )

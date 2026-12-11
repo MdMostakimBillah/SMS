@@ -36,6 +36,7 @@ import {
   MessageSquare,
 } from 'lucide-react'
 import { useBn } from '@/hooks/useBn'
+import { StatCard } from '@/components/shared/StatCard'
 import { useNavPath } from '@/hooks/useNavPath'
 import { useWindowSize } from '@/hooks/useWindowSize'
 import { useTabSlider } from '@/hooks/useTabSlider'
@@ -1137,34 +1138,25 @@ export default function Step4Results() {
                 {
                   label: isBn ? 'মোট শিক্ষার্থী' : 'Total Students',
                   value: analysisData.totalStudents,
-                  color: 'var(--brand)',
                   icon: <Users size={16} />,
                 },
                 {
                   label: isBn ? 'পাস হার' : 'Pass Rate',
                   value: `${analysisData.passRate}%`,
-                  color: 'var(--green)',
                   icon: <CheckCircle size={16} />,
                 },
                 {
                   label: isBn ? 'গড় শতাংশ' : 'Avg Percentage',
                   value: `${analysisData.avgPercentage}%`,
-                  color: 'var(--amber)',
                   icon: <TrendingUp size={16} />,
                 },
               ].map((s) => (
-                <div key={s.label} className={sectionCls} style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-                  <div
-                    className="w-8 h-8 rounded-lg flex items-center justify-center"
-                    style={{ background: `${s.color}15`, color: s.color }}
-                  >
-                    {s.icon}
-                  </div>
-                  <div>
-                    <div className="text-[1rem] font-bold text-[var(--text-primary)]">{s.value}</div>
-                    <div className="text-[0.625rem] text-[var(--text-muted)]">{s.label}</div>
-                  </div>
-                </div>
+                <StatCard
+                  key={s.label}
+                  label={s.label}
+                  value={s.value}
+                  icon={s.icon}
+                />
               ))}
             </div>
 

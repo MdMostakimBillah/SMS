@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Database, Download, Send, RefreshCw, CheckCircle2, AlertCircle, Building2, Users, GraduationCap, Bell, Layers } from 'lucide-react'
 import { backupApi, resolveApiBase, type BackupStatusResponse } from '@/lib/api'
 import { useAppStore } from '@/store/appStore'
+import { StatCard } from '@/components/shared/StatCard'
 
 interface Props {
   isBn: boolean
@@ -66,18 +67,18 @@ export default function DatabasePage({ isBn }: Props) {
 
   const counts = status?.counts
   const statCards = [
-    { label: isBn ? 'প্রতিষ্ঠান' : 'Schools', value: counts?.schools ?? 0, icon: Building2, color: '#14b8a6' },
-    { label: isBn ? 'শিক্ষক ও স্টাফ' : 'Teachers', value: counts?.teachers ?? 0, icon: Users, color: '#6366f1' },
-    { label: isBn ? 'শিক্ষার্থী' : 'Students', value: counts?.students ?? 0, icon: GraduationCap, color: '#3b82f6' },
-    { label: isBn ? 'বিভাগ' : 'Departments', value: counts?.departments ?? 0, icon: Layers, color: '#8b5cf6' },
-    { label: isBn ? 'নোটিশ' : 'Notices', value: counts?.notices ?? 0, icon: Bell, color: '#f97316' },
+    { label: isBn ? 'প্রতিষ্ঠান' : 'Schools', value: counts?.schools ?? 0, icon: Building2 },
+    { label: isBn ? 'শিক্ষক ও স্টাফ' : 'Teachers', value: counts?.teachers ?? 0, icon: Users },
+    { label: isBn ? 'শিক্ষার্থী' : 'Students', value: counts?.students ?? 0, icon: GraduationCap },
+    { label: isBn ? 'বিভাগ' : 'Departments', value: counts?.departments ?? 0, icon: Layers },
+    { label: isBn ? 'নোটিশ' : 'Notices', value: counts?.notices ?? 0, icon: Bell },
   ]
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-[#22c55e]/10 text-[#22c55e]">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--brand-light)] text-[var(--brand)]">
             <Database size={20} />
           </div>
           <div>
@@ -111,20 +112,17 @@ export default function DatabasePage({ isBn }: Props) {
         {statCards.map((c) => {
           const Icon = c.icon
           return (
-            <div key={c.label} className="glass rounded-xl p-4 border border-[var(--border)]">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[0.75rem] text-[var(--text-muted)]">{c.label}</span>
-                <Icon size={16} style={{ color: c.color }} />
-              </div>
-              <div className="text-[1.25rem] font-bold text-[var(--text-primary)] tabular-nums">
-                {loading ? '—' : c.value.toLocaleString()}
-              </div>
-            </div>
+            <StatCard
+              key={c.label}
+              label={c.label}
+              value={loading ? '—' : c.value.toLocaleString()}
+              icon={<Icon size={15} />}
+            />
           )
         })}
       </div>
 
-      <div className="glass rounded-2xl p-5 border border-[var(--border)] space-y-4">
+      <div className="dash-card p-5 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
             <h2 className="text-[0.9375rem] font-semibold text-[var(--text-primary)]">

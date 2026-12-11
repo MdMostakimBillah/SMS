@@ -123,7 +123,7 @@ export const HomeworkTab = React.memo(function HomeworkTab({
               labelEn: 'Pending / Due',
               count: stats.pending,
               icon: Clock,
-              color: 'var(--amber)',
+              color: 'var(--brand)',
             },
             {
               id: 'submitted',
@@ -131,7 +131,7 @@ export const HomeworkTab = React.memo(function HomeworkTab({
               labelEn: 'Submitted',
               count: stats.submitted,
               icon: CheckCircle,
-              color: 'var(--teal)',
+              color: 'var(--brand)',
             },
             {
               id: 'evaluated',
@@ -139,7 +139,7 @@ export const HomeworkTab = React.memo(function HomeworkTab({
               labelEn: 'Evaluated',
               count: stats.evaluated,
               icon: CheckCircle2,
-              color: 'var(--green)',
+              color: 'var(--brand)',
             },
           ] as const
         ).map((item) => {
@@ -150,34 +150,24 @@ export const HomeworkTab = React.memo(function HomeworkTab({
               key={item.id}
               type="button"
               onClick={() => setFilter(item.id)}
+              className="dash-card"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.75rem',
                 padding: '0.875rem 1rem',
-                background: 'var(--surface)',
-                border: `1px solid ${isActive ? 'var(--brand)' : 'var(--border)'}`,
-                borderRadius: '0.625rem',
+                borderColor: isActive ? 'var(--brand)' : 'var(--border)',
                 boxShadow: isActive ? 'var(--shadow-sm)' : 'var(--shadow-xs)',
                 cursor: 'pointer',
                 textAlign: 'left',
-                transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'translateY(-2px)'
-                e.currentTarget.style.boxShadow = 'var(--shadow-sm)'
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'none'
-                e.currentTarget.style.boxShadow = isActive ? 'var(--shadow-sm)' : 'var(--shadow-xs)'
               }}
             >
               <div
                 style={{
-                  width: '2.25rem',
-                  height: '2.25rem',
-                  borderRadius: '0.5rem',
-                  background: 'var(--bg-secondary)',
+                  width: '2rem',
+                  height: '2rem',
+                  borderRadius: '0.375rem',
+                  background: 'transparent',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -185,7 +175,7 @@ export const HomeworkTab = React.memo(function HomeworkTab({
                   flexShrink: 0,
                 }}
               >
-                <Icon size={16} />
+                <Icon size={15} />
               </div>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div

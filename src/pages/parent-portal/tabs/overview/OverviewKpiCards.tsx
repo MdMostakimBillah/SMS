@@ -76,7 +76,7 @@ export const OverviewKpiCards = React.memo(function OverviewKpiCards({
       labelEn: 'Fees & Dues',
       value: totalDue > 0 ? `৳${totalDue.toLocaleString()}` : isBn ? '৳০' : '৳0',
       icon: <Wallet size={16} />,
-      color: totalDue > 0 ? 'var(--amber)' : 'var(--green)',
+      color: 'var(--brand)',
       sub: hasPendingFee ? (
         <span style={{ fontSize: '0.6875rem', fontWeight: 500, color: 'var(--amber)' }}>
           {isBn ? 'যাচাইাধীন' : 'Pending verification'}
@@ -124,7 +124,7 @@ export const OverviewKpiCards = React.memo(function OverviewKpiCards({
       labelEn: 'Academic Evaluation',
       value: avgGpa ? (avgGpa === '0.00' ? '0.00' : avgGpa) : '—',
       icon: <Award size={16} />,
-      color: 'var(--purple)',
+      color: 'var(--brand)',
       sub: hasFailed ? (
         <span style={{ fontSize: '0.6875rem', fontWeight: 500, color: 'var(--red)' }}>
           {isBn ? 'উন্নতি প্রয়োজন' : 'Needs work'}
@@ -146,7 +146,7 @@ export const OverviewKpiCards = React.memo(function OverviewKpiCards({
       labelEn: 'Pending Homework',
       value: pendingHw,
       icon: <BookOpen size={16} />,
-      color: pendingHw > 0 ? 'var(--teal)' : 'var(--green)',
+      color: 'var(--brand)',
       sub: pendingHw === 0 ? (
         <span style={{ fontSize: '0.6875rem', fontWeight: 500, color: 'var(--green)' }}>
           {isBn ? 'সব সম্পন্ন' : 'All done'}
@@ -166,16 +166,15 @@ export const OverviewKpiCards = React.memo(function OverviewKpiCards({
         <div
           key={c.key}
           onClick={c.onClick}
-          className="group flex flex-col justify-between p-4 sm:p-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-2xs hover:-translate-y-0.5 hover:shadow-sm hover:border-[var(--brand)]/40 transition-all cursor-pointer"
+          className="dash-card group flex flex-col justify-between p-4 sm:p-5 cursor-pointer"
         >
           {/* Top row: subtle label & compact icon */}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[0.6875rem] font-medium text-[var(--text-muted)] truncate">
+            <span className="text-[0.6875rem] font-medium text-[var(--text-secondary)] truncate">
               {isBn ? c.labelBn : c.labelEn}
             </span>
             <div
-              className="w-7 h-7 rounded-lg bg-[var(--bg-secondary)] flex items-center justify-center shrink-0 opacity-85 group-hover:opacity-100 transition-opacity"
-              style={{ color: c.color }}
+              className="w-7 h-7 rounded-[0.375rem] flex items-center justify-center shrink-0 text-[var(--brand)]"
             >
               {c.icon}
             </div>

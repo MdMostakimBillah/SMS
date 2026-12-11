@@ -126,7 +126,7 @@ export default function StatusPage({ isBn }: Props) {
         {items.map((item) => {
           const Icon = item.icon
           return (
-            <div key={item.title} className="glass rounded-xl p-4 border border-[var(--border)] space-y-2">
+            <div key={item.title} className="dash-card p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[0.8125rem] font-semibold text-[var(--text-primary)]">
                   <Icon size={16} className="text-[var(--brand)]" />

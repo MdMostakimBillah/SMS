@@ -9,6 +9,7 @@ import { useClassTeacherScope } from '@/hooks/useClassTeacherScope'
 import { useAppStore } from '@/store/appStore'
 import { usePermission } from '@/hooks/usePermission'
 import { QuickAccessGrid } from '@/components/shared/QuickAccessGrid'
+import { StatCard } from '@/components/shared/StatCard'
 import type { LucideIcon } from 'lucide-react'
 import gsap from 'gsap'
 import { toBnNum } from '@/lib/i18n'
@@ -295,31 +296,13 @@ export default function StudentsPage() {
         {statsData.map((s) => {
           const IconComp = s.icon
           return (
-            <div
+            <StatCard
               key={s.labelEn}
-              className={`glass rounded-[0.75rem] flex items-center ${isMobile ? 'gap-2' : 'gap-[0.625rem]'} cursor-default transition-all duration-200 ${isMobile ? 'p-3' : 'p-[0.875rem]'}`}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'translateY(-2px)'
-                e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)'
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'translateY(0)'
-                e.currentTarget.style.boxShadow = 'none'
-              }}
-            >
-              <div
-                className={`rounded-lg flex items-center justify-center flex-shrink-0 ${isMobile ? 'w-7 h-7' : 'w-8 h-8'}`}
-                style={{ background: s.bg }}
-              >
-                <IconComp size={isMobile ? 13 : 15} style={{ color: s.color }} />
-              </div>
-              <div className="min-w-0">
-                <div className={`text-[var(--text-primary)] leading-none font-bold ${isMobile ? 'text-base' : 'text-lg'}`}>
-                  {isBn ? s.valueBn : s.valueEn}
-                </div>
-                <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{isBn ? s.labelBn : s.labelEn}</div>
-              </div>
-            </div>
+              label={isBn ? s.labelBn : s.labelEn}
+              value={isBn ? s.valueBn : s.valueEn}
+              icon={<IconComp size={14} />}
+              isMobile={isMobile}
+            />
           )
         })}
       </div>

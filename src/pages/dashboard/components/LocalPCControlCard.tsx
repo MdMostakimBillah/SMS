@@ -277,7 +277,7 @@ export const LocalPCControlCard: React.FC<Props> = ({
           >
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', marginBottom: '0.25rem' }}>
-                <FolderSync size={13} style={{ color: '#a855f7' }} />
+                <FolderSync size={13} style={{ color: 'var(--brand)' }} />
                 <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                   {isBn ? 'লোকাল পিসি ফোল্ডার (JSON)' : 'Local PC Folder Vault'}
                 </span>
@@ -376,7 +376,7 @@ export const LocalPCControlCard: React.FC<Props> = ({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
-                  <HardDrive size={13} style={{ color: 'var(--teal)' }} />
+                  <HardDrive size={13} style={{ color: 'var(--brand)' }} />
                   <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                     {isBn ? 'লোকাল পিসি স্টোরেজ' : 'Local PC Storage'}
                   </span>
@@ -404,7 +404,7 @@ export const LocalPCControlCard: React.FC<Props> = ({
                     style={{
                       height: '100%',
                       width: `${Math.min(deviceStorage.percentUsed, 100)}%`,
-                      background: 'var(--teal)',
+                      background: 'var(--brand)',
                       borderRadius: '0.125rem',
                     }}
                   />

@@ -21,6 +21,7 @@ import { TransactionsTab } from './tabs/TransactionsTab'
 import { ReportsTab } from './tabs/ReportsTab'
 import { SettingsTab } from './tabs/SettingsTab'
 import { CategoriesTab } from './tabs/CategoriesTab'
+import { StatCard } from '@/components/shared/StatCard'
 
 type View = 'dashboard' | 'books' | 'categories' | 'issue' | 'return' | 'borrowed' | 'overdue'
   | 'digital' | 'reading' | 'profiles' | 'history' | 'transactions' | 'reports' | 'settings'
@@ -33,22 +34,17 @@ function StatCards({ stats, bn }: { stats: { totalBooks: number; available: numb
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {[
-        { labelBn: 'মোট বই', labelEn: 'Total Books', value: stats.totalBooks, icon: <Library size={14} />, color: 'var(--brand)' },
-        { labelBn: 'উপলব্ধ', labelEn: 'Available', value: stats.available, icon: <BookOpen size={14} />, color: 'var(--green)' },
-        { labelBn: 'প্রদত্ত', labelEn: 'Issued', value: stats.issued, icon: <HandCoins size={14} />, color: 'var(--amber)' },
-        { labelBn: 'বিলম্বিত', labelEn: 'Overdue', value: stats.overdue, icon: <AlertTriangle size={14} />, color: 'var(--red, #ef4444)' },
+        { labelBn: 'মোট বই', labelEn: 'Total Books', value: stats.totalBooks, icon: <Library size={14} /> },
+        { labelBn: 'উপলব্ধ', labelEn: 'Available', value: stats.available, icon: <BookOpen size={14} /> },
+        { labelBn: 'প্রদত্ত', labelEn: 'Issued', value: stats.issued, icon: <HandCoins size={14} /> },
+        { labelBn: 'বিলম্বিত', labelEn: 'Overdue', value: stats.overdue, icon: <AlertTriangle size={14} /> },
       ].map((s) => (
-        <div key={s.labelEn} className="flex items-center gap-3 p-3 rounded-[0.625rem] bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-          <div className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}18`, color: s.color }}>
-            {s.icon}
-          </div>
-          <div className="min-w-0">
-            <div className="font-bold text-[1.125rem] text-[var(--text-primary)] leading-tight">
-              {bn ? toBnNum(s.value) : s.value}
-            </div>
-            <div className="text-[0.6875rem] text-[var(--text-secondary)] whitespace-nowrap">{bn ? s.labelBn : s.labelEn}</div>
-          </div>
-        </div>
+        <StatCard
+          key={s.labelEn}
+          label={bn ? s.labelBn : s.labelEn}
+          value={bn ? toBnNum(s.value) : s.value}
+          icon={s.icon}
+        />
       ))}
     </div>
   )

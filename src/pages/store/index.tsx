@@ -3,6 +3,7 @@ import { Package, AlertTriangle, DollarSign, TrendingUp, Tag, BarChart3, Shoppin
 import { createPortal } from 'react-dom'
 import { useBn } from '@/hooks/useBn'
 import { usePermission } from '@/hooks/usePermission'
+import { StatCard } from '@/components/shared/StatCard'
 import { useStoreStore, type StoreProduct } from '@/store/storeStore'
 import { useClassStore, extractClassNumber } from '@/store/classStore'
 import { useTabSlider } from '@/hooks/useTabSlider'
@@ -234,22 +235,17 @@ function StatCards({ stats, bn }: { stats: { totalProducts: number; lowStock: nu
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {[
-        { labelBn: 'মোট পণ্য', labelEn: 'Total Products', value: stats.totalProducts, icon: <Package size={14} />, color: 'var(--brand)' },
-        { labelBn: 'সর্বনিম্ন স্টক', labelEn: 'Low Stock', value: stats.lowStock, icon: <AlertTriangle size={14} />, color: stats.lowStock > 0 ? 'var(--red)' : 'var(--green)' },
-        { labelBn: 'আজকের বিক্রয়', labelEn: "Today's Sales", value: stats.todayRevenue, icon: <DollarSign size={14} />, color: 'var(--teal)', isCurrency: true },
-        { labelBn: 'সর্বকালের মোট', labelEn: 'All-Time Total', value: stats.totalRevenue, icon: <TrendingUp size={14} />, color: 'var(--amber)', isCurrency: true },
+        { labelBn: 'মোট পণ্য', labelEn: 'Total Products', value: stats.totalProducts, icon: <Package size={14} />, isCurrency: false },
+        { labelBn: 'সর্বনিম্ন স্টক', labelEn: 'Low Stock', value: stats.lowStock, icon: <AlertTriangle size={14} />, isCurrency: false },
+        { labelBn: 'আজকের বিক্রয়', labelEn: "Today's Sales", value: stats.todayRevenue, icon: <DollarSign size={14} />, isCurrency: true },
+        { labelBn: 'সর্বকালের মোট', labelEn: 'All-Time Total', value: stats.totalRevenue, icon: <TrendingUp size={14} />, isCurrency: true },
       ].map((s) => (
-        <div key={s.labelEn} className="flex items-center gap-3 p-3 rounded-[0.625rem] bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-          <div className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}18`, color: s.color }}>
-            {s.icon}
-          </div>
-          <div className="min-w-0">
-            <div className="font-bold text-[1.125rem] text-[var(--text-primary)] leading-tight">
-              {'isCurrency' in s && s.isCurrency ? `৳${s.value.toLocaleString()}` : bn ? toBnNum(s.value) : s.value}
-            </div>
-            <div className="text-[0.6875rem] text-[var(--text-secondary)] whitespace-nowrap">{bn ? s.labelBn : s.labelEn}</div>
-          </div>
-        </div>
+        <StatCard
+          key={s.labelEn}
+          label={bn ? s.labelBn : s.labelEn}
+          value={s.isCurrency ? `৳${s.value.toLocaleString()}` : bn ? toBnNum(s.value) : s.value}
+          icon={s.icon}
+        />
       ))}
     </div>
   )

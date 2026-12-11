@@ -5,6 +5,7 @@ import { useLibraryStore } from '@/store/libraryStore'
 import { useAdmissionStore } from '@/store/admissionStore'
 import { toBnNum } from '@/lib/i18n'
 import { PaginationControls } from '@/components/shared/PaginationControls'
+import { StatCard } from '@/components/shared/StatCard'
 
 interface Props { searchQuery: string }
 
@@ -63,20 +64,17 @@ export function ReadingActivityTab({ searchQuery }: Props) {
       {/* Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { labelBn: 'মোট সেশন', labelEn: 'Total Sessions', value: summary.totalSessions, icon: <BookOpen size={13} />, color: 'var(--brand)' },
-          { labelBn: 'সম্পন্ন', labelEn: 'Completed', value: summary.completed, icon: <CheckCircle size={13} />, color: 'var(--green)' },
-          { labelBn: 'চলমান', labelEn: 'In Progress', value: summary.inProgress, icon: <Clock size={13} />, color: 'var(--amber)' },
-          { labelBn: 'মোট সময়', labelEn: 'Total Time', value: formatTime(summary.totalTime), icon: <Clock size={13} />, color: 'var(--brand)' },
+          { labelBn: 'মোট সেশন', labelEn: 'Total Sessions', value: summary.totalSessions, icon: <BookOpen size={14} /> },
+          { labelBn: 'সম্পন্ন', labelEn: 'Completed', value: summary.completed, icon: <CheckCircle size={14} /> },
+          { labelBn: 'চলমান', labelEn: 'In Progress', value: summary.inProgress, icon: <Clock size={14} /> },
+          { labelBn: 'মোট সময়', labelEn: 'Total Time', value: formatTime(summary.totalTime), icon: <Clock size={14} /> },
         ].map((s) => (
-          <div key={s.labelEn} className="flex items-center gap-2.5 p-3 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
-            <div className="w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}18`, color: s.color }}>
-              {s.icon}
-            </div>
-            <div>
-              <div className="font-bold text-[0.875rem] text-[var(--text-primary)]">{typeof s.value === 'number' ? (bn ? toBnNum(s.value) : s.value) : s.value}</div>
-              <div className="text-[0.625rem] text-[var(--text-secondary)]">{bn ? s.labelBn : s.labelEn}</div>
-            </div>
-          </div>
+          <StatCard
+            key={s.labelEn}
+            label={bn ? s.labelBn : s.labelEn}
+            value={typeof s.value === 'number' ? (bn ? toBnNum(s.value) : s.value) : s.value}
+            icon={s.icon}
+          />
         ))}
       </div>
 

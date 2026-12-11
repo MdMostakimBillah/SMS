@@ -27,6 +27,7 @@ import type { SalarySlipEmployee } from '@/pages/payroll/pdfTemplates/salarySlip
 import { downloadHTML, printRawHTML } from '@/lib/pdf'
 import { escapeHtml } from '@/lib/sanitize'
 import { SkeletonTable } from '@/components/ui/Skeleton'
+import { StatCard } from '@/components/shared/StatCard'
 import { isLocalComputerMode } from '@/lib/storageMode'
 
 type SortKey = 'name' | 'salary' | 'department' | 'designation'
@@ -441,20 +442,13 @@ export default function PayrollPage() {
           ].map((s) => {
             const IconComp = s.icon
             return (
-              <div
+              <StatCard
                 key={s.label}
-                className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-                onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-                onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-              >
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: s.bg }}>
-                  <IconComp size={15} style={{ color: s.color }} />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{s.value}</div>
-                  <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{s.label}</div>
-                </div>
-              </div>
+                label={s.label}
+                value={s.value}
+                icon={<IconComp size={15} />}
+                isMobile={isMobile}
+              />
             )
           })}
         </div>

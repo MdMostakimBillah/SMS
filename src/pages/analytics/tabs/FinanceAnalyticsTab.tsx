@@ -51,14 +51,14 @@ export const FinanceAnalyticsTab = React.memo(function FinanceAnalyticsTab({
       {/* Mini Revenue Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: isBn ? 'ফি আদায়' : 'Fee Collected', value: totals.feeCollected, color: 'text-emerald-600 dark:text-emerald-400' },
-          { label: isBn ? 'অন্যান্য আয়' : 'Other Income', value: totals.otherIncome, color: 'text-indigo-600 dark:text-indigo-400' },
-          { label: isBn ? 'স্টোর বিক্রয়' : 'Store Sales', value: totals.storeSales, color: 'text-teal-600 dark:text-teal-400' },
-          { label: isBn ? 'মোট ব্যয়' : 'Total Expenses', value: totals.expenses, color: 'text-rose-500' },
+          { label: isBn ? 'ফি আদায়' : 'Fee Collected', value: totals.feeCollected },
+          { label: isBn ? 'অন্যান্য আয়' : 'Other Income', value: totals.otherIncome },
+          { label: isBn ? 'স্টোর বিক্রয়' : 'Store Sales', value: totals.storeSales },
+          { label: isBn ? 'মোট ব্যয়' : 'Total Expenses', value: totals.expenses },
         ].map((card) => (
-          <div key={card.label} className="p-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-2xs">
-            <div className="text-[0.6875rem] font-medium text-[var(--text-muted)]">{card.label}</div>
-            <div className={`text-2xl font-extrabold tabular-nums mt-1.5 ${card.color}`}>
+          <div key={card.label} className="dash-card p-4">
+            <div className="text-[0.6875rem] font-medium text-[var(--text-secondary)]">{card.label}</div>
+            <div className="text-2xl font-bold text-[var(--text-primary)] tabular-nums mt-1.5">
               ৳{fmt(card.value)}
             </div>
           </div>

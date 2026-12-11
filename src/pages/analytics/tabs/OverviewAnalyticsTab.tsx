@@ -145,28 +145,24 @@ export const OverviewAnalyticsTab = React.memo(function OverviewAnalyticsTab({
             {[
               {
                 icon: <BookOpen size={16} />,
-                color: 'var(--brand)',
                 label: isBn ? 'লাইব্রেরি বই' : 'Library Books',
                 value: fmt(facilitySummary.booksCount),
                 sub: `${fmt(facilitySummary.borrowedCount)} ${isBn ? 'ধার নেওয়া' : 'borrowed'}`,
               },
               {
                 icon: <Bus size={16} />,
-                color: 'var(--teal)',
                 label: isBn ? 'পরিবহন সুবিধা' : 'Transport Riders',
                 value: fmt(facilitySummary.transportStudents),
                 sub: isBn ? 'নিবন্ধিত শিক্ষার্থী' : 'Assigned students',
               },
               {
                 icon: <Building2 size={16} />,
-                color: 'var(--purple)',
                 label: isBn ? 'হোস্টেল আবাসিক' : 'Hostel Residents',
                 value: fmt(facilitySummary.hostelStudents),
                 sub: isBn ? 'সক্রিয় বরাদ্দ' : 'Active beds',
               },
               {
                 icon: <ShoppingBag size={16} />,
-                color: 'var(--amber)',
                 label: isBn ? 'স্টোর লেনদেন' : 'Store Orders',
                 value: fmt(facilitySummary.storeSalesCount),
                 sub: isBn ? 'মোট বিক্রয় সংখ্যা' : 'Total sales',
@@ -174,13 +170,13 @@ export const OverviewAnalyticsTab = React.memo(function OverviewAnalyticsTab({
             ].map((item) => (
               <div
                 key={item.label}
-                className="p-3.5 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)] flex flex-col justify-between gap-2"
+                className="dash-card p-3.5 flex flex-col justify-between gap-2"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[0.6875rem] font-medium text-[var(--text-secondary)] truncate">
                     {item.label}
                   </span>
-                  <span style={{ color: item.color }}>{item.icon}</span>
+                  <span className="text-[var(--brand)]">{item.icon}</span>
                 </div>
                 <div className="text-2xl font-extrabold text-[var(--text-primary)] tabular-nums leading-none">
                   {item.value}

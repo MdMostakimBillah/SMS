@@ -371,24 +371,20 @@ export default function AddTeacherPage() {
         </div>
       </div>
 
-      <div
-        className="glass rounded-[0.75rem] flex items-center justify-between flex-wrap gap-[0.625rem] mb-[0.875rem] p-[0.875rem] cursor-default transition-all duration-200"
-        onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-        onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-      >
-        <div className="flex items-center gap-[0.625rem]">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--brand-light)' }}>
+      <div className="dash-card flex items-center justify-between flex-wrap gap-[0.625rem] mb-[0.875rem] p-[0.875rem]">
+        <div className="flex items-center gap-[0.75rem]">
+          <div className="w-8 h-8 rounded-[0.375rem] flex items-center justify-center flex-shrink-0">
             <IdCard size={15} style={{ color: 'var(--brand)' }} />
           </div>
           <div className="min-w-0">
             <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{'\u2014'}</div>
-            <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{isBn ? 'সার্ভার কর্তৃক নির্ধারিত' : 'Assigned by server'}</div>
+            <div className="text-[0.6875rem] text-[var(--text-secondary)] mt-[0.125rem]">{isBn ? 'সার্ভার কর্তৃক নির্ধারিত' : 'Assigned by server'}</div>
           </div>
         </div>
       </div>
 
       <div className={card + ' !mb-4'}>
-        {sHead(<FileText />, 'শিক্ষক পর্যালোচনা', 'Teacher Review', 'var(--amber)', 'var(--amber-light)')}
+        {sHead(<FileText />, 'শিক্ষক পর্যালোচনা', 'Teacher Review', 'var(--brand)', 'var(--brand-light)')}
         <div className="flex items-center gap-2 bg-[var(--amber-light)] border border-[var(--amber)] rounded-[0.5rem] p-3 mb-4">
           <FileText size={16} className="text-[var(--amber)] shrink-0" />
           <p className="text-[0.8125rem] text-[var(--amber)]">{isBn ? 'সকল তথ্য যাচাই করুন। ভুল থাকলে Edit এ ক্লিক করুন।' : 'Verify all information. Click Edit to make changes.'}</p>
@@ -516,18 +512,14 @@ export default function AddTeacherPage() {
         </div>
       </div>
 
-      <div
-        className="glass rounded-[0.75rem] flex items-center justify-between flex-wrap gap-[0.625rem] mb-[0.875rem] p-[0.875rem] cursor-default transition-all duration-200"
-        onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-        onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-      >
-        <div className="flex items-center gap-[0.625rem]">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--brand-light)' }}>
+      <div className="dash-card flex items-center justify-between flex-wrap gap-[0.625rem] mb-[0.875rem] p-[0.875rem]">
+        <div className="flex items-center gap-[0.75rem]">
+          <div className="w-8 h-8 rounded-[0.375rem] flex items-center justify-center flex-shrink-0">
             <IdCard size={15} style={{ color: 'var(--brand)' }} />
           </div>
           <div className="min-w-0">
             <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{'\u2014'}</div>
-            <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{isBn ? 'সার্ভার কর্তৃক নির্ধারিত' : 'Assigned by server'}</div>
+            <div className="text-[0.6875rem] text-[var(--text-secondary)] mt-[0.125rem]">{isBn ? 'সার্ভার কর্তৃক নির্ধারিত' : 'Assigned by server'}</div>
           </div>
         </div>
       </div>

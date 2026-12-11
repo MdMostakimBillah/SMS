@@ -12,6 +12,7 @@ import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classS
 import { useSessionStudents } from '@/store/admissionStore'
 import { useExamStore } from '@/store/examStore'
 import { sectionCls, sectionTitleCls, inputCls, btnPrimary } from '@/lib/styles'
+import { StatCard } from '@/components/shared/StatCard'
 
 type SubTab = 'marksheets' | 'cumulative' | 'promotion'
 
@@ -488,29 +489,19 @@ export default function Step5Marksheet() {
 
             {/* Stats */}
             {promotionData.length > 0 && (
-              <div className="grid grid-cols-4 gap-3 mb-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
                 {[
-                  { label: isBn ? 'মোট' : 'Total', value: promoStats.total, color: 'var(--brand)' },
-                  { label: isBn ? 'যোগ্য' : 'Eligible', value: promoStats.eligible, color: 'var(--green)' },
-                  { label: isBn ? 'প্রমোটেড' : 'Promoted', value: promoStats.promoted, color: 'var(--teal)' },
-                  { label: isBn ? 'অযোগ্য' : 'Not Eligible', value: promoStats.notEligible, color: 'var(--red)' },
+                  { label: isBn ? 'মোট' : 'Total', value: promoStats.total },
+                  { label: isBn ? 'যোগ্য' : 'Eligible', value: promoStats.eligible },
+                  { label: isBn ? 'প্রমোটেড' : 'Promoted', value: promoStats.promoted },
+                  { label: isBn ? 'অযোগ্য' : 'Not Eligible', value: promoStats.notEligible },
                 ].map((s) => (
-                  <div
+                  <StatCard
                     key={s.label}
-                    className={sectionCls}
-                    style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '10px 12px' }}
-                  >
-                    <div
-                      className="w-8 h-8 rounded-lg flex items-center justify-center"
-                      style={{ background: `${s.color}15`, color: s.color }}
-                    >
-                      <GraduationCap size={14} />
-                    </div>
-                    <div>
-                      <div className="text-[1rem] font-bold text-[var(--text-primary)]">{s.value}</div>
-                      <div className="text-[0.5625rem] text-[var(--text-muted)]">{s.label}</div>
-                    </div>
-                  </div>
+                    label={s.label}
+                    value={s.value}
+                    icon={<GraduationCap size={14} />}
+                  />
                 ))}
               </div>
             )}

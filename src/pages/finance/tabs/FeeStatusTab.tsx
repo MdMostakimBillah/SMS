@@ -14,6 +14,7 @@ import { printRawHTML } from '@/lib/pdf'
 import { getPDFBranding, pdfLogoHTML } from '@/lib/pdfBranding'
 import { escapeHtml } from '@/lib/sanitize'
 import { PaginationControls } from '@/components/shared/PaginationControls'
+import { StatCard } from '@/components/shared/StatCard'
 
 const MONTH_LABELS = [
   { en: 'January', bn: 'জানুয়ারি' },
@@ -315,22 +316,19 @@ export const FeeStatusTab = React.memo(function FeeStatusTab() {
       {/* Non-monetary Count Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {[
-          { label: bn ? 'মোট শিক্ষার্থী' : 'Students', value: num(summary.totalStudents), icon: Users, color: 'var(--brand)', bg: 'var(--brand-light)' },
-          { label: bn ? 'ফি ক্যাটাগরি' : 'Fee Categories', value: num(summary.categoryCount), icon: Layers, color: 'var(--teal)', bg: 'var(--teal-light)' },
-          { label: bn ? 'সম্পূর্ণ পরিশোধ' : 'All Paid', value: num(summary.paidStudents), icon: CheckCircle2, color: 'var(--green)', bg: 'var(--green-light)' },
-          { label: bn ? 'বকেয়া আছে' : 'Due', value: num(summary.dueStudents), icon: AlertTriangle, color: 'var(--red)', bg: 'var(--red-light)' },
+          { label: bn ? 'মোট শিক্ষার্থী' : 'Students', value: num(summary.totalStudents), icon: Users },
+          { label: bn ? 'ফি ক্যাটাগরি' : 'Fee Categories', value: num(summary.categoryCount), icon: Layers },
+          { label: bn ? 'সম্পূর্ণ পরিশোধ' : 'All Paid', value: num(summary.paidStudents), icon: CheckCircle2 },
+          { label: bn ? 'বকেয়া আছে' : 'Due', value: num(summary.dueStudents), icon: AlertTriangle },
         ].map((card) => {
           const Icon = card.icon
           return (
-            <div key={card.label} className="glass rounded-xl p-3 flex items-center gap-2.5 border border-[var(--border)]">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: card.bg }}>
-                <Icon size={15} style={{ color: card.color }} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-base font-bold text-[var(--text-primary)] leading-none tabular-nums">{card.value}</div>
-                <div className="text-[0.625rem] text-[var(--text-muted)] mt-1">{card.label}</div>
-              </div>
-            </div>
+            <StatCard
+              key={card.label}
+              label={card.label}
+              value={card.value}
+              icon={<Icon size={15} />}
+            />
           )
         })}
       </div>

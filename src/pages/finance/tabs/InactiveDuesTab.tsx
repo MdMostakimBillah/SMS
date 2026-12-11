@@ -7,6 +7,7 @@ import { useSessionStudents } from '@/store/admissionStore'
 import { useClassStore, getClassOptions, buildSectionsMap } from '@/store/classStore'
 import { useFeeStore } from '@/store/feeStore'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
+import { StatCard } from '@/components/shared/StatCard'
 
 const selectCls = 'h-[2.125rem] text-[0.75rem] px-[0.625rem] rounded-[0.5rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] font-medium outline-none focus:border-[var(--brand)] cursor-pointer transition-colors'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
@@ -131,32 +132,16 @@ export const InactiveDuesTab = React.memo(function InactiveDuesTab() {
     <div>
       {/* Stats */}
       <div className="grid grid-cols-2 gap-[0.625rem] mb-4">
-        <div
-          className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-        >
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--brand-light)' }}>
-            <DollarSign size={15} style={{ color: 'var(--brand)' }} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{fmt(totalDue)}</div>
-            <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{bn ? 'মোট বকেয়' : 'Total Due'}</div>
-          </div>
-        </div>
-        <div
-          className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-        >
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--amber-light)' }}>
-            <Users size={15} style={{ color: 'var(--amber)' }} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{String(studentCount)}</div>
-            <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{bn ? 'নিষ্ক্রিয় শিক্ষার্থী' : 'Inactive Students'}</div>
-          </div>
-        </div>
+        <StatCard
+          label={bn ? 'মোট বকেয়' : 'Total Due'}
+          value={fmt(totalDue)}
+          icon={<DollarSign size={15} />}
+        />
+        <StatCard
+          label={bn ? 'নিষ্ক্রিয় শিক্ষার্থী' : 'Inactive Students'}
+          value={String(studentCount)}
+          icon={<Users size={15} />}
+        />
       </div>
 
       {/* Filter Toolbar */}

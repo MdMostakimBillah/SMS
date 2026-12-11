@@ -103,25 +103,22 @@ export default function SuperAdminPage() {
           <div className="anim-card grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-[0.625rem]">
             {SUPER_ADMIN_ROUTES.map((a) => (
               <button key={a.id} onClick={() => goTo(a.id)}
-                className="group relative glass rounded-[0.75rem] p-4 cursor-pointer text-left transition-all duration-200"
-                onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-                onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}>
+                className="group relative dash-card p-4 cursor-pointer text-left">
                 {!a.functional && (
                   <span className="absolute top-3 right-3 px-1.5 py-0.5 rounded text-[0.5rem] font-semibold bg-[var(--bg-secondary)] text-[var(--text-muted)] uppercase">
                     {isBn ? 'শীঘ্রই' : 'Soon'}
                   </span>
                 )}
                 {a.id === 'requests' && pendingStorageRequests > 0 && (
-                  <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-amber-500 text-white tabular-nums">
+                  <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-[var(--brand)] text-white tabular-nums">
                     {pendingStorageRequests}
                   </span>
                 )}
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3 group-hover:scale-110 transition-transform"
-                  style={{ background: `${a.color}12`, color: a.color }}>
+                <div className="w-9 h-9 rounded-[0.375rem] flex items-center justify-center mb-3 text-[var(--brand)]">
                   {iconMap[a.icon]}
                 </div>
                 <div className="text-[0.8125rem] font-semibold text-[var(--text-primary)] mb-0.5 leading-tight">{isBn ? a.labelBn : a.label}</div>
-                <div className="text-[0.6875rem] text-[var(--text-muted)] leading-snug">{isBn ? a.descBn : a.desc}</div>
+                <div className="text-[0.6875rem] text-[var(--text-secondary)] leading-snug">{isBn ? a.descBn : a.desc}</div>
               </button>
             ))}
           </div>
@@ -168,10 +165,10 @@ function AccountSettings({ isBn }: { isBn: boolean }) {
   return (
     <div className="max-w-xl mx-auto space-y-4">
       {/* Secret Login URL Card */}
-      <div className="anim-card glass rounded-[0.75rem] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center justify-between">
+      <div className="anim-card dash-card overflow-hidden">
+        <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: '#ec489915', color: '#ec4899' }}>
+            <div className="w-9 h-9 rounded-[0.375rem] flex items-center justify-center bg-[var(--brand-light)] text-[var(--brand)]">
               <KeyRound size={17} />
             </div>
             <div>
@@ -213,9 +210,9 @@ function AccountSettings({ isBn }: { isBn: boolean }) {
         </div>
       </div>
 
-      <div className="anim-card glass rounded-[0.75rem] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: '#6366f115', color: '#6366f1' }}>
+      <div className="anim-card dash-card overflow-hidden">
+        <div className="px-5 py-4 border-b border-[var(--border)] flex items-center gap-3">
+          <div className="w-9 h-9 rounded-[0.375rem] flex items-center justify-center bg-[var(--brand-light)] text-[var(--brand)]">
             <Mail size={17} />
           </div>
           <div>
@@ -259,9 +256,9 @@ function AccountSettings({ isBn }: { isBn: boolean }) {
         </div>
       </div>
 
-      <div className="anim-card glass rounded-[0.75rem] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[var(--glass-border)] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: '#8b5cf615', color: '#8b5cf6' }}>
+      <div className="anim-card dash-card overflow-hidden">
+        <div className="px-5 py-4 border-b border-[var(--border)] flex items-center gap-3">
+          <div className="w-9 h-9 rounded-[0.375rem] flex items-center justify-center bg-[var(--brand-light)] text-[var(--brand)]">
             <Lock size={17} />
           </div>
           <div>

@@ -4,7 +4,6 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
-  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -47,13 +46,13 @@ export const EmployeePerformanceSection = React.memo(function EmployeePerformanc
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)]">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[#8b5cf6] shrink-0" />
+              <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[var(--brand)] shrink-0" />
               <h3 className="text-[0.8125rem] font-semibold text-[var(--text-primary)] m-0">
                 {isBn ? 'আমার কর্মদক্ষতা মূল্যায়ন' : 'My Performance Metrics'}
               </h3>
             </div>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[0.375rem] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-[0.6875rem] font-semibold tabular-nums">
-              <TrendingUp size={12} className="text-[#8b5cf6]" />
+              <TrendingUp size={12} className="text-[var(--brand)]" />
               {num(performance.compositeScore)}%
             </span>
           </div>
@@ -68,11 +67,7 @@ export const EmployeePerformanceSection = React.memo(function EmployeePerformanc
                   contentStyle={chartTooltipStyle}
                   formatter={(value: unknown) => [`${value}%`, isBn ? 'স্কোর' : 'Score']}
                 />
-                <Bar dataKey="value" radius={[6, 6, 0, 0]} barSize={30}>
-                  {performance.breakdownBars.map((bar) => (
-                    <Cell key={bar.key} fill={bar.color} />
-                  ))}
-                </Bar>
+                <Bar dataKey="value" fill="var(--brand)" radius={[6, 6, 0, 0]} barSize={30} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -97,7 +92,7 @@ export const EmployeePerformanceSection = React.memo(function EmployeePerformanc
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)] flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[#f59e0b] shrink-0" />
+              <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[var(--brand)] shrink-0" />
               <h3 className="text-[0.8125rem] font-semibold text-[var(--text-primary)] m-0">
                 {isBn ? 'সাপ্তাহিক ক্লাস রুটিন' : 'My Class Schedule'}
               </h3>
@@ -112,7 +107,7 @@ export const EmployeePerformanceSection = React.memo(function EmployeePerformanc
               {performance.weeklyClasses.map((slot, idx) => (
                 <div key={`${slot.dayIdx}-${slot.periodNumber}-${idx}`} className="py-2 flex items-center justify-between gap-2 text-[0.75rem]">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Calendar size={13} className="text-amber-500 shrink-0" />
+                    <Calendar size={13} className="text-[var(--brand)] shrink-0" />
                     <div className="min-w-0">
                       <div className="font-semibold text-[var(--text-primary)] truncate">
                         {slot.subjectName} — {slot.className}{slot.sectionName ? ` (${slot.sectionName})` : ''}
@@ -138,23 +133,23 @@ export const EmployeePerformanceSection = React.memo(function EmployeePerformanc
       {(performance.increments.length > 0 || performance.bonuses.length > 0 || performance.promotions.length > 0 || performance.recommendations.length > 0) && (
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)]">
           <div className="flex items-center gap-2 mb-3">
-            <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[#10b981] shrink-0" />
-            <Award size={14} className="text-emerald-500" />
+            <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[var(--brand)] shrink-0" />
+            <Award size={14} className="text-[var(--brand)]" />
             <h3 className="text-[0.8125rem] font-semibold text-[var(--text-primary)] m-0">
               {isBn ? 'পদোন্নতি, বোনাস ও এইচআর রেকর্ড' : 'HR Growth, Bonuses & Increments'}
             </h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[0.75rem]">
             <div className="p-3 rounded-[0.625rem] bg-[var(--bg-secondary)] border border-[var(--border)]">
-              <div className="text-[1.125rem] font-semibold text-emerald-600">{num(performance.increments.length)}</div>
+              <div className="text-[1.125rem] font-semibold text-[var(--text-primary)]">{num(performance.increments.length)}</div>
               <div className="text-[0.6875rem] text-[var(--text-muted)]">{isBn ? 'বেতন বৃদ্ধি' : 'Salary Increments'}</div>
             </div>
             <div className="p-3 rounded-[0.625rem] bg-[var(--bg-secondary)] border border-[var(--border)]">
-              <div className="text-[1.125rem] font-semibold text-[var(--brand)]">{num(performance.bonuses.length)}</div>
+              <div className="text-[1.125rem] font-semibold text-[var(--text-primary)]">{num(performance.bonuses.length)}</div>
               <div className="text-[0.6875rem] text-[var(--text-muted)]">{isBn ? 'বোনাস প্রদান' : 'Bonuses Awarded'}</div>
             </div>
             <div className="p-3 rounded-[0.625rem] bg-[var(--bg-secondary)] border border-[var(--border)]">
-              <div className="text-[1.125rem] font-semibold text-purple-600">{num(performance.promotions.length)}</div>
+              <div className="text-[1.125rem] font-semibold text-[var(--text-primary)]">{num(performance.promotions.length)}</div>
               <div className="text-[0.6875rem] text-[var(--text-muted)]">{isBn ? 'পদোন্নতি' : 'Promotions'}</div>
             </div>
           </div>

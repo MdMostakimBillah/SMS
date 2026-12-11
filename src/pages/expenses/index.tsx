@@ -11,6 +11,7 @@ import { CategoriesTab } from './tabs/CategoriesTab'
 import { ExpensesTab } from './tabs/ExpensesTab'
 import { RecurringTab } from './tabs/RecurringTab'
 import { usePermission } from '@/hooks/usePermission'
+import { StatCard } from '@/components/shared/StatCard'
 
 type View = 'categories' | 'expenses' | 'recurring'
 const VALID_VIEWS: readonly View[] = ['categories', 'expenses', 'recurring']
@@ -19,24 +20,17 @@ function StatCards({ stats, bn }: { stats: { totalCategories: number; activeCate
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {[
-        { labelBn: 'মোট ক্যাটাগরি', labelEn: 'Total Categories', value: stats.totalCategories, icon: <Tag size={14} />, color: 'var(--brand)' },
-        { labelBn: 'সক্রিয় ক্যাটাগরি', labelEn: 'Active Categories', value: stats.activeCategories, icon: <Tag size={14} />, color: 'var(--teal)' },
-        { labelBn: 'মোট খরচ', labelEn: 'Total Expenses', value: stats.totalExpenses, icon: <Receipt size={14} />, color: 'var(--red)' },
-        { labelBn: 'পুনরাবৃত্ত খরচ', labelEn: 'Recurring', value: stats.totalRecurring, icon: <RefreshCw size={14} />, color: 'var(--amber)' },
+        { labelBn: 'মোট ক্যাটাগরি', labelEn: 'Total Categories', value: stats.totalCategories, icon: <Tag size={14} />, isCurrency: false },
+        { labelBn: 'সক্রিয় ক্যাটাগরি', labelEn: 'Active Categories', value: stats.activeCategories, icon: <Tag size={14} />, isCurrency: false },
+        { labelBn: 'মোট খরচ', labelEn: 'Total Expenses', value: stats.totalExpenses, icon: <Receipt size={14} />, isCurrency: true },
+        { labelBn: 'পুনরাবৃত্ত খরচ', labelEn: 'Recurring', value: stats.totalRecurring, icon: <RefreshCw size={14} />, isCurrency: false },
       ].map((s) => (
-        <div key={s.labelEn} className="flex items-center gap-3 p-3 rounded-[0.625rem] bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-          <div className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}18`, color: s.color }}>
-            {s.icon}
-          </div>
-          <div className="min-w-0">
-            <div className="font-bold text-[1.125rem] text-[var(--text-primary)] leading-tight">
-              {s.value === stats.totalExpenses
-                ? `৳${bn ? toBnNum(s.value) : s.value.toLocaleString()}`
-                : (bn ? toBnNum(s.value) : s.value)}
-            </div>
-            <div className="text-[0.6875rem] text-[var(--text-secondary)] whitespace-nowrap">{bn ? s.labelBn : s.labelEn}</div>
-          </div>
-        </div>
+        <StatCard
+          key={s.labelEn}
+          label={bn ? s.labelBn : s.labelEn}
+          value={s.isCurrency ? `৳${bn ? toBnNum(s.value) : s.value.toLocaleString()}` : (bn ? toBnNum(s.value) : s.value)}
+          icon={s.icon}
+        />
       ))}
     </div>
   )

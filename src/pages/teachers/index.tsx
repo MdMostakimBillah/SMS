@@ -18,6 +18,7 @@ import { useAppStore } from '@/store/appStore'
 import { useNavPath } from '@/hooks/useNavPath'
 import { usePermission } from '@/hooks/usePermission'
 import { QuickAccessGrid } from '@/components/shared/QuickAccessGrid'
+import { StatCard } from '@/components/shared/StatCard'
 import { isMale, isFemale } from '@/lib/gender'
 
 import gsap from 'gsap'
@@ -311,48 +312,13 @@ export default function TeachersPage() {
         {statsData.map((s) => {
           const IconComp = s.icon
           return (
-            <div
+            <StatCard
               key={s.labelEn}
-              className="glass"
-              style={{
-                borderRadius: '0.75rem',
-                padding: isMobile ? '12px' : '0.875rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: isMobile ? '8px' : '0.625rem',
-                transition: 'all 0.2s ease',
-                cursor: 'default',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'translateY(-2px)'
-                e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)'
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'translateY(0)'
-                e.currentTarget.style.boxShadow = 'none'
-              }}
-            >
-              <div
-                style={{
-                  width: isMobile ? '28px' : '2rem',
-                  height: isMobile ? '28px' : '2rem',
-                  borderRadius: '0.5rem',
-                  background: s.bg,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <IconComp size={isMobile ? 13 : 15} style={{ color: s.color }} />
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: isMobile ? '16px' : '1.125rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1 }}>
-                  {isBn ? s.valueBn : s.valueEn}
-                </div>
-                <div style={{ fontSize: '0.625rem', color: 'var(--text-muted)', marginTop: '0.125rem' }}>{isBn ? s.labelBn : s.labelEn}</div>
-              </div>
-            </div>
+              label={isBn ? s.labelBn : s.labelEn}
+              value={isBn ? s.valueBn : s.valueEn}
+              icon={<IconComp size={14} />}
+              isMobile={isMobile}
+            />
           )
         })}
       </div>

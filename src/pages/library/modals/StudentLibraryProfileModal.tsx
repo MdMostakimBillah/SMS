@@ -168,13 +168,13 @@ export function StudentLibraryProfileModal({ studentId, onClose }: Props) {
               {/* Quick Stats */}
               <div className="grid grid-cols-4 gap-2 mt-4">
                 {[
-                  { icon: <BookOpen size={13} />, value: totalReadBooks, labelBn: 'পড়েছে', labelEn: 'Read', color: 'var(--green)' },
-                  { icon: <CheckCircle size={13} />, value: activeBorrowings.length, labelBn: 'ধারে', labelEn: 'Active', color: 'var(--brand)' },
-                  { icon: <Clock size={13} />, value: formatTime(readingTime), labelBn: 'সময়', labelEn: 'Time', color: 'var(--amber)' },
-                  { icon: <DollarSign size={13} />, value: `৳${pendingFine}`, labelBn: 'বকেয়', labelEn: 'Pending', color: pendingFine > 0 ? 'var(--red, #ef4444)' : 'var(--text-secondary)' },
+                  { icon: <BookOpen size={13} />, value: totalReadBooks, labelBn: 'পড়েছে', labelEn: 'Read' },
+                  { icon: <CheckCircle size={13} />, value: activeBorrowings.length, labelBn: 'ধারে', labelEn: 'Active' },
+                  { icon: <Clock size={13} />, value: formatTime(readingTime), labelBn: 'সময়', labelEn: 'Time' },
+                  { icon: <DollarSign size={13} />, value: `৳${pendingFine}`, labelBn: 'বকেয়', labelEn: 'Pending' },
                 ].map((s, i) => (
-                  <div key={i} className="p-2 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-center">
-                    <div className="w-6 h-6 rounded flex items-center justify-center mx-auto mb-1" style={{ background: `${s.color}18`, color: s.color }}>
+                  <div key={i} className="dash-card p-2 text-center">
+                    <div className="w-6 h-6 rounded flex items-center justify-center mx-auto mb-1 text-[var(--brand)]">
                       {s.icon}
                     </div>
                     <div className="text-[0.8125rem] font-bold text-[var(--text-primary)] leading-tight">{s.value}</div>

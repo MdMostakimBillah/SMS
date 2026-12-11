@@ -94,39 +94,39 @@ export const AcademicsTab = React.memo(function AcademicsTab({
       {/* Summary KPI Cards */}
       {results.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+          <div className="dash-card p-3.5">
             <span className="text-[0.6875rem] text-[var(--text-secondary)] font-medium">
               {isBn ? 'মোট নম্বর' : 'Total Marks'}
             </span>
-            <div className="text-lg font-bold text-[var(--text-primary)] mt-0.5">
+            <div className="text-lg font-bold text-[var(--text-primary)] mt-0.5 tabular-nums">
               {totalObtained} <span className="text-xs font-normal text-[var(--text-muted)]">/ {totalFull}</span>
             </div>
           </div>
 
-          <div className="p-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+          <div className="dash-card p-3.5">
             <span className="text-[0.6875rem] text-[var(--text-secondary)] font-medium">
               {isBn ? 'গড় শতকরা' : 'Percentage'}
             </span>
-            <div className="text-lg font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+            <div className="text-lg font-bold text-[var(--text-primary)] mt-0.5 tabular-nums">
               {avgPercentage}%
             </div>
           </div>
 
-          <div className="p-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+          <div className="dash-card p-3.5">
             <span className="text-[0.6875rem] text-[var(--text-secondary)] font-medium">
               {isBn ? 'জিপিএ (GPA)' : 'CGPA / GPA'}
             </span>
-            <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+            <div className="text-lg font-bold text-[var(--text-primary)] mt-0.5 tabular-nums">
               {gpa}
             </div>
           </div>
 
-          <div className="p-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+          <div className="dash-card p-3.5">
             <span className="text-[0.6875rem] text-[var(--text-secondary)] font-medium">
               {isBn ? 'ফলাফল' : 'Overall Status'}
             </span>
-            <div className={`text-base font-bold mt-1 flex items-center gap-1 ${hasFailed ? 'text-rose-500' : 'text-emerald-600'}`}>
-              {hasFailed ? <XCircle size={16} /> : <CheckCircle2 size={16} />}
+            <div className="text-base font-bold mt-1 flex items-center gap-1 text-[var(--text-primary)]">
+              {hasFailed ? <XCircle size={16} className="text-[var(--brand)]" /> : <CheckCircle2 size={16} className="text-[var(--brand)]" />}
               <span>{hasFailed ? (isBn ? 'অনুত্তীর্ণ' : 'Failed') : (isBn ? 'উত্তীর্ণ' : 'Passed')}</span>
             </div>
           </div>

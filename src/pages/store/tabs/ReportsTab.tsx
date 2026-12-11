@@ -5,6 +5,7 @@ import { toBnNum } from '@/lib/i18n'
 import { Package, DollarSign, TrendingUp, AlertTriangle, ShoppingCart, BarChart3, Calendar, CreditCard, Tag, Layers, Printer } from 'lucide-react'
 import { openPrintWindow } from '@/lib/pdf'
 import { getPDFBranding } from '@/lib/pdfBranding'
+import { StatCard } from '@/components/shared/StatCard'
 
 interface Props {
   isMobile: boolean
@@ -143,11 +144,11 @@ export const ReportsTab = ({ isMobile }: Props) => {
     openPrintWindow(`Store-Report-${Date.now()}`, bodyHtml)
   }, [productSales, stats, bn])
 
-  const paymentLabels: Record<string, { en: string; bn: string; color: string; icon: typeof Package }> = {
-    cash: { en: 'Cash', bn: 'নগদ', color: 'var(--green)', icon: DollarSign },
-    bank: { en: 'Bank', bn: 'ব্যাংক', color: 'var(--brand)', icon: CreditCard },
-    mobile: { en: 'Mobile', bn: 'মোবাইল', color: 'var(--purple, #8b5cf6)', icon: CreditCard },
-    other: { en: 'Other', bn: 'অন্যান্য', color: 'var(--text-secondary)', icon: DollarSign },
+  const paymentLabels: Record<string, { en: string; bn: string; icon: typeof Package }> = {
+    cash: { en: 'Cash', bn: 'নগদ', icon: DollarSign },
+    bank: { en: 'Bank', bn: 'ব্যাংক', icon: CreditCard },
+    mobile: { en: 'Mobile', bn: 'মোবাইল', icon: CreditCard },
+    other: { en: 'Other', bn: 'অন্যান্য', icon: DollarSign },
   }
 
   const SectionHeader = ({ icon: Icon, title, count }: { icon: typeof Package; title: string; count?: number }) => (
@@ -184,42 +185,38 @@ export const ReportsTab = ({ isMobile }: Props) => {
       {/* Row 1: Key Metrics */}
       <div className={`grid gap-3 ${isMobile ? 'grid-cols-2' : 'grid-cols-4'}`}>
         {[
-          { label: bn ? 'মোট পণ্য' : 'Total Products', value: stats.totalProducts, sub: `${stats.activeProducts} ${bn ? 'সক্রিয়' : 'active'}`, icon: Package, color: 'var(--brand)' },
-          { label: bn ? 'ক্যাটাগরি' : 'Categories', value: categories.length, icon: Layers, color: 'var(--teal)' },
-          { label: bn ? 'স্টক মূল্য' : 'Stock Value', value: `৳${stats.totalRetailValue.toLocaleString()}`, sub: `${bn ? 'ক্রয়' : 'Cost'}: ৳${stats.totalStockValue.toLocaleString()}`, icon: TrendingUp, color: 'var(--amber)' },
-          { label: bn ? 'সর্বনিম্ন স্টক' : 'Low Stock', value: stats.lowStockItems.length, icon: AlertTriangle, color: stats.lowStockItems.length > 0 ? 'var(--red)' : 'var(--green)' },
+          { label: bn ? 'মোট পণ্য' : 'Total Products', value: stats.totalProducts, sub: `${stats.activeProducts} ${bn ? 'সক্রিয়' : 'active'}`, icon: Package },
+          { label: bn ? 'ক্যাটাগরি' : 'Categories', value: categories.length, icon: Layers },
+          { label: bn ? 'স্টক মূল্য' : 'Stock Value', value: `৳${stats.totalRetailValue.toLocaleString()}`, sub: `${bn ? 'ক্রয়' : 'Cost'}: ৳${stats.totalStockValue.toLocaleString()}`, icon: TrendingUp },
+          { label: bn ? 'সর্বনিম্ন স্টক' : 'Low Stock', value: stats.lowStockItems.length, icon: AlertTriangle },
         ].map((s) => (
-          <div key={s.label} className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}15`, color: s.color }}>
-              <s.icon size={14} />
-            </div>
-            <div className="min-w-0">
-              <div className="font-bold text-[0.9375rem] text-[var(--text-primary)] leading-tight">{s.value}</div>
-              <div className="text-[0.625rem] text-[var(--text-secondary)] whitespace-nowrap">{s.label}</div>
-              {'sub' in s && s.sub && <div className="text-[0.5625rem] text-[var(--text-muted)] mt-0.5">{s.sub}</div>}
-            </div>
-          </div>
+          <StatCard
+            key={s.label}
+            label={s.label}
+            value={s.value}
+            sub={'sub' in s ? s.sub : undefined}
+            icon={<s.icon size={14} />}
+            isMobile={isMobile}
+          />
         ))}
       </div>
 
       {/* Row 2: Revenue */}
       <div className={`grid gap-3 ${isMobile ? 'grid-cols-2' : 'grid-cols-4'}`}>
         {[
-          { label: bn ? 'আজকের বিক্রয়' : "Today's Sales", value: `৳${stats.todayRevenue.toLocaleString()}`, sub: `${stats.todaySales} ${bn ? 'টি' : 'orders'}`, icon: Calendar, color: 'var(--teal)' },
-          { label: bn ? 'মাসিক বিক্রয়' : 'Monthly Sales', value: `৳${stats.monthRevenue.toLocaleString()}`, sub: `${stats.monthSales} ${bn ? 'টি' : 'orders'}`, icon: BarChart3, color: 'var(--brand)' },
-          { label: bn ? 'বার্ষিক বিক্রয়' : 'Yearly Sales', value: `৳${stats.yearRevenue.toLocaleString()}`, sub: `${stats.yearSales} ${bn ? 'টি' : 'orders'}`, icon: TrendingUp, color: 'var(--amber)' },
-          { label: bn ? 'সর্বকালের' : 'All-Time Total', value: `৳${stats.totalRevenue.toLocaleString()}`, sub: `${stats.totalSalesCount} ${bn ? 'টি বিক্রয়' : 'sales'}`, icon: ShoppingCart, color: 'var(--green)' },
+          { label: bn ? 'আজকের বিক্রয়' : "Today's Sales", value: `৳${stats.todayRevenue.toLocaleString()}`, sub: `${stats.todaySales} ${bn ? 'টি' : 'orders'}`, icon: Calendar },
+          { label: bn ? 'মাসিক বিক্রয়' : 'Monthly Sales', value: `৳${stats.monthRevenue.toLocaleString()}`, sub: `${stats.monthSales} ${bn ? 'টি' : 'orders'}`, icon: BarChart3 },
+          { label: bn ? 'বার্ষিক বিক্রয়' : 'Yearly Sales', value: `৳${stats.yearRevenue.toLocaleString()}`, sub: `${stats.yearSales} ${bn ? 'টি' : 'orders'}`, icon: TrendingUp },
+          { label: bn ? 'সর্বকালের' : 'All-Time Total', value: `৳${stats.totalRevenue.toLocaleString()}`, sub: `${stats.totalSalesCount} ${bn ? 'টি বিক্রয়' : 'sales'}`, icon: ShoppingCart },
         ].map((s) => (
-          <div key={s.label} className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}15`, color: s.color }}>
-              <s.icon size={14} />
-            </div>
-            <div className="min-w-0">
-              <div className="font-bold text-[0.9375rem] text-[var(--text-primary)] leading-tight">{s.value}</div>
-              <div className="text-[0.625rem] text-[var(--text-secondary)] whitespace-nowrap">{s.label}</div>
-              {s.sub && <div className="text-[0.5625rem] text-[var(--text-muted)] mt-0.5">{s.sub}</div>}
-            </div>
-          </div>
+          <StatCard
+            key={s.label}
+            label={s.label}
+            value={s.value}
+            sub={s.sub}
+            icon={<s.icon size={14} />}
+            isMobile={isMobile}
+          />
         ))}
       </div>
 
@@ -229,15 +226,13 @@ export const ReportsTab = ({ isMobile }: Props) => {
           const cfg = paymentLabels[method]
           const Icon = cfg?.icon || DollarSign
           return (
-            <div key={method} className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${cfg?.color || 'var(--text-secondary)'}15`, color: cfg?.color || 'var(--text-secondary)' }}>
-                <Icon size={14} />
-              </div>
-              <div className="min-w-0">
-                <div className="font-bold text-[0.9375rem] text-[var(--text-primary)] leading-tight">৳{amount.toLocaleString()}</div>
-                <div className="text-[0.625rem] text-[var(--text-secondary)] whitespace-nowrap">{cfg?.[bn ? 'bn' : 'en'] || method}</div>
-              </div>
-            </div>
+            <StatCard
+              key={method}
+              label={cfg?.[bn ? 'bn' : 'en'] || method}
+              value={`৳${amount.toLocaleString()}`}
+              icon={<Icon size={14} />}
+              isMobile={isMobile}
+            />
           )
         })}
       </div>

@@ -6,6 +6,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { useSessionStudents } from '@/store/admissionStore'
 import { useFeeStore } from '@/store/feeStore'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
+import { StatCard } from '@/components/shared/StatCard'
 
 const selectCls = 'h-[2.125rem] text-[0.75rem] px-[0.625rem] rounded-[0.5rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] font-medium outline-none focus:border-[var(--brand)] cursor-pointer transition-colors'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
@@ -131,12 +132,12 @@ export const ReportsTab = React.memo(function ReportsTab() {
   }, [buildReportsTablePDF])
 
   const stats = [
-    { label: bn ? 'মোট সংগ্রহ' : 'Total Collected', value: fmt(summary.totalCollected), icon: DollarSign, bg: 'var(--green-light)', color: 'var(--green)' },
-    { label: bn ? 'এই মাসে' : 'This Month', value: fmt(summary.collectedThisMonth), icon: TrendingUp, bg: 'var(--brand-light)', color: 'var(--brand)' },
-    { label: bn ? 'অপেক্ষমাণ' : 'Pending', value: fmt(summary.totalPending), icon: AlertTriangle, bg: 'var(--amber-light)', color: 'var(--amber)' },
-    { label: bn ? 'অতিক্রান্ত' : 'Overdue', value: fmt(summary.totalOverdue), icon: AlertTriangle, bg: 'var(--red-light)', color: 'var(--red)' },
-    { label: bn ? 'মোট ছাড়' : 'Total Waived', value: fmt(summary.totalWaived), icon: Gift, bg: 'var(--purple-light)', color: 'var(--purple)' },
-    { label: bn ? 'মোট পেমেন্ট' : 'Total Payments', value: String(summary.paymentCount), icon: BarChart3, bg: 'var(--teal-light)', color: 'var(--teal)' },
+    { label: bn ? 'মোট সংগ্রহ' : 'Total Collected', value: fmt(summary.totalCollected), icon: DollarSign },
+    { label: bn ? 'এই মাসে' : 'This Month', value: fmt(summary.collectedThisMonth), icon: TrendingUp },
+    { label: bn ? 'অপেক্ষমাণ' : 'Pending', value: fmt(summary.totalPending), icon: AlertTriangle },
+    { label: bn ? 'অতিক্রান্ত' : 'Overdue', value: fmt(summary.totalOverdue), icon: AlertTriangle },
+    { label: bn ? 'মোট ছাড়' : 'Total Waived', value: fmt(summary.totalWaived), icon: Gift },
+    { label: bn ? 'মোট পেমেন্ট' : 'Total Payments', value: String(summary.paymentCount), icon: BarChart3 },
   ]
 
   const hasFilter = sortBy !== 'default' || fClass || fSection
@@ -148,23 +149,12 @@ export const ReportsTab = React.memo(function ReportsTab() {
         {stats.map((s, i) => {
           const IconComp = s.icon
           return (
-            <div
+            <StatCard
               key={i}
-              className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-              onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-              onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-            >
-              <div
-                className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-                style={{ background: s.bg }}
-              >
-                <IconComp size={15} style={{ color: s.color }} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{s.value}</div>
-                <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{s.label}</div>
-              </div>
-            </div>
+              label={s.label}
+              value={s.value}
+              icon={<IconComp size={15} />}
+            />
           )
         })}
       </div>

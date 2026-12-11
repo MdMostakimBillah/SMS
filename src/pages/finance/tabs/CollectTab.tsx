@@ -22,6 +22,7 @@ import { isLocalComputerMode } from '@/lib/storageMode'
 import { resolveStudentPhone, resolveTemplateText } from '@/lib/studentMessageTemplates'
 import type { StudentFeeDueSummary } from '@/lib/studentFeeDues'
 import { SendStudentMessageModal } from '@/pages/students/all/modals/SendStudentMessageModal'
+import { StatCard } from '@/components/shared/StatCard'
 
 interface ReceiptData {
   receiptNo: string
@@ -968,54 +969,21 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
     <div className="space-y-4">
       {/* Today's Summary Cards */}
       <div className="grid grid-cols-3 gap-[0.625rem]">
-        <div
-          className="glass rounded-[0.75rem] flex items-center gap-[0.75rem] p-[0.875rem] cursor-default transition-all duration-200"
-          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-        >
-          <div
-            className="w-[2.25rem] h-[2.25rem] rounded-[0.5rem] flex items-center justify-center flex-shrink-0"
-            style={{ background: 'var(--green-light)' }}
-          >
-            <Receipt size={16} style={{ color: 'var(--green)' }} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{fmt(todayIncome + todayOtherIncome + todayShopIncome)}</div>
-            <div className="text-[0.75rem] text-[var(--text-muted)] mt-[0.25rem]">{bn ? 'আজকের আয়' : "Today's income"}</div>
-          </div>
-        </div>
-        <div
-          className="glass rounded-[0.75rem] flex items-center gap-[0.75rem] p-[0.875rem] cursor-default transition-all duration-200"
-          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-        >
-          <div
-            className="w-[2.25rem] h-[2.25rem] rounded-[0.5rem] flex items-center justify-center flex-shrink-0"
-            style={{ background: 'var(--amber-light)' }}
-          >
-            <Ban size={16} style={{ color: 'var(--amber)' }} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{fmt(todayDiscount)}</div>
-            <div className="text-[0.75rem] text-[var(--text-muted)] mt-[0.25rem]">{bn ? 'আজকের ছাড়' : "Today's discount"}</div>
-          </div>
-        </div>
-        <div
-          className="glass rounded-[0.75rem] flex items-center gap-[0.75rem] p-[0.875rem] cursor-default transition-all duration-200"
-          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-        >
-          <div
-            className="w-[2.25rem] h-[2.25rem] rounded-[0.5rem] flex items-center justify-center flex-shrink-0"
-            style={{ background: 'var(--brand-light)' }}
-          >
-            <CheckCircle2 size={16} style={{ color: 'var(--brand)' }} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{fmt(todayWaiver)}</div>
-            <div className="text-[0.75rem] text-[var(--text-muted)] mt-[0.25rem]">{bn ? 'আজকের মওকুফ' : "Today's waiver"}</div>
-          </div>
-        </div>
+        <StatCard
+          label={bn ? 'আজকের আয়' : "Today's income"}
+          value={fmt(todayIncome + todayOtherIncome + todayShopIncome)}
+          icon={<Receipt size={15} />}
+        />
+        <StatCard
+          label={bn ? 'আজকের ছাড়' : "Today's discount"}
+          value={fmt(todayDiscount)}
+          icon={<Ban size={15} />}
+        />
+        <StatCard
+          label={bn ? 'আজকের মওকুফ' : "Today's waiver"}
+          value={fmt(todayWaiver)}
+          icon={<CheckCircle2 size={15} />}
+        />
       </div>
 
       {/* Compact Toolbar */}

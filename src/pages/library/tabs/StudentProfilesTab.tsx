@@ -62,16 +62,16 @@ export function StudentProfilesTab({ searchQuery }: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { labelBn: 'মোট ছাত্র', labelEn: 'Total Students', value: profiles.length, color: 'var(--brand)' },
-          { labelBn: 'মোট পড়েছে', labelEn: 'Total Read', value: profiles.reduce((sum, p) => sum + p.totalReadBooks, 0), color: 'var(--green)' },
-          { labelBn: 'সক্রিয় ধারী', labelEn: 'Active Borrowers', value: profiles.filter((p) => p.activeCount > 0).length, color: 'var(--amber)' },
-          { labelBn: 'বিলম্বিত', labelEn: 'With Overdue', value: profiles.filter((p) => p.overdueCount > 0).length, color: 'var(--red, #ef4444)' },
+          { labelBn: 'মোট ছাত্র', labelEn: 'Total Students', value: profiles.length },
+          { labelBn: 'মোট পড়েছে', labelEn: 'Total Read', value: profiles.reduce((sum, p) => sum + p.totalReadBooks, 0) },
+          { labelBn: 'সক্রিয় ধারী', labelEn: 'Active Borrowers', value: profiles.filter((p) => p.activeCount > 0).length },
+          { labelBn: 'বিলম্বিত', labelEn: 'With Overdue', value: profiles.filter((p) => p.overdueCount > 0).length },
         ].map((s) => (
-          <div key={s.labelEn} className="p-3 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
+          <div key={s.labelEn} className="dash-card p-3.5">
             <div className="text-[0.6875rem] text-[var(--text-secondary)]">{bn ? s.labelBn : s.labelEn}</div>
-            <div className="font-bold text-lg text-[var(--text-primary)]">{bn ? toBnNum(s.value) : s.value}</div>
+            <div className="font-bold text-lg text-[var(--text-primary)] tabular-nums mt-0.5">{bn ? toBnNum(s.value) : s.value}</div>
           </div>
         ))}
       </div>

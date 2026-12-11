@@ -115,30 +115,44 @@ header.glass:hover {
 }
 
 /* ═══════════════════════════════════════════════════════
-   GLOBAL CARD GLASS EFFECT
+   DASHBOARD-UNIFIED CARD STYLES
    ═══════════════════════════════════════════════════════ */
 
-/* All cards get glass by default */
+/* All panel/content cards match the dashboard card design */
 .card,
 .card--premium,
 .stat-card,
 .workflow-card {
-  background: var(--glass-bg) !important;
-  backdrop-filter: var(--glass-blur) !important;
-  -webkit-backdrop-filter: var(--glass-blur) !important;
-  border: 1px solid var(--glass-border) !important;
-  box-shadow: var(--glass-shadow) !important;
-  transition: all 0.2s ease !important;
+  background: var(--surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-xs) !important;
+  transition: transform 0.15s ease, box-shadow 0.15s ease !important;
 }
 
 .card:hover,
 .card--premium:hover,
 .stat-card:hover,
 .workflow-card:hover {
-  background: var(--glass-bg-hover) !important;
-  border-color: var(--glass-border-hover) !important;
-  box-shadow: var(--glass-shadow-hover) !important;
-  transform: translateY(-1px);
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+  box-shadow: var(--shadow-sm) !important;
+  transform: translateY(-2px);
+}
+
+/* Dashboard KPI / stat card surface */
+.dash-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dash-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
 }
 
 :root {
@@ -601,17 +615,11 @@ button {
   box-shadow: var(--shadow-md);
 }
 
-.stat-card-blue {
-  background: var(--card-blue);
-}
-.stat-card-yellow {
-  background: var(--card-yellow);
-}
-.stat-card-green {
-  background: var(--card-green);
-}
+.stat-card-blue,
+.stat-card-yellow,
+.stat-card-green,
 .stat-card-purple {
-  background: var(--card-purple);
+  background: var(--surface);
 }
 
 /* Scroll reveal */

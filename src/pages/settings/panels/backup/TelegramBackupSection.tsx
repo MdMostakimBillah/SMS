@@ -126,7 +126,7 @@ export const TelegramBackupSection: React.FC<Props> = ({
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] p-4 space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[rgba(34,197,94,0.12)] text-[var(--green)] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg bg-[var(--brand-light)] text-[var(--brand)] flex items-center justify-center">
             <Bot size={18} />
           </div>
           <div>

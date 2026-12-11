@@ -31,6 +31,7 @@ import { useNavChain, useNavChainClearOnMount } from '@/hooks/useNavChain'
 import { usePermission } from '@/hooks/usePermission'
 import { useNavPath } from '@/hooks/useNavPath'
 import { Skeleton, SkeletonCard, SkeletonLine } from '@/components/ui/Skeleton'
+import { StatCard } from '@/components/shared/StatCard'
 
 const btnPri =
   'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[0.6875rem] font-semibold bg-[var(--brand)] text-white border-none cursor-pointer hover:shadow-md transition-all'
@@ -554,30 +555,19 @@ export default function SyllabusPage() {
           <>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-[0.625rem] mb-4">
               {[
-                { label: isBn ? 'মোট শ্রেণি' : 'Total Classes', value: classes.length, icon: GraduationCap, bg: 'var(--brand-light)', color: 'var(--brand)' },
-                { label: isBn ? 'মোট সিলেবাস' : 'Total Syllabi', value: syllabi.length, icon: BookOpen, bg: 'var(--green-light)', color: 'var(--green)' },
-                { label: isBn ? 'মোট অধ্যায়' : 'Total Chapters', value: syllabi.reduce((s, sy) => s + sy.totalChapters, 0), icon: FileText, bg: 'var(--amber-light)', color: 'var(--amber)' },
-                { label: isBn ? 'সম্পন্ন' : 'Completed', value: syllabi.reduce((s, sy) => s + sy.completedTopics, 0), icon: CheckCircle, bg: 'var(--purple-light)', color: 'var(--purple)' },
+                { label: isBn ? 'মোট শ্রেণি' : 'Total Classes', value: classes.length, icon: GraduationCap },
+                { label: isBn ? 'মোট সিলেবাস' : 'Total Syllabi', value: syllabi.length, icon: BookOpen },
+                { label: isBn ? 'মোট অধ্যায়' : 'Total Chapters', value: syllabi.reduce((s, sy) => s + sy.totalChapters, 0), icon: FileText },
+                { label: isBn ? 'সম্পন্ন' : 'Completed', value: syllabi.reduce((s, sy) => s + sy.completedTopics, 0), icon: CheckCircle },
               ].map((st, i) => {
                 const IconComp = st.icon
                 return (
-                  <div
+                  <StatCard
                     key={i}
-                    className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-                    onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-                    onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-                  >
-                    <div
-                      className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-                      style={{ background: st.bg }}
-                    >
-                      <IconComp size={15} style={{ color: st.color }} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{st.value}</div>
-                      <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{st.label}</div>
-                    </div>
-                  </div>
+                    label={st.label}
+                    value={st.value}
+                    icon={<IconComp size={15} />}
+                  />
                 )
               })}
             </div>
@@ -770,26 +760,18 @@ export default function SyllabusPage() {
             {/* Stats */}
             <div className="grid grid-cols-3 gap-[0.625rem] mb-2">
               {[
-                { label: isBn ? 'অধ্যায়' : 'Chapters', value: selectedSyllabus.totalChapters, icon: BookOpen, bg: 'var(--brand-light)', color: 'var(--brand)' },
-                { label: isBn ? 'টপিক' : 'Topics', value: selectedSyllabus.totalTopics, icon: FileText, bg: 'var(--amber-light)', color: 'var(--amber)' },
-                { label: isBn ? 'সম্পন্ন' : 'Done', value: selectedSyllabus.completedTopics, icon: CheckCircle, bg: 'var(--green-light)', color: 'var(--green)' },
+                { label: isBn ? 'অধ্যায়' : 'Chapters', value: selectedSyllabus.totalChapters, icon: BookOpen },
+                { label: isBn ? 'টপিক' : 'Topics', value: selectedSyllabus.totalTopics, icon: FileText },
+                { label: isBn ? 'সম্পন্ন' : 'Done', value: selectedSyllabus.completedTopics, icon: CheckCircle },
               ].map((st, i) => {
                 const IconComp = st.icon
                 return (
-                  <div
+                  <StatCard
                     key={i}
-                    className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-                    onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-                    onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-                  >
-                    <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: st.bg }}>
-                      <IconComp size={15} style={{ color: st.color }} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{st.value}</div>
-                      <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{st.label}</div>
-                    </div>
-                  </div>
+                    label={st.label}
+                    value={st.value}
+                    icon={<IconComp size={15} />}
+                  />
                 )
               })}
             </div>

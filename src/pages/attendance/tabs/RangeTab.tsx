@@ -17,6 +17,7 @@ import ModernCheckbox from '@/components/ui/ModernCheckbox'
 import type { AttendanceStatus } from '@/store/teacherStore'
 import { shortDate, dayName, isFriday } from '../helpers'
 import { usePermission } from '@/hooks/usePermission'
+import { StatCard } from '@/components/shared/StatCard'
 
 interface RangeTabProps {
   isBn: boolean
@@ -68,29 +69,21 @@ export const RangeTab = React.memo(function RangeTab({
       {/* Stats cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-[0.625rem] mb-3.5">
         {[
-          { lBn: 'মোট', lEn: 'Total', v: filteredEmployees.length, Icon: Users, c: 'var(--brand)', bg: 'var(--brand-light)' },
+          { lBn: 'মোট', lEn: 'Total', v: filteredEmployees.length, Icon: Users },
           {
             lBn: 'গড় উপস্থিতি', lEn: 'Avg Present',
             v: rangeDays.length ? Math.round((filteredEmployees.reduce((sum, t) => sum + rangeDays.filter((ds) => attendance[ds]?.[t.id]?.status === 'present').length, 0) / (filteredEmployees.length * rangeDays.length)) * 100) + '%' : '0%',
-            Icon: CheckCircle, c: 'var(--green)', bg: 'var(--green-light)',
+            Icon: CheckCircle,
           },
-          { lBn: 'মোট দিন', lEn: 'Total Days', v: rangeDays.length, Icon: CalendarRange, c: 'var(--brand)', bg: 'var(--brand-light)' },
-          { lBn: 'সাপ্তাহিক ছুটি', lEn: 'Weekends', v: rangeDays.filter((ds) => isFriday(ds)).length, Icon: CalendarX, c: 'var(--purple)', bg: 'var(--purple-light)' },
+          { lBn: 'মোট দিন', lEn: 'Total Days', v: rangeDays.length, Icon: CalendarRange },
+          { lBn: 'সাপ্তাহিক ছুটি', lEn: 'Weekends', v: rangeDays.filter((ds) => isFriday(ds)).length, Icon: CalendarX },
         ].map((s) => (
-          <div
+          <StatCard
             key={s.lEn}
-            className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-            onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-            onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-          >
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: s.bg }}>
-              <s.Icon size={15} style={{ color: s.c }} />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{s.v}</div>
-              <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{isBn ? s.lBn : s.lEn}</div>
-            </div>
-          </div>
+            label={isBn ? s.lBn : s.lEn}
+            value={s.v}
+            icon={<s.Icon size={15} />}
+          />
         ))}
       </div>
 

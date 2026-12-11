@@ -14,6 +14,7 @@ import { openPrintWindow } from '@/lib/pdf'
 import { getPDFBranding, pdfLogoHTML, pdfPersonPhotoTd } from '@/lib/pdfBranding'
 import { XLSX } from '@/lib/excelExport'
 import ModernCheckbox from '@/components/ui/ModernCheckbox'
+import { StatCard } from '@/components/shared/StatCard'
 
 interface Props {
   onAddWaiver: (mode: 'category' | 'full') => void
@@ -448,26 +449,16 @@ export const WaiversTab = React.memo(function WaiversTab({ onAddWaiver, onAddStu
     <div>
       {/* Summary */}
       <div className="mb-4">
-        <div
-          className="glass rounded-[0.75rem] flex items-center justify-between p-[0.875rem] cursor-default transition-all duration-200"
-          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-        >
-          <div className="flex items-center gap-[0.625rem]">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--purple-light)' }}>
-              <Gift size={15} style={{ color: 'var(--purple)' }} />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{fmt(totalWaived)}</div>
-              <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{bn ? 'মোট ছাড়' : 'Total Waived'}</div>
-            </div>
-          </div>
-        {canCreate('finance.fees.waivers') && (
-          <button onClick={() => subTab === 'students' ? onAddStudentWaiver() : onAddWaiver('category')} className="flex items-center gap-1 py-1.5 px-3 rounded-lg bg-[var(--brand)] border-none text-white text-xs font-medium cursor-pointer">
-            <Plus size={13} /> {subTab === 'students' ? (bn ? 'শিক্ষার্থী যোগ করুন' : 'Add Student') : (bn ? 'ক্যাটাগরি যোগ করুন' : 'Add Category')}
-          </button>
-        )}
-        </div>
+        <StatCard
+          label={bn ? 'মোট ছাড়' : 'Total Waived'}
+          value={fmt(totalWaived)}
+          icon={<Gift size={15} />}
+          trailing={canCreate('finance.fees.waivers') ? (
+            <button onClick={() => subTab === 'students' ? onAddStudentWaiver() : onAddWaiver('category')} className="flex items-center gap-1 py-1.5 px-3 rounded-lg bg-[var(--brand)] border-none text-white text-xs font-medium cursor-pointer">
+              <Plus size={13} /> {subTab === 'students' ? (bn ? 'শিক্ষার্থী যোগ করুন' : 'Add Student') : (bn ? 'ক্যাটাগরি যোগ করুন' : 'Add Category')}
+            </button>
+          ) : undefined}
+        />
       </div>
 
       {/* Sub-tab Bar */}

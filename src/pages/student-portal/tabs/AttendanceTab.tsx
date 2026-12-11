@@ -72,32 +72,32 @@ export const AttendanceTab = React.memo(function AttendanceTab({
     <div className="space-y-4">
       {/* 4 Summary KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+        <div className="dash-card p-3.5">
           <span className="text-[0.6875rem] text-[var(--text-secondary)] font-medium">
             {isBn ? 'কার্যদিবস' : 'Working Days'}
           </span>
-          <div className="text-xl font-bold text-[var(--text-primary)] mt-0.5">{stats.workingDays}</div>
+          <div className="text-xl font-bold text-[var(--text-primary)] mt-0.5 tabular-nums">{stats.workingDays}</div>
         </div>
 
-        <div className="p-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+        <div className="dash-card p-3.5">
           <span className="text-[0.6875rem] text-[var(--text-secondary)] font-medium">
             {isBn ? 'উপস্থিত দিন' : 'Days Present'}
           </span>
-          <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{stats.presentDays}</div>
+          <div className="text-xl font-bold text-[var(--text-primary)] mt-0.5 tabular-nums">{stats.presentDays}</div>
         </div>
 
-        <div className="p-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+        <div className="dash-card p-3.5">
           <span className="text-[0.6875rem] text-[var(--text-secondary)] font-medium">
             {isBn ? 'অনুপস্থিত' : 'Days Absent'}
           </span>
-          <div className="text-xl font-bold text-rose-500 mt-0.5">{stats.absentDays}</div>
+          <div className="text-xl font-bold text-[var(--text-primary)] mt-0.5 tabular-nums">{stats.absentDays}</div>
         </div>
 
-        <div className="p-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xs">
+        <div className="dash-card p-3.5">
           <span className="text-[0.6875rem] text-[var(--text-secondary)] font-medium">
             {isBn ? 'উপস্থিতির হার' : 'Attendance Rate'}
           </span>
-          <div className="text-xl font-bold text-[var(--brand)] mt-0.5">{stats.attendanceRate}</div>
+          <div className="text-xl font-bold text-[var(--text-primary)] mt-0.5 tabular-nums">{stats.attendanceRate}</div>
         </div>
       </div>
 

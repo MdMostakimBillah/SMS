@@ -28,6 +28,7 @@ import { useAppStore } from '@/store/appStore'
 import { getSlug } from '@/lib/storage'
 import StepProgress from '@/components/ui/StepProgress'
 import { QuickAccessGrid, type QuickAccessItem } from '@/components/shared/QuickAccessGrid'
+import { StatCard } from '@/components/shared/StatCard'
 import { toBnNum } from '@/lib/i18n'
 import gsap from 'gsap'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
@@ -40,8 +41,8 @@ const chartTooltipStyle = {
   padding: '8px 12px',
 }
 
-const SectionHead = memo(function SectionHead({ color }: { color: string }) {
-  return <div style={{ width: '0.1875rem', height: '0.875rem', background: color, borderRadius: '0.125rem', flexShrink: 0 }} />
+const SectionHead = memo(function SectionHead({ color: _color }: { color?: string }) {
+  return <div style={{ width: '0.1875rem', height: '0.875rem', background: 'var(--brand)', borderRadius: '0.125rem', flexShrink: 0 }} />
 })
 
 const gradeColors: Record<string, string> = {
@@ -406,16 +407,16 @@ export default function ExamDashboard() {
         en: 'Routine Completed',
         val: `${completedRoutines}/${totalRoutines}`,
         bar: totalRoutines > 0 ? Math.round((completedRoutines / totalRoutines) * 100) : 0,
-        color: 'var(--teal)',
+        color: 'var(--brand)',
       },
       {
         bn: 'আসন বরাদ্দ',
         en: 'Seats Assigned',
         val: `${activeExamSeats.length}/${approvedStudentCount}`,
         bar: approvedStudentCount > 0 ? Math.round((activeExamSeats.length / approvedStudentCount) * 100) : 0,
-        color: 'var(--amber)',
+        color: 'var(--brand)',
       },
-      { bn: 'ইনভিজিলেটর', en: 'Invigilators', val: `${invigCount}`, bar: Math.min(100, invigCount * 33), color: 'var(--purple)' },
+      { bn: 'ইনভিজিলেটর', en: 'Invigilators', val: `${invigCount}`, bar: Math.min(100, invigCount * 33), color: 'var(--brand)' },
     ]
   }, [activeExam, completedSubjects, totalSubjects, completedRoutines, totalRoutines, activeExamSeats, approvedStudentCount, invigilators])
 
@@ -562,49 +563,23 @@ export default function ExamDashboard() {
       {/* Quick Stats */}
       <div className="gsap-fade-up" style={{ display: 'grid', gridTemplateColumns: col4, gap }}>
         {quickStats.map((s) => (
-          <div
+          <StatCard
             key={s.labelEn}
-            style={{ ...card, display: 'flex', alignItems: 'center', gap: '0.75rem', cursor: 'default', transition: 'all 0.15s' }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = 'translateY(-2px)'
-              e.currentTarget.style.boxShadow = 'var(--shadow-md)'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'translateY(0)'
-              e.currentTarget.style.boxShadow = 'var(--shadow-xs)'
-            }}
-          >
-            <div
-              style={{
-                width: '2.25rem',
-                height: '2.25rem',
-                borderRadius: '0.625rem',
-                background: s.cardBg,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: s.color,
-                flexShrink: 0,
-                fontSize: '1rem',
-              }}
-            >
-              {s.labelEn === 'Scheduled' ? (
-                <Calendar size={16} />
+            label={isBn ? s.labelBn : s.labelEn}
+            value={s.value}
+            isMobile={isMobile}
+            icon={
+              s.labelEn === 'Scheduled' ? (
+                <Calendar size={15} />
               ) : s.labelEn === 'Pending Entry' ? (
-                <Edit2 size={16} />
+                <Edit2 size={15} />
               ) : s.labelEn === 'Published' ? (
-                <FileText size={16} />
+                <FileText size={15} />
               ) : (
-                <GraduationCap size={16} />
-              )}
-            </div>
-            <div>
-              <div style={{ fontSize: isMobile ? '20px' : '1.375rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1 }}>
-                {s.value}
-              </div>
-              <div style={{ fontSize: '0.625rem', color: 'var(--text-secondary)', marginTop: '0.125rem' }}>{isBn ? s.labelBn : s.labelEn}</div>
-            </div>
-          </div>
+                <GraduationCap size={15} />
+              )
+            }
+          />
         ))}
       </div>
 
@@ -812,8 +787,8 @@ export default function ExamDashboard() {
                 fontWeight: 600,
                 padding: '3px 8px',
                 borderRadius: '0.375rem',
-                background: checklistPct === 100 ? 'var(--green-light)' : checklistPct >= 50 ? 'var(--amber-light)' : 'var(--red-light)',
-                color: checklistPct === 100 ? 'var(--green)' : checklistPct >= 50 ? 'var(--amber)' : 'var(--red)',
+                background: 'var(--brand-light)',
+                color: 'var(--brand)',
               }}
             >
               {checklistPct}%
@@ -824,7 +799,7 @@ export default function ExamDashboard() {
               style={{
                 height: '100%',
                 width: `${checklistPct}%`,
-                background: checklistPct === 100 ? 'var(--green)' : checklistPct >= 50 ? 'var(--amber)' : 'var(--red)',
+                background: 'var(--brand)',
                 borderRadius: '0.125rem',
                 transition: 'width 0.4s ease',
               }}
@@ -841,8 +816,8 @@ export default function ExamDashboard() {
                   gap: '0.625rem',
                   padding: '8px 10px',
                   borderRadius: '0.5rem',
-                  background: item.done ? 'var(--green-light)' : 'var(--bg-secondary)',
-                  border: `1px solid ${item.done ? 'rgba(34,197,94,0.2)' : 'var(--border)'}`,
+                  background: item.done ? 'var(--brand-light)' : 'var(--bg-secondary)',
+                  border: `1px solid ${item.done ? 'var(--brand)' : 'var(--border)'}`,
                   cursor: 'pointer',
                   transition: 'all 0.15s',
                 }}
@@ -854,7 +829,7 @@ export default function ExamDashboard() {
                     width: '1.25rem',
                     height: '1.25rem',
                     borderRadius: '50%',
-                    background: item.done ? 'var(--green)' : 'var(--border)',
+                    background: item.done ? 'var(--brand)' : 'var(--border)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -906,16 +881,16 @@ export default function ExamDashboard() {
                 style={{
                   width: '2rem',
                   height: '2rem',
-                  borderRadius: '0.5rem',
-                  background: `${item.color}15`,
+                  borderRadius: '0.375rem',
+                  background: 'transparent',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: item.color,
+                  color: 'var(--brand)',
                   flexShrink: 0,
                 }}
               >
-                <GraduationCap size={15} />
+                <GraduationCap size={14} />
               </div>
               <div>
                 <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.2 }}>{item.value}</div>

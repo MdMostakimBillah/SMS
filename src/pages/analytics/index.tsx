@@ -271,9 +271,9 @@ export default function AnalyticsPage() {
 
   const tabs: Array<{ id: AnalyticsTab; labelEn: string; labelBn: string; icon: typeof BarChart3; color: string }> = [
     { id: 'overview', labelEn: 'Overview', labelBn: 'একনজরে', icon: BarChart3, color: 'var(--brand)' },
-    { id: 'attendance', labelEn: 'Attendance', labelBn: 'উপস্থিতি', icon: CalendarCheck, color: 'var(--teal)' },
-    { id: 'academics', labelEn: 'Academics', labelBn: 'একাডেমিক', icon: Award, color: 'var(--purple)' },
-    { id: 'finance', labelEn: 'Finance', labelBn: 'অর্থ ও হিসাব', icon: Wallet, color: 'var(--green)' },
+    { id: 'attendance', labelEn: 'Attendance', labelBn: 'উপস্থিতি', icon: CalendarCheck, color: 'var(--brand)' },
+    { id: 'academics', labelEn: 'Academics', labelBn: 'একাডেমিক', icon: Award, color: 'var(--brand)' },
+    { id: 'finance', labelEn: 'Finance', labelBn: 'অর্থ ও হিসাব', icon: Wallet, color: 'var(--brand)' },
   ]
 
   const presets: Array<{ id: DatePreset; labelEn: string; labelBn: string }> = [
@@ -360,34 +360,33 @@ export default function AnalyticsPage() {
             value: fmt(activeTeachers.length),
             sub: `${isBn ? 'অনুপাত' : 'Ratio'} ${studentRatio}:1`,
             icon: <Users size={15} />,
-            color: 'var(--purple)',
+            color: 'var(--brand)',
           },
           {
             label: isBn ? 'উপস্থিতির হার' : 'Attendance Rate',
             value: `${fmt(overallAttendanceRate)}%`,
             sub: `${fmt(attendanceTrend.length)} ${isBn ? 'কার্যদিবস লগ' : 'days logged'}`,
             icon: <CalendarCheck size={15} />,
-            color: 'var(--teal)',
+            color: 'var(--brand)',
           },
           {
             label: isBn ? 'নিট আর্থিক ব্যালেন্স' : 'Net Financial Balance',
             value: `${financeTotals.netBalance < 0 ? '-' : ''}৳${fmt(Math.abs(financeTotals.netBalance))}`,
             sub: `${isBn ? 'মোট আদায়' : 'Inflow'} ৳${fmt(financeTotals.feeCollected + financeTotals.otherIncome + financeTotals.storeSales)}`,
             icon: <Wallet size={15} />,
-            color: financeTotals.netBalance >= 0 ? 'var(--green)' : 'var(--red)',
+            color: 'var(--brand)',
           },
         ].map((card) => (
           <div
             key={card.label}
-            className="flex flex-col justify-between p-4 sm:p-5 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-2xs"
+            className="dash-card flex flex-col justify-between p-4 sm:p-5"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[0.6875rem] font-medium text-[var(--text-muted)] truncate">
+              <span className="text-[0.6875rem] font-medium text-[var(--text-secondary)] truncate">
                 {card.label}
               </span>
               <div
-                className="w-7 h-7 rounded-lg bg-[var(--bg-secondary)] flex items-center justify-center shrink-0"
-                style={{ color: card.color }}
+                className="w-7 h-7 rounded-[0.375rem] flex items-center justify-center shrink-0 text-[var(--brand)]"
               >
                 {card.icon}
               </div>

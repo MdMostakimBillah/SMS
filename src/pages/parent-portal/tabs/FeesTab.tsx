@@ -77,32 +77,20 @@ export const FeesTab = React.memo(function FeesTab({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-3.5">
         {/* Total Invoiced */}
         <div
+          className="dash-card"
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: '0.75rem',
             padding: '0.875rem 1rem',
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: '0.625rem',
-            boxShadow: 'var(--shadow-xs)',
-            transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)'
-            e.currentTarget.style.boxShadow = 'var(--shadow-sm)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'none'
-            e.currentTarget.style.boxShadow = 'var(--shadow-xs)'
           }}
         >
           <div
             style={{
-              width: '2.25rem',
-              height: '2.25rem',
-              borderRadius: '0.5rem',
-              background: 'var(--bg-secondary)',
+              width: '2rem',
+              height: '2rem',
+              borderRadius: '0.375rem',
+              background: 'transparent',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -110,7 +98,7 @@ export const FeesTab = React.memo(function FeesTab({
               flexShrink: 0,
             }}
           >
-            <Receipt size={16} />
+            <Receipt size={15} />
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div
@@ -147,40 +135,28 @@ export const FeesTab = React.memo(function FeesTab({
 
         {/* Paid Amount */}
         <div
+          className="dash-card"
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: '0.75rem',
             padding: '0.875rem 1rem',
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: '0.625rem',
-            boxShadow: 'var(--shadow-xs)',
-            transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)'
-            e.currentTarget.style.boxShadow = 'var(--shadow-sm)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'none'
-            e.currentTarget.style.boxShadow = 'var(--shadow-xs)'
           }}
         >
           <div
             style={{
-              width: '2.25rem',
-              height: '2.25rem',
-              borderRadius: '0.5rem',
-              background: 'var(--bg-secondary)',
+              width: '2rem',
+              height: '2rem',
+              borderRadius: '0.375rem',
+              background: 'transparent',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: 'var(--green)',
+              color: 'var(--brand)',
               flexShrink: 0,
             }}
           >
-            <CheckCircle2 size={16} />
+            <CheckCircle2 size={15} />
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div
@@ -208,47 +184,35 @@ export const FeesTab = React.memo(function FeesTab({
 
         {/* Outstanding Dues */}
         <div
+          className="dash-card"
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: '0.75rem',
             padding: '0.875rem 1rem',
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: '0.625rem',
-            boxShadow: 'var(--shadow-xs)',
-            transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)'
-            e.currentTarget.style.boxShadow = 'var(--shadow-sm)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'none'
-            e.currentTarget.style.boxShadow = 'var(--shadow-xs)'
           }}
         >
           <div
             style={{
-              width: '2.25rem',
-              height: '2.25rem',
-              borderRadius: '0.5rem',
-              background: 'var(--bg-secondary)',
+              width: '2rem',
+              height: '2rem',
+              borderRadius: '0.375rem',
+              background: 'transparent',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: totalDue > 0 ? 'var(--amber)' : 'var(--green)',
+              color: 'var(--brand)',
               flexShrink: 0,
             }}
           >
-            <CreditCard size={16} />
+            <CreditCard size={15} />
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div
               style={{
                 fontSize: '1.25rem',
                 fontWeight: 700,
-                color: totalDue > 0 ? 'var(--amber)' : 'var(--text-primary)',
+                color: 'var(--text-primary)',
                 lineHeight: 1.2,
                 fontVariantNumeric: 'tabular-nums',
                 display: 'flex',

@@ -20,6 +20,7 @@ import { PaginationControls } from '@/components/shared/PaginationControls'
 import { PaymentDetailsModal } from '../modals/PaymentDetailsModal'
 import { SendStudentMessageModal } from '@/pages/students/all/modals/SendStudentMessageModal'
 import type { StudentAdmission } from '@/pages/students/admission/types'
+import { StatCard } from '@/components/shared/StatCard'
 
 interface Props {
   onCollect: (due: FeeDue) => void
@@ -839,53 +840,29 @@ export const DuesTab = React.memo(function DuesTab({ onCollect }: Props) {
       {showResults && results.length > 0 && (
         <div className={(fStatus === 'all' || fStatus === 'paiddue') ? 'grid grid-cols-3 gap-[0.625rem]' : 'grid grid-cols-2 gap-[0.625rem]'}>
           {(fStatus === 'due' || fStatus === 'paiddue' || fStatus === 'all') && (
-            <div
-              className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-              onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-              onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-            >
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--amber-light)' }}>
-                <DollarSign size={15} style={{ color: 'var(--amber)' }} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{fmt(totalDue)}</div>
-                <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{bn ? 'মোট বকেয়' : 'Total Due'}</div>
-              </div>
-            </div>
+            <StatCard
+              label={bn ? 'মোট বকেয়' : 'Total Due'}
+              value={fmt(totalDue)}
+              icon={<DollarSign size={15} />}
+            />
           )}
           {(fStatus === 'paid' || fStatus === 'paiddue' || fStatus === 'all') && (
-            <div
-              className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-              onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-              onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-            >
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--green-light)' }}>
-                <DollarSign size={15} style={{ color: 'var(--green)' }} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{fmt(totalPaid)}</div>
-                <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{bn ? 'মোট পরিশোধিত' : 'Total Paid'}</div>
-              </div>
-            </div>
+            <StatCard
+              label={bn ? 'মোট পরিশোধিত' : 'Total Paid'}
+              value={fmt(totalPaid)}
+              icon={<DollarSign size={15} />}
+            />
           )}
-          <div
-            className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-            onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-            onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-          >
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--brand-light)' }}>
-              <Users size={15} style={{ color: 'var(--brand)' }} />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{studentCount}</div>
-              <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">
-                {fStatus === 'all' ? (bn ? 'মোট শিক্ষার্থী' : 'Total Students') :
-                 fStatus === 'paid' ? (bn ? 'পরিশোধিত শিক্ষার্থী' : 'Paid Students') :
-                 fStatus === 'due' ? (bn ? 'বকেয় শিক্ষার্থী' : 'Students with Due') :
-                 (bn ? 'বকেয় ও পরিশোধিত শিক্ষার্থী' : 'Students with Paid & Due')}
-              </div>
-            </div>
-          </div>
+          <StatCard
+            label={
+              fStatus === 'all' ? (bn ? 'মোট শিক্ষার্থী' : 'Total Students') :
+              fStatus === 'paid' ? (bn ? 'পরিশোধিত শিক্ষার্থী' : 'Paid Students') :
+              fStatus === 'due' ? (bn ? 'বকেয় শিক্ষার্থী' : 'Students with Due') :
+              (bn ? 'বকেয় ও পরিশোধিত শিক্ষার্থী' : 'Students with Paid & Due')
+            }
+            value={studentCount}
+            icon={<Users size={15} />}
+          />
         </div>
       )}
 

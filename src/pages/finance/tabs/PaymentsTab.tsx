@@ -19,6 +19,7 @@ import ModernCheckbox from '@/components/ui/ModernCheckbox'
 import { PaginationControls } from '@/components/shared/PaginationControls'
 import { PaymentDetailsModal } from '../modals/PaymentDetailsModal'
 import { OnlinePaymentApprovalModal } from '../modals/OnlinePaymentApprovalModal'
+import { StatCard } from '@/components/shared/StatCard'
 
 const selectCls = 'h-[2.125rem] text-[0.75rem] px-[0.625rem] rounded-[0.5rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] font-medium outline-none focus:border-[var(--brand)] cursor-pointer transition-colors'
 
@@ -548,45 +549,21 @@ export const PaymentsTab = React.memo(function PaymentsTab({ onViewReceipt: _onV
     <div className="space-y-4">
       {/* Summary Stats */}
       <div className="grid grid-cols-3 gap-[0.625rem]">
-        <div
-          className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-        >
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--green-light)' }}>
-            <DollarSign size={15} style={{ color: 'var(--green)' }} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{fmt(totalCollected)}</div>
-            <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{bn ? 'মোট সংগ্রহ' : 'Total Collected'}</div>
-          </div>
-        </div>
-        <div
-          className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-        >
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--brand-light)' }}>
-            <CreditCard size={15} style={{ color: 'var(--brand)' }} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{batches.length}</div>
-            <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{bn ? 'মোট পেমেন্ট' : 'Total Payments'}</div>
-          </div>
-        </div>
-        <div
-          className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-          onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-        >
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--amber-light)' }}>
-            <Calendar size={15} style={{ color: 'var(--amber)' }} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{fmt(todayCollected)}</div>
-            <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem]">{bn ? 'আজকের সংগ্রহ' : 'Today Collected'}</div>
-          </div>
-        </div>
+        <StatCard
+          label={bn ? 'মোট সংগ্রহ' : 'Total Collected'}
+          value={fmt(totalCollected)}
+          icon={<DollarSign size={15} />}
+        />
+        <StatCard
+          label={bn ? 'মোট পেমেন্ট' : 'Total Payments'}
+          value={batches.length}
+          icon={<CreditCard size={15} />}
+        />
+        <StatCard
+          label={bn ? 'আজকের সংগ্রহ' : 'Today Collected'}
+          value={fmt(todayCollected)}
+          icon={<Calendar size={15} />}
+        />
       </div>
 
       {/* Minimal Filter Toolbar */}

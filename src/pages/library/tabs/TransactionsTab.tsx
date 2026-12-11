@@ -69,14 +69,14 @@ export function TransactionsTab({ searchQuery }: Props) {
       {/* Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { labelBn: 'ইস্যু', labelEn: 'Issues', value: summary.issues, color: 'var(--brand)' },
-          { labelBn: 'ফেরত', labelEn: 'Returns', value: summary.returns, color: 'var(--green)' },
-          { labelBn: 'জরিমানা', labelEn: 'Fines', value: `৳${summary.fines}`, color: 'var(--amber)' },
-          { labelBn: 'পুনর্নবীকরণ', labelEn: 'Renewals', value: summary.renewals, color: 'var(--brand)' },
+          { labelBn: 'ইস্যু', labelEn: 'Issues', value: summary.issues },
+          { labelBn: 'ফেরত', labelEn: 'Returns', value: summary.returns },
+          { labelBn: 'জরিমানা', labelEn: 'Fines', value: `৳${summary.fines}` },
+          { labelBn: 'পুনর্নবীকরণ', labelEn: 'Renewals', value: summary.renewals },
         ].map((s) => (
-          <div key={s.labelEn} className="p-3 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
+          <div key={s.labelEn} className="dash-card p-3.5">
             <div className="text-[0.6875rem] text-[var(--text-secondary)]">{bn ? s.labelBn : s.labelEn}</div>
-            <div className="font-bold text-[0.875rem] text-[var(--text-primary)]">{typeof s.value === 'number' ? (bn ? toBnNum(s.value) : s.value) : s.value}</div>
+            <div className="font-bold text-lg text-[var(--text-primary)] tabular-nums mt-0.5">{typeof s.value === 'number' ? (bn ? toBnNum(s.value) : s.value) : s.value}</div>
           </div>
         ))}
       </div>

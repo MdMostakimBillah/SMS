@@ -16,6 +16,7 @@ import { getNavBase, getSuperAdminViewNavBase } from '@/lib/navUtils'
 import { PERMISSION_TREE } from '@/lib/permissionConfig'
 import { toBnNum } from '@/lib/i18n'
 import { DashboardHeader } from '../components/DashboardHeader'
+import { StatCard } from '@/components/shared/StatCard'
 import { EmployeeProfileCard } from './components/EmployeeProfileCard'
 import { EmployeeAttendanceCharts } from './components/EmployeeAttendanceCharts'
 import { EmployeePerformanceSection, type AuthorizedModuleItem } from './components/EmployeePerformanceSection'
@@ -228,25 +229,21 @@ export const EmployeeDashboard = React.memo(function EmployeeDashboard({
       label: isBn ? 'উপস্থিতির হার' : 'Attendance Rate',
       value: `${num(attMetrics.attendanceRate)}%`,
       icon: CalendarCheck,
-      color: 'var(--brand)',
     },
     {
       label: isBn ? 'সময়মতো উপস্থিত' : 'On-Time Rate',
       value: `${num(attMetrics.punctualityRate)}%`,
       icon: CheckCircle2,
-      color: 'var(--green)',
     },
     {
       label: isBn ? 'কর্মদক্ষতা স্কোর' : 'Performance Score',
       value: `${num(perfMetrics.compositeScore)}%`,
       icon: TrendingUp,
-      color: '#8b5cf6',
     },
     {
       label: isBn ? 'সাপ্তাহিক ক্লাস' : 'Weekly Classes',
       value: num(perfMetrics.totalWeeklyClasses),
       icon: BookOpen,
-      color: 'var(--amber)',
     },
   ]
 
@@ -275,25 +272,12 @@ export const EmployeeDashboard = React.memo(function EmployeeDashboard({
           {kpiCards.map((card) => {
             const Icon = card.icon
             return (
-              <div
+              <StatCard
                 key={card.label}
-                className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.625rem] px-3.5 py-3 sm:px-4 sm:py-[0.875rem] shadow-[var(--shadow-xs)] flex items-center gap-3"
-              >
-                <div
-                  className="w-8 h-8 rounded-[0.375rem] flex items-center justify-center shrink-0"
-                  style={{ background: 'transparent', color: card.color }}
-                >
-                  <Icon size={14} />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[1rem] sm:text-[1.125rem] font-bold text-[var(--text-primary)] leading-[1.2] tabular-nums">
-                    {card.value}
-                  </div>
-                  <div className="text-[0.6875rem] text-[var(--text-secondary)] leading-snug mt-0.5">
-                    {card.label}
-                  </div>
-                </div>
-              </div>
+                label={card.label}
+                value={card.value}
+                icon={<Icon size={14} />}
+              />
             )
           })}
         </div>

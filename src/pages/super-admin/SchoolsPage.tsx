@@ -14,6 +14,7 @@ import { setSlug, clearSlug, purgeInstitutionStorage } from '@/lib/storage'
 import { deleteVaultPath } from '@/lib/vault/vault'
 import { authApi, resolveMediaUrl } from '@/lib/api'
 import { LicenseModal } from './modals/LicenseModal'
+import { StatCard } from '@/components/shared/StatCard'
 
 function statusConfig(status: InstitutionStatus, isBn: boolean) {
   const map: Record<InstitutionStatus, { label: string; color: string; bg: string; icon: React.ReactNode }> = {
@@ -714,23 +715,6 @@ export default function SchoolsPage({ isBn }: { isBn: boolean }) {
   )
 }
 
-function SummaryCard({ icon, label, value, color }: { icon: React.ReactNode; label: string; value: string; color: string }) {
-  return (
-    <div
-      className="glass rounded-[0.75rem] flex items-center gap-[0.625rem] p-[0.875rem] cursor-default transition-all duration-200"
-      onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(0,0,0,0.12)' }}
-      onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-    >
-      <div
-        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-        style={{ background: `${color}18`, color }}
-      >
-        {icon}
-      </div>
-      <div className="min-w-0">
-        <div className="text-[var(--text-primary)] leading-none font-bold text-lg">{value}</div>
-        <div className="text-[0.625rem] text-[var(--text-muted)] mt-[0.125rem] whitespace-nowrap">{label}</div>
-      </div>
-    </div>
-  )
+function SummaryCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string; color?: string }) {
+  return <StatCard label={label} value={value} icon={icon} />
 }

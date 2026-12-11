@@ -116,7 +116,7 @@ export const EmployeeAttendanceCharts = React.memo(function EmployeeAttendanceCh
         {/* Status Distribution Donut */}
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)] flex flex-col">
           <div className="flex items-center gap-2 mb-3">
-            <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[#10b981] shrink-0" />
+            <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[var(--brand)] shrink-0" />
             <h3 className="text-[0.8125rem] font-semibold text-[var(--text-primary)] m-0">
               {isBn ? 'উপস্থিতির সারাংশ' : 'Attendance Breakdown'}
             </h3>
@@ -172,7 +172,7 @@ export const EmployeeAttendanceCharts = React.memo(function EmployeeAttendanceCh
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)]">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[#6366f1] shrink-0" />
+              <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[var(--brand)] shrink-0" />
               <h3 className="text-[0.8125rem] font-semibold text-[var(--text-primary)] m-0">
                 {isBn ? '৬ মাসের উপস্থিতির হার (%)' : '6-Month Attendance Rate (%)'}
               </h3>
@@ -202,7 +202,7 @@ export const EmployeeAttendanceCharts = React.memo(function EmployeeAttendanceCh
         {/* Recent Punch / Attendance Log */}
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[0.75rem] p-3.5 sm:p-4 shadow-[var(--shadow-xs)]">
           <div className="flex items-center gap-2 mb-3">
-            <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[#06b6d4] shrink-0" />
+            <div className="w-[0.1875rem] h-[0.875rem] rounded-[0.125rem] bg-[var(--brand)] shrink-0" />
             <h3 className="text-[0.8125rem] font-semibold text-[var(--text-primary)] m-0">
               {isBn ? 'সাম্প্রতিক উপস্থিতি ও পাঞ্চ লগ' : 'Recent Attendance & Punch Log'}
             </h3>

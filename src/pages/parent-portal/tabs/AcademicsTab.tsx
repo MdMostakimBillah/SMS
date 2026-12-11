@@ -83,19 +83,16 @@ export const AcademicsTab = React.memo(function AcademicsTab({
       icon: Award,
       value: avgGpa,
       label: isBn ? 'সর্বমোট গড় জিপিএ' : 'Cumulative GPA',
-      color: 'var(--purple)',
     },
     {
       icon: CheckCircle2,
       value: totalFull > 0 ? `${totalObtained} / ${totalFull}` : '—',
       label: isBn ? `প্রাপ্ত মোট নম্বর (${avgPct}%)` : `Total Obtained (${avgPct}%)`,
-      color: 'var(--brand)',
     },
     {
       icon: GraduationCap,
       value: child.roll ? `#${child.roll}` : '—',
       label: isBn ? 'শ্রেণি রোল নম্বর' : 'Class Roll',
-      color: 'var(--teal)',
     },
     {
       icon: TrendingUp,
@@ -110,13 +107,6 @@ export const AcademicsTab = React.memo(function AcademicsTab({
           ? 'অনুত্তীর্ণ'
           : 'FAILED',
       label: isBn ? 'ফলাফল স্থিতি' : 'Result Status',
-      valueColor:
-        filteredResults.length === 0
-          ? 'var(--text-primary)'
-          : isAllPassed
-          ? 'var(--green)'
-          : 'var(--red)',
-      color: isAllPassed ? 'var(--green)' : 'var(--amber)',
     },
   ]
 
@@ -131,7 +121,7 @@ export const AcademicsTab = React.memo(function AcademicsTab({
             style={{
               width: '0.1875rem',
               height: '0.875rem',
-              background: 'var(--purple)',
+              background: 'var(--brand)',
               borderRadius: '0.125rem',
               flexShrink: 0,
             }}
@@ -181,47 +171,19 @@ export const AcademicsTab = React.memo(function AcademicsTab({
         {kpiCards.map((card) => (
           <div
             key={card.label}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.75rem',
-              padding: '0.875rem 1rem',
-              background: 'var(--surface)',
-              border: '1px solid var(--border)',
-              borderRadius: '0.625rem',
-              boxShadow: 'var(--shadow-xs)',
-              transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = 'translateY(-2px)'
-              e.currentTarget.style.boxShadow = 'var(--shadow-sm)'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'none'
-              e.currentTarget.style.boxShadow = 'var(--shadow-xs)'
-            }}
+            className="dash-card flex items-center gap-3 p-3.5 sm:px-4"
           >
             <div
-              style={{
-                width: '2.25rem',
-                height: '2.25rem',
-                borderRadius: '0.5rem',
-                background: 'var(--bg-secondary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: card.color,
-                flexShrink: 0,
-              }}
+              className="w-8 h-8 rounded-[0.375rem] flex items-center justify-center shrink-0 text-[var(--brand)]"
             >
-              <card.icon size={16} />
+              <card.icon size={15} />
             </div>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div
                 style={{
-                  fontSize: '1.25rem',
+                  fontSize: '1.125rem',
                   fontWeight: 700,
-                  color: card.valueColor || 'var(--text-primary)',
+                  color: 'var(--text-primary)',
                   lineHeight: 1.2,
                   fontVariantNumeric: 'tabular-nums',
                 }}
@@ -232,7 +194,7 @@ export const AcademicsTab = React.memo(function AcademicsTab({
                 style={{
                   fontSize: '0.6875rem',
                   color: 'var(--text-secondary)',
-                  marginTop: '0.1875rem',
+                  marginTop: '0.125rem',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',

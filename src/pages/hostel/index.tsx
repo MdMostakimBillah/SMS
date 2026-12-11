@@ -8,6 +8,7 @@ import { useQueryView } from '@/hooks/useQueryView'
 import { toBnNum } from '@/lib/i18n'
 import { RoomsTab } from './tabs/RoomsTab'
 import { StudentsTab } from './tabs/StudentsTab'
+import { StatCard } from '@/components/shared/StatCard'
 
 type View = 'rooms' | 'students'
 const VALID_VIEWS: readonly View[] = ['rooms', 'students']
@@ -16,22 +17,17 @@ function StatCards({ stats, bn }: { stats: { totalRooms: number; activeRooms: nu
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {[
-        { labelBn: 'মোট রুম', labelEn: 'Total Rooms', value: stats.totalRooms, icon: <Home size={14} />, color: 'var(--brand)' },
-        { labelBn: 'সক্রিয় রুম', labelEn: 'Active Rooms', value: stats.activeRooms, icon: <Home size={14} />, color: 'var(--teal)' },
-        { labelBn: 'বরাদ্দ ছাত্র', labelEn: 'Assigned Students', value: stats.assignedStudents, icon: <Users size={14} />, color: 'var(--amber)' },
-        { labelBn: 'মোট আসন', labelEn: 'Total Beds', value: stats.totalBeds, icon: <BedDouble size={14} />, color: 'var(--green)' },
+        { labelBn: 'মোট রুম', labelEn: 'Total Rooms', value: stats.totalRooms, icon: <Home size={14} /> },
+        { labelBn: 'সক্রিয় রুম', labelEn: 'Active Rooms', value: stats.activeRooms, icon: <Home size={14} /> },
+        { labelBn: 'বরাদ্দ ছাত্র', labelEn: 'Assigned Students', value: stats.assignedStudents, icon: <Users size={14} /> },
+        { labelBn: 'মোট আসন', labelEn: 'Total Beds', value: stats.totalBeds, icon: <BedDouble size={14} /> },
       ].map((s) => (
-        <div key={s.labelEn} className="flex items-center gap-3 p-3 rounded-[0.625rem] bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-          <div className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}18`, color: s.color }}>
-            {s.icon}
-          </div>
-          <div className="min-w-0">
-            <div className="font-bold text-[1.125rem] text-[var(--text-primary)] leading-tight">
-              {bn ? toBnNum(s.value) : s.value}
-            </div>
-            <div className="text-[0.6875rem] text-[var(--text-secondary)] whitespace-nowrap">{bn ? s.labelBn : s.labelEn}</div>
-          </div>
-        </div>
+        <StatCard
+          key={s.labelEn}
+          label={bn ? s.labelBn : s.labelEn}
+          value={bn ? toBnNum(s.value) : s.value}
+          icon={s.icon}
+        />
       ))}
     </div>
   )

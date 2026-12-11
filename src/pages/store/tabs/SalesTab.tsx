@@ -11,6 +11,7 @@ import { useAdmissionStore } from '@/store/admissionStore'
 import { XLSX } from '@/lib/excelExport'
 import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsModal'
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
+import { StatCard } from '@/components/shared/StatCard'
 
 interface Props {
   isMobile: boolean
@@ -321,15 +322,15 @@ export const SalesTab = ({ isMobile: _isMobile, searchQuery }: Props) => {
       const flatTotal = flatRows.reduce((s, r) => s + r.subtotal, 0)
       const flatQty = flatRows.reduce((s, r) => s + r.qty, 0)
       return [
-        { label: bn ? 'মোট বিক্রয়' : 'Total Sales', value: bn ? `৳${toBnNum(flatTotal)}` : `৳${flatTotal.toLocaleString()}`, sub: `${flatRows.length} ${bn ? 'টি আইটেম' : 'items'} · ${flatQty} ${bn ? 'পণ্য' : 'pcs'}`, icon: <Receipt size={14} />, color: 'var(--brand)' },
-        { label: bn ? 'পণ্যের আয়' : 'Product Revenue', value: bn ? `৳${toBnNum(flatTotal)}` : `৳${flatTotal.toLocaleString()}`, sub: `${flatQty} ${bn ? 'পণ্য' : 'pcs'}`, icon: <ShoppingBag size={14} />, color: 'var(--green)' },
+        { label: bn ? 'মোট বিক্রয়' : 'Total Sales', value: bn ? `৳${toBnNum(flatTotal)}` : `৳${flatTotal.toLocaleString()}`, sub: `${flatRows.length} ${bn ? 'টি আইটেম' : 'items'} · ${flatQty} ${bn ? 'পণ্য' : 'pcs'}`, icon: <Receipt size={14} /> },
+        { label: bn ? 'পণ্যের আয়' : 'Product Revenue', value: bn ? `৳${toBnNum(flatTotal)}` : `৳${flatTotal.toLocaleString()}`, sub: `${flatQty} ${bn ? 'পণ্য' : 'pcs'}`, icon: <ShoppingBag size={14} /> },
       ]
     }
     return [
-      { label: bn ? 'মোট বিক্রয়' : 'Total Sales', value: bn ? toBnNum(filtered.length) : String(filtered.length), sub: `${totalItems} ${bn ? 'পণ্য' : 'items'}`, icon: <Receipt size={14} />, color: 'var(--brand)' },
-      { label: bn ? 'মোট আয়' : 'Total Revenue', value: bn ? `৳${toBnNum(totalRevenue)}` : `৳${totalRevenue.toLocaleString()}`, icon: <ShoppingBag size={14} />, color: 'var(--green)' },
-      { label: bn ? 'ফি কালেক্ট' : 'Fee Collect', value: bn ? toBnNum(feeCollectCount) : String(feeCollectCount), icon: <Receipt size={14} />, color: 'var(--teal)' },
-      { label: bn ? 'সরাসরি বিক্রয়' : 'Direct Sale', value: bn ? toBnNum(directCount) : String(directCount), icon: <ShoppingBag size={14} />, color: 'var(--amber)' },
+      { label: bn ? 'মোট বিক্রয়' : 'Total Sales', value: bn ? toBnNum(filtered.length) : String(filtered.length), sub: `${totalItems} ${bn ? 'পণ্য' : 'items'}`, icon: <Receipt size={14} /> },
+      { label: bn ? 'মোট আয়' : 'Total Revenue', value: bn ? `৳${toBnNum(totalRevenue)}` : `৳${totalRevenue.toLocaleString()}`, icon: <ShoppingBag size={14} /> },
+      { label: bn ? 'ফি কালেক্ট' : 'Fee Collect', value: bn ? toBnNum(feeCollectCount) : String(feeCollectCount), icon: <Receipt size={14} /> },
+      { label: bn ? 'সরাসরি বিক্রয়' : 'Direct Sale', value: bn ? toBnNum(directCount) : String(directCount), icon: <ShoppingBag size={14} /> },
     ]
   }, [filtered, totalItems, totalRevenue, feeCollectCount, directCount, flatRows, hasActiveFilters, bn])
 
@@ -338,14 +339,13 @@ export const SalesTab = ({ isMobile: _isMobile, searchQuery }: Props) => {
       {/* Summary cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {summaryCards.map((s) => (
-          <div key={s.label} className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}15`, color: s.color }}>{s.icon}</div>
-            <div className="min-w-0">
-              <div className="font-bold text-[0.9375rem] text-[var(--text-primary)] leading-tight">{s.value}</div>
-              <div className="text-[0.625rem] text-[var(--text-secondary)] whitespace-nowrap">{s.label}</div>
-              {'sub' in s && s.sub && <div className="text-[0.5625rem] text-[var(--text-muted)] mt-0.5">{s.sub}</div>}
-            </div>
-          </div>
+          <StatCard
+            key={s.label}
+            label={s.label}
+            value={s.value}
+            sub={'sub' in s ? s.sub : undefined}
+            icon={s.icon}
+          />
         ))}
       </div>
 

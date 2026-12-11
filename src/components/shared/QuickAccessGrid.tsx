@@ -192,10 +192,10 @@ export function QuickAccessGrid({
 
         // The accent card drops `glass` for a solid inverted surface, so exactly
         // one tile on every page reads as highlighted.
-        const restShadow = isAccent ? 'var(--highlight-shadow)' : 'none'
-        const hoverShadow = isAccent ? 'var(--highlight-shadow-hover)' : '0 8px 32px rgba(0,0,0,0.12)'
+        const restShadow = isAccent ? 'var(--highlight-shadow)' : 'var(--shadow-xs)'
+        const hoverShadow = isAccent ? 'var(--highlight-shadow-hover)' : 'var(--shadow-sm)'
         const labelColor = isAccent ? 'var(--highlight-fg-muted)' : 'var(--text-secondary)'
-        const iconColor = isAccent ? 'var(--highlight-fg-muted)' : item.iconColor
+        const iconColor = isAccent ? 'var(--highlight-fg-muted)' : 'var(--brand)'
 
         return (
           <div
@@ -209,7 +209,7 @@ export function QuickAccessGrid({
               if (draggedIdx !== null) return
               onSelect(item.id)
             }}
-            className="glass"
+            className="dash-card"
             style={{
               ...cardBase,
               gridColumn: `span ${span}`,

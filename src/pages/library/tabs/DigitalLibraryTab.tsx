@@ -7,6 +7,7 @@ import { toBnNum } from '@/lib/i18n'
 import { DeleteConfirmDialog } from '@/components/shared/DeleteConfirmDialog'
 import { DigitalReaderModal } from '../modals/DigitalReaderModal'
 import { DigitalBookModal } from '../modals/DigitalBookModal'
+import { StatCard } from '@/components/shared/StatCard'
 
 interface Props { searchQuery: string }
 
@@ -75,9 +76,9 @@ export function DigitalLibraryTab({ searchQuery }: Props) {
   }
 
   const statCards = [
-    { labelBn: 'ডিজিটাল বই', labelEn: 'Digital Books', value: enriched.length, icon: <Monitor size={14} />, color: 'var(--brand)' },
-    { labelBn: 'মোট পাঠক', labelEn: 'Total Readers', value: totalReaders, icon: <Users size={14} />, color: 'var(--green)' },
-    { labelBn: 'গড় অগ্রগতি', labelEn: 'Avg Progress', value: avgProgress, icon: <BarChart3 size={14} />, color: 'var(--amber)', suffix: '%' },
+    { labelBn: 'ডিজিটাল বই', labelEn: 'Digital Books', value: enriched.length, icon: <Monitor size={14} /> },
+    { labelBn: 'মোট পাঠক', labelEn: 'Total Readers', value: totalReaders, icon: <Users size={14} /> },
+    { labelBn: 'গড় অগ্রগতি', labelEn: 'Avg Progress', value: avgProgress, icon: <BarChart3 size={14} />, suffix: '%' },
   ]
 
   return (
@@ -98,17 +99,12 @@ export function DigitalLibraryTab({ searchQuery }: Props) {
       {/* Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
         {statCards.map((s) => (
-          <div key={s.labelEn} className="flex items-center gap-3 p-3 rounded-[0.625rem] bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-xs)]">
-            <div className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}18`, color: s.color }}>
-              {s.icon}
-            </div>
-            <div className="min-w-0">
-              <div className="font-bold text-[1.125rem] text-[var(--text-primary)] leading-tight">
-                {bn ? toBnNum(s.value) : s.value}{s.suffix || ''}
-              </div>
-              <div className="text-[0.6875rem] text-[var(--text-secondary)] whitespace-nowrap">{bn ? s.labelBn : s.labelEn}</div>
-            </div>
-          </div>
+          <StatCard
+            key={s.labelEn}
+            label={bn ? s.labelBn : s.labelEn}
+            value={`${bn ? toBnNum(s.value) : s.value}${s.suffix || ''}`}
+            icon={s.icon}
+          />
         ))}
       </div>
 
