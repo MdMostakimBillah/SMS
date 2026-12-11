@@ -4,6 +4,8 @@ import { ShieldCheck, Eye, EyeOff, KeyRound, ArrowLeft, Clock, AlertTriangle, Ma
 export interface SuperAdminSecurityPinFormProps {
   email: string
   verificationCode?: string
+  emailSent?: boolean
+  emailError?: string | null
   isBn: boolean
   isDark: boolean
   isLockedOut: boolean
@@ -19,6 +21,8 @@ export interface SuperAdminSecurityPinFormProps {
 export const SuperAdminSecurityPinForm: React.FC<SuperAdminSecurityPinFormProps> = React.memo(
   function SuperAdminSecurityPinForm({
     email,
+    emailSent = true,
+    emailError = null,
     isBn,
     isDark,
     isLockedOut,
@@ -36,6 +40,7 @@ export const SuperAdminSecurityPinForm: React.FC<SuperAdminSecurityPinFormProps>
     const [resending, setResending] = useState(false)
     const [resendCooldown, setResendCooldown] = useState(0)
     const [resendSuccess, setResendSuccess] = useState(false)
+    const [resendError, setResendError] = useState<string | null>(null)
     const inputRef = useRef<HTMLInputElement>(null)
 
     useEffect(() => {
@@ -79,11 +84,14 @@ export const SuperAdminSecurityPinForm: React.FC<SuperAdminSecurityPinFormProps>
       if (!onResend || resending || resendCooldown > 0) return
       setResending(true)
       setResendSuccess(false)
+      setResendError(null)
       try {
         await onResend()
         setResendSuccess(true)
         setResendCooldown(60)
         setTimeout(() => setResendSuccess(false), 5000)
+      } catch (err) {
+        setResendError(err instanceof Error ? err.message : (isBn ? 'ইমেইল পাঠানো যায়নি' : 'Failed to send verification email'))
       } finally {
         setResending(false)
       }
@@ -106,30 +114,46 @@ export const SuperAdminSecurityPinForm: React.FC<SuperAdminSecurityPinFormProps>
           </div>
         </div>
 
-        {/* Email dispatched notice */}
-        <div
-          className={`p-3 rounded-xl flex items-start gap-2.5 ${
-            isDark
-              ? 'bg-blue-500/10 border border-blue-500/20 text-blue-300'
-              : 'bg-blue-50 border border-blue-200 text-blue-800'
-          }`}
-        >
-          <Mail size={16} className="shrink-0 mt-0.5" />
-          <div className="text-[0.75rem] leading-relaxed">
-            <p className="font-semibold">
-              {isBn
-                ? `আপনার জিমেইলে (${email}) ৬-ডিজিট ভেরিফিকেশন কোড পাঠানো হয়েছে।`
-                : `A 6-digit verification code has been sent to your Gmail (${email}).`}
-            </p>
-            <p className={`text-[0.6875rem] mt-0.5 ${isDark ? 'text-blue-300/80' : 'text-blue-700/80'}`}>
-              {isBn
-                ? 'অনুগ্রহ করে আপনার ইনবক্স অথবা স্প্যাম ফোল্ডার চেক করুন এবং কোডটি নিচে দিন।'
-                : 'Please check your inbox or spam folder and enter the code below.'}
-            </p>
+        {/* Email delivery status notice */}
+        {emailSent ? (
+          <div
+            className={`p-3 rounded-xl flex items-start gap-2.5 ${
+              isDark
+                ? 'bg-blue-500/10 border border-blue-500/20 text-blue-300'
+                : 'bg-blue-50 border border-blue-200 text-blue-800'
+            }`}
+          >
+            <Mail size={16} className="shrink-0 mt-0.5" />
+            <div className="text-[0.75rem] leading-relaxed">
+              <p className="font-semibold">
+                {isBn
+                  ? `আপনার জিমেইলে (${email}) ৬-ডিজিট ভেরিফিকেশন কোড পাঠানো হয়েছে।`
+                  : `A 6-digit verification code has been sent to your Gmail (${email}).`}
+              </p>
+              <p className={`text-[0.6875rem] mt-0.5 ${isDark ? 'text-blue-300/80' : 'text-blue-700/80'}`}>
+                {isBn
+                  ? 'অনুগ্রহ করে আপনার ইনবক্স অথবা স্প্যাম ফোল্ডার চেক করুন এবং কোডটি নিচে দিন।'
+                  : 'Please check your inbox or spam folder and enter the code below.'}
+              </p>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="p-3 rounded-xl flex items-start gap-2.5 bg-amber-500/10 border border-amber-500/25 text-amber-500">
+            <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+            <div className="text-[0.75rem] leading-relaxed">
+              <p className="font-semibold">
+                {isBn
+                  ? 'ইমেইল সার্ভার থেকে যাচাইকরণ কোড পাঠানো যায়নি।'
+                  : 'Could not send the verification email from the server.'}
+              </p>
+              <p className="text-[0.6875rem] mt-0.5 opacity-85">
+                {emailError || (isBn ? 'সার্ভারের SMTP সেটিংস যাচাই করুন অথবা পুনঃচেষ্টা করুন।' : 'Please check server SMTP settings or click Resend Code.')}
+              </p>
+            </div>
+          </div>
+        )}
 
-        {/* Resend success notice */}
+        {/* Resend feedback */}
         {resendSuccess && (
           <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[0.75rem] flex items-center gap-2">
             <CheckCircle2 size={14} className="shrink-0" />
@@ -138,6 +162,12 @@ export const SuperAdminSecurityPinForm: React.FC<SuperAdminSecurityPinFormProps>
                 ? 'নতুন যাচাইকরণ কোড সফলভাবে জিমেইলে পাঠানো হয়েছে!'
                 : 'A new verification code has been sent to your Gmail!'}
             </span>
+          </div>
+        )}
+        {resendError && (
+          <div className="p-2.5 rounded-lg bg-[var(--red)]/10 border border-[var(--red)]/20 text-[var(--red)] text-[0.75rem] flex items-center gap-2">
+            <AlertTriangle size={14} className="shrink-0" />
+            <span>{resendError}</span>
           </div>
         )}
 

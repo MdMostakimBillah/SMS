@@ -28,6 +28,8 @@ export default function LoginPage() {
   // Declare all UI & theme hooks unconditionally before any early returns (React Rules of Hooks)
   const [step, setStep] = useState<'credentials' | 'verification'>('credentials')
   const [verificationToken, setVerificationToken] = useState<string>('')
+  const [emailSent, setEmailSent] = useState<boolean>(true)
+  const [emailDeliveryError, setEmailDeliveryError] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -174,6 +176,8 @@ export default function LoginPage() {
       const res = await login(email, password)
       if (res && 'requiresVerification' in res && res.requiresVerification) {
         setVerificationToken(res.verificationToken || '')
+        setEmailSent(res.emailSent !== false)
+        setEmailDeliveryError(res.emailSent === false ? (res.emailError || null) : null)
         setStep('verification')
         clearError()
       }
@@ -196,16 +200,18 @@ export default function LoginPage() {
   }
 
   const handleResendCode = async () => {
-    try {
-      await authApi.sendLoginOtp(email, verificationToken)
-    } catch {
-      // safe fallback
+    const res = await authApi.sendLoginOtp(email, verificationToken)
+    if (res.emailSent !== false) {
+      setEmailSent(true)
+      setEmailDeliveryError(null)
     }
   }
 
   const handleBackToCredentials = () => {
     setStep('credentials')
     setVerificationToken('')
+    setEmailSent(true)
+    setEmailDeliveryError(null)
     clearError()
   }
 
@@ -264,6 +270,8 @@ export default function LoginPage() {
           {step === 'verification' ? (
             <SuperAdminSecurityPinForm
               email={email}
+              emailSent={emailSent}
+              emailError={emailDeliveryError}
               isBn={isBn}
               isDark={isDark}
               isLockedOut={isLockedOut}

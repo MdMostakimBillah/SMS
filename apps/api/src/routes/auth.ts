@@ -33,7 +33,7 @@ import {
   syncUserToNeonAuth,
   upsertNeonVerification,
 } from '../lib/neonAuthSync.js'
-import { sendOtpEmail, sendSecurityNotificationEmail } from '../lib/mailer.js'
+import { sendOtpEmail, sendOtpEmailDetailed, sendSecurityNotificationEmail } from '../lib/mailer.js'
 import { timingSafeStringEqual } from '../lib/secretCrypto.js'
 import { RESERVED_LOGIN_PATHS, sealLoginPath, unsealLoginPath } from '../lib/loginPathCrypto.js'
 import { EnvIntegrityError, readEnvLoginPath, syncLoginPathToEnv } from '../lib/envLoginPathSync.js'
@@ -612,22 +612,32 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
             { expiresIn: 600 } // 10 minutes
           )
 
+          const mailResult = await sendOtpEmailDetailed(user.email, verificationCode, 'login')
+          const emailSent = mailResult.sent
+          const exposeDevOtp = process.env.NODE_ENV !== 'production' && !emailSent
+
           audit({
             action: 'auth.super_admin.challenge',
             actorId: user.id,
             actorRole: 'super_admin',
             outcome: 'success',
-            detail: { step: 'challenge_issued', provider: 'neon_auth_better_auth' },
+            detail: {
+              step: 'challenge_issued',
+              provider: 'neon_auth_better_auth',
+              emailSent,
+              ...(mailResult.error ? { emailError: mailResult.error } : {}),
+            },
           })
-
-          const emailSent = await sendOtpEmail(user.email, verificationCode, 'login').catch(() => false)
-          const exposeDevOtp = process.env.NODE_ENV !== 'production' && !emailSent
 
           return res.status(200).json({
             requiresVerification: true,
             verificationToken,
+            emailSent,
+            ...(!emailSent && mailResult.error ? { emailError: mailResult.error } : {}),
             ...(exposeDevOtp ? { verificationCode, code: verificationCode } : {}),
-            message: 'Super administrator security verification required',
+            message: emailSent
+              ? 'Super administrator security verification required'
+              : 'Verification challenge created, but email delivery failed',
           })
         }
 
@@ -2121,18 +2131,35 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         }
       }
 
+      const mailResult = await sendOtpEmailDetailed(email, code, 'login')
+      const emailSent = mailResult.sent
+      const isProd = process.env.NODE_ENV === 'production' && process.env.VITEST !== 'true'
+
       audit({
         action: 'auth.login_otp.sent',
-        outcome: 'success',
-        detail: { email, provider: 'neon_auth_better_auth' },
+        outcome: emailSent ? 'success' : 'failure',
+        detail: {
+          email,
+          provider: 'neon_auth_better_auth',
+          emailSent,
+          ...(mailResult.error ? { emailError: mailResult.error } : {}),
+        },
       })
 
-      const emailSent = await sendOtpEmail(email, code, 'login').catch(() => false)
-      const exposeDevOtp = process.env.NODE_ENV !== 'production' && !emailSent
+      if (isProd && !emailSent) {
+        return res.status(503).json({
+          error: mailResult.error
+            ? `Could not send verification email: ${mailResult.error}`
+            : 'Failed to send verification email. Please check SMTP configuration.',
+        })
+      }
+
+      const exposeDevOtp = !isProd && !emailSent
 
       res.json({
         success: true,
-        message: 'Verification code generated',
+        emailSent,
+        message: emailSent ? 'Verification code sent to your email' : 'Verification code generated',
         ...(exposeDevOtp ? { code, verificationCode: code, demoCode: code } : {}),
       })
     } catch (err) {

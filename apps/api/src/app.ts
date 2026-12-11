@@ -41,6 +41,7 @@ import { LAN_OR_LOCAL_ORIGIN_RE, requireTrustedOrigin } from './middleware/origi
 import { SCHOOL_AUTH_SELECT } from './lib/resolveSchool.js'
 import type { MediaStorage } from './storage.js'
 import type { DbKeepAlive } from './lib/db-keepalive.js'
+import { getSmtpStatus, verifySmtpConnection } from './lib/mailer.js'
 
 export interface AppOptions {
   prisma: PrismaClient
@@ -124,6 +125,20 @@ export function createApp({ prisma, jwtSecret, corsOrigin, storage = null, licen
           timestamp: new Date().toISOString(),
         })
       }
+    }
+    if (req.query.check === 'smtp') {
+      const smtpStatus = getSmtpStatus()
+      const verifyRes = await verifySmtpConnection()
+      return res.status(verifyRes.ok ? 200 : 503).json({
+        status: verifyRes.ok ? 'ok' : 'degraded',
+        smtp: {
+          ...smtpStatus,
+          ok: verifyRes.ok,
+          ...(verifyRes.portUsed ? { portUsed: verifyRes.portUsed } : {}),
+          ...(verifyRes.error ? { error: verifyRes.error } : {}),
+        },
+        timestamp: new Date().toISOString(),
+      })
     }
     res.json({ status: 'ok', timestamp: new Date().toISOString() })
   })

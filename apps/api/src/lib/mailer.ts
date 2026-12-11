@@ -1,25 +1,41 @@
-import nodemailer, { type Transporter } from 'nodemailer'
+import nodemailer, { type Transporter, type TransportOptions, type SendMailOptions } from 'nodemailer'
 
 const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim()
-const port = Number(process.env.SMTP_PORT) || 465
-const secure = port === 465
+const configuredPort = Number(process.env.SMTP_PORT) || 465
 const user = (process.env.SMTP_USER || process.env.GMAIL_USER || '').trim()
-const pass = (process.env.SMTP_PASS || process.env.GMAIL_PASS || process.env.GMAIL_APP_PASSWORD || '').trim()
-const from = (process.env.SMTP_FROM || user || 'EduTech Security <noreply@edutech.local>').trim()
+const rawPass = (process.env.SMTP_PASS || process.env.GMAIL_PASS || process.env.GMAIL_APP_PASSWORD || '').trim()
+// Google displays App Passwords in 4-character groups separated by spaces (e.g. "abcd efgh ijkl mnop");
+// strip internal whitespace for Gmail / 16-char grouped passwords so copy-pasted env values authenticate reliably.
+const pass = host.includes('gmail') || /^[a-z]{4}(\s+[a-z]{4}){3}$/i.test(rawPass)
+  ? rawPass.replace(/\s+/g, '')
+  : rawPass
+const from = (process.env.SMTP_FROM || (user ? `EduTech SMS <${user}>` : 'EduTech Security <noreply@edutech.local>')).trim()
+
+function buildTransporter(targetPort: number): Transporter {
+  return nodemailer.createTransport({
+    host,
+    port: targetPort,
+    secure: targetPort === 465,
+    ...(targetPort === 587 ? { requireTLS: true } : {}),
+    auth: { user, pass },
+    // Force IPv4: cloud hosts (e.g. Render) frequently blackhole outbound IPv6 causing 8s+ stalls on Gmail AAAA records.
+    family: 4,
+    connectionTimeout: 6000,
+    greetingTimeout: 6000,
+    socketTimeout: 8000,
+  } as TransportOptions)
+}
 
 let transporter: Transporter | null = null
+let fallbackTransporter: Transporter | null = null
+const alternatePort = configuredPort === 465 ? 587 : configuredPort === 587 ? 465 : null
 
 if (user && pass) {
   try {
-    transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure,
-      auth: { user, pass },
-      connectionTimeout: 8000,
-      greetingTimeout: 8000,
-      socketTimeout: 10000,
-    })
+    transporter = buildTransporter(configuredPort)
+    if (alternatePort && host.includes('gmail')) {
+      fallbackTransporter = buildTransporter(alternatePort)
+    }
   } catch (err) {
     console.warn('[mailer] Failed to initialize nodemailer transporter:', err)
   }
@@ -33,20 +49,30 @@ export function getSmtpStatus(): { configured: boolean; host: string; port: numb
   return {
     configured: isSmtpConfigured(),
     host,
-    port,
+    port: configuredPort,
     user: user ? user.replace(/^(..).*(@.*)$/, '$1***$2') : null,
   }
 }
 
-export async function verifySmtpConnection(): Promise<{ ok: boolean; error?: string }> {
+export async function verifySmtpConnection(): Promise<{ ok: boolean; portUsed?: number; error?: string }> {
   if (!transporter) {
     return { ok: false, error: 'SMTP_USER / SMTP_PASS not configured' }
   }
   try {
     await transporter.verify()
-    return { ok: true }
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    return { ok: true, portUsed: configuredPort }
+  } catch (primaryErr) {
+    const primaryMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
+    if (fallbackTransporter && alternatePort) {
+      try {
+        await fallbackTransporter.verify()
+        return { ok: true, portUsed: alternatePort }
+      } catch (fallbackErr) {
+        const fbMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
+        return { ok: false, error: `${configuredPort}: ${primaryMsg} | ${alternatePort}: ${fbMsg}` }
+      }
+    }
+    return { ok: false, error: primaryMsg }
   }
 }
 
@@ -94,35 +120,60 @@ function renderSecurityEmailHtml(heading: string, bodyBlock: string, footer: str
   `
 }
 
+async function sendMailWithFallback(mail: SendMailOptions): Promise<{ sent: boolean; error?: string }> {
+  if (!transporter) {
+    return { sent: false, error: 'SMTP_USER / SMTP_PASS not configured on server' }
+  }
+  try {
+    await transporter.sendMail(mail)
+    return { sent: true }
+  } catch (primaryErr) {
+    const primaryMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
+    if (fallbackTransporter && alternatePort) {
+      try {
+        await fallbackTransporter.sendMail(mail)
+        return { sent: true }
+      } catch (fallbackErr) {
+        const fbMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
+        console.error('[mailer] Primary & fallback SMTP failed:', primaryMsg, '|', fbMsg)
+        return { sent: false, error: `${configuredPort}: ${primaryMsg} | ${alternatePort}: ${fbMsg}` }
+      }
+    }
+    console.error('[mailer] Failed to send email:', primaryMsg)
+    return { sent: false, error: primaryMsg }
+  }
+}
+
+/**
+ * Send an OTP verification code and return delivery details (including failure reason if any).
+ */
+export async function sendOtpEmailDetailed(
+  to: string,
+  code: string,
+  purpose: OtpEmailPurpose = 'login'
+): Promise<{ sent: boolean; error?: string }> {
+  const copy = OTP_EMAIL_COPY[purpose] || OTP_EMAIL_COPY.login
+  const safeCode = code.replace(/[<>&"]/g, '')
+  return sendMailWithFallback({
+    from,
+    to,
+    subject: copy.subject,
+    text: `${copy.heading} ${safeCode}. ${copy.footer}`,
+    html: renderSecurityEmailHtml(
+      copy.heading,
+      `<div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #059669; padding: 16px 0; font-family: monospace;">${safeCode}</div>`,
+      copy.footer
+    ),
+  })
+}
+
 /**
  * Send an OTP verification code via email if SMTP is configured.
  * Returns true if sent, false otherwise.
  */
 export async function sendOtpEmail(to: string, code: string, purpose: OtpEmailPurpose = 'login'): Promise<boolean> {
-  if (!transporter) {
-    return false
-  }
-
-  const copy = OTP_EMAIL_COPY[purpose] || OTP_EMAIL_COPY.login
-  const safeCode = code.replace(/[<>&"]/g, '')
-
-  try {
-    await transporter.sendMail({
-      from,
-      to,
-      subject: copy.subject,
-      text: `${copy.heading} ${safeCode}. ${copy.footer}`,
-      html: renderSecurityEmailHtml(
-        copy.heading,
-        `<div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #059669; padding: 16px 0; font-family: monospace;">${safeCode}</div>`,
-        copy.footer
-      ),
-    })
-    return true
-  } catch (err) {
-    console.error('[mailer] Failed to send verification email:', err instanceof Error ? err.message : err)
-    return false
-  }
+  const res = await sendOtpEmailDetailed(to, code, purpose)
+  return res.sent
 }
 
 /**
@@ -133,10 +184,6 @@ export async function sendSecurityNotificationEmail(
   event: 'password_changed' | 'email_changed',
   newEmail?: string
 ): Promise<boolean> {
-  if (!transporter) {
-    return false
-  }
-
   const subject =
     event === 'email_changed'
       ? 'EduTech SMS Security Notice: Email Address Updated'
@@ -149,21 +196,16 @@ export async function sendSecurityNotificationEmail(
 
   const footer = 'If you did not make this change, contact your administrator immediately.'
 
-  try {
-    await transporter.sendMail({
-      from,
-      to,
-      subject,
-      text: `${heading} ${footer}`,
-      html: renderSecurityEmailHtml(
-        heading.replace(/[<>&"]/g, ''),
-        '',
-        footer
-      ),
-    })
-    return true
-  } catch (err) {
-    console.error('[mailer] Failed to send security notification:', err instanceof Error ? err.message : err)
-    return false
-  }
+  const res = await sendMailWithFallback({
+    from,
+    to,
+    subject,
+    text: `${heading} ${footer}`,
+    html: renderSecurityEmailHtml(
+      heading.replace(/[<>&"]/g, ''),
+      '',
+      footer
+    ),
+  })
+  return res.sent
 }

@@ -31,6 +31,8 @@ export interface LoginResult {
   requiresVerification?: boolean
   verificationToken?: string
   verificationCode?: string
+  emailSent?: boolean
+  emailError?: string
 }
 
 interface AuthContextType {
@@ -680,6 +682,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           requiresVerification: true,
           verificationToken: res.verificationToken,
           verificationCode: res.verificationCode || res.code,
+          emailSent: res.emailSent,
+          emailError: res.emailError,
         }
       }
 

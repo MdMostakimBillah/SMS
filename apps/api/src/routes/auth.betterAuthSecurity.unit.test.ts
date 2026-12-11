@@ -6,7 +6,7 @@ import { hash } from '@node-rs/argon2'
 import type { PrismaClient } from '@prisma/client'
 import { createApp } from '../app.js'
 import { authRouter } from './auth.js'
-import { upsertNeonVerification, getNeonVerification, deleteNeonVerification } from '../lib/neonAuthSync.js'
+import { upsertNeonVerification, getNeonVerification, deleteNeonVerification, clearSuperAdminLockout } from '../lib/neonAuthSync.js'
 
 const JWT_SECRET = 'test-better-auth-security-secret-32c'
 const PASSWORD = 'StrongPassword!2026'
@@ -166,6 +166,7 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
 
   it('blocks anonymous Better Auth sign-up and direct super_admin / suspended / expired Better Auth sign-in bypasses', async () => {
     const { prismaMock } = buildMocks()
+    await clearSuperAdminLockout(prismaMock, 'super@edutech.local')
     const app = createApp({ prisma: prismaMock, jwtSecret: JWT_SECRET, corsOrigin: 'http://localhost:5173' })
 
     const signUpRes = await request(app)
@@ -417,5 +418,36 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
 
     const meRes = await request(app).get('/api/auth/me')
     expect(meRes.status).toBe(401)
+  })
+
+  it('reports emailSent:false cleanly on Super Admin challenge & fails closed (503) on send-login-otp resend when SMTP cannot send in production', async () => {
+    process.env.NODE_ENV = 'production'
+    process.env.VITEST = 'false'
+    process.env.SUPER_ADMIN_EMAIL = 'super@edutech.local'
+
+    const { prismaMock } = buildMocks()
+    await clearSuperAdminLockout(prismaMock, 'super@edutech.local')
+    const app = createApp({ prisma: prismaMock, jwtSecret: JWT_SECRET, corsOrigin: 'http://localhost:5173' })
+
+    const healthSmtp = await request(app).get('/health?check=smtp')
+    expect(healthSmtp.status).toBe(503)
+    expect(healthSmtp.body.smtp.configured).toBe(false)
+    expect(healthSmtp.body.smtp.ok).toBe(false)
+
+    const step1 = await request(app)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local', password: PASSWORD })
+    expect(step1.status).toBe(200)
+    expect(step1.body.requiresVerification).toBe(true)
+    expect(step1.body.emailSent).toBe(false)
+    expect(step1.body.emailError).toBeTruthy()
+
+    const resendRes = await request(app)
+      .post('/api/auth/send-login-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local', verificationToken: step1.body.verificationToken })
+    expect(resendRes.status).toBe(503)
+    expect(resendRes.body.error).toBeTruthy()
   })
 })

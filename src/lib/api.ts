@@ -156,6 +156,8 @@ export interface LoginAuthResponse {
   requiresVerification?: boolean
   verificationToken?: string
   verificationCode?: string
+  emailSent?: boolean
+  emailError?: string
   message?: string
   code?: string
 }
@@ -314,6 +316,7 @@ export const authApi = {
     apiRequest<LoginAuthResponse>('/api/auth/login', {
       method: 'POST',
       body: { email, password, securityPin, verificationToken, ...(institution ? { institution } : {}) },
+      timeout: 25000,
     }),
 
   setStaffPassword: (data: { staffId: string; password: string; name?: string; email?: string }) =>
@@ -323,9 +326,17 @@ export const authApi = {
     }),
 
   sendLoginOtp: (email: string, verificationToken?: string) =>
-    apiRequest<{ success: boolean; message: string; demoCode?: string; code?: string; verificationCode?: string }>('/api/auth/send-login-otp', {
+    apiRequest<{
+      success: boolean
+      emailSent?: boolean
+      message: string
+      demoCode?: string
+      code?: string
+      verificationCode?: string
+    }>('/api/auth/send-login-otp', {
       method: 'POST',
       body: verificationToken ? { email, verificationToken } : { email },
+      timeout: 25000,
     }),
 
   sendResetOtp: (data: { email: string; isSuperAdmin?: boolean }) =>
