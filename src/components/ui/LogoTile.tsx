@@ -12,9 +12,9 @@ interface Props {
 }
 
 /**
- * Square logo tile used in the sidebar brand area.
+ * Square rounded-corner logo tile used in the sidebar brand area.
  *
- * - Institution logos are letterboxed (`object-contain`) so they are never cropped.
+ * - Institution logos use `object-cover` inside `overflow-hidden` so they fill the tile cleanly without overflowing.
  * - A broken/missing URL falls back to the local cache, then the brand mark.
  * - The mark fills the tile instead of being a fixed px size, so it stays in
  *   proportion with the surrounding text on large displays (which scale the
@@ -35,10 +35,10 @@ export function LogoTile({ src, alt = 'Logo', className = 'w-10 h-10', rounded =
           alt={alt}
           referrerPolicy="no-referrer"
           onError={onError}
-          className="w-full h-full object-contain p-1"
+          className={`w-full h-full object-cover ${rounded} block`}
         />
       ) : (
-        <div className="w-full h-full p-1">
+        <div className="w-full h-full p-1 flex items-center justify-center">
           <BrandLogo size="100%" title={alt} />
         </div>
       )}

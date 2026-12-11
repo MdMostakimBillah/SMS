@@ -509,7 +509,7 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
               <img
                 src={resolveMediaUrl(institution.logo)}
                 alt={institution.name}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover block"
                 referrerPolicy="no-referrer"
                 onError={(e) => { e.currentTarget.style.display = 'none' }}
               />
@@ -543,7 +543,7 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
               <img
                 src={resolveMediaUrl(institution.logo)}
                 alt={institution.name}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover block"
                 referrerPolicy="no-referrer"
                 onError={(e) => { e.currentTarget.style.display = 'none' }}
               />

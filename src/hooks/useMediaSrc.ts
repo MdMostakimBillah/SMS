@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { resolveMediaUrl } from '@/lib/api'
 import { getCachedLocalMedia, type CachedMediaField } from '@/lib/mediaCache'
 import { getSlug } from '@/lib/storage'
@@ -16,12 +16,7 @@ export function useMediaSrc(
   const [usingFallback, setUsingFallback] = useState(false)
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
-
-  useEffect(() => {
-    setUsingFallback(false)
-    setFailed(false)
-    setLoaded(false)
-  }, [src])
+  const domRef = useRef<HTMLImageElement | null>(null)
 
   const effectiveSlug = explicitSlug || getSlug()
   const primary = resolveMediaUrl(src)
@@ -37,6 +32,20 @@ export function useMediaSrc(
       displaySrc = cached
     }
   }
+
+  useEffect(() => {
+    setUsingFallback(false)
+    setFailed(false)
+    const el = domRef.current
+    setLoaded(Boolean(el && el.complete && el.naturalWidth > 0 && el.currentSrc))
+  }, [src])
+
+  useEffect(() => {
+    const el = domRef.current
+    if (el && el.complete && el.naturalWidth > 0) {
+      setLoaded(true)
+    }
+  }, [displaySrc])
 
   const isDataUrl = displaySrc.startsWith('data:')
 
@@ -55,6 +64,7 @@ export function useMediaSrc(
   }, [usingFallback, cached, primary])
 
   const imgRef = useCallback((el: HTMLImageElement | null) => {
+    domRef.current = el
     if (el && el.complete && el.naturalWidth > 0) {
       setLoaded(true)
     }

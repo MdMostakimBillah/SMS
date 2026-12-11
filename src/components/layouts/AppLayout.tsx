@@ -8,6 +8,7 @@ import { useTeacherStore } from '@/store/teacherStore'
 import { usePermissionStore } from '@/store/permissionStore'
 import { useWindowSize } from '@/hooks/useWindowSize'
 import { useThemeColors, applyThemeColors, clearThemeColors } from '@/hooks/useThemeColors'
+import { useMediaSrc } from '@/hooks/useMediaSrc'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { useAuth } from '@/contexts/AuthContext'
 import {
@@ -69,13 +70,14 @@ export default function AppLayout() {
   useEffect(() => {
     return subscribeVault(setVaultStatus)
   }, [])
-  const [loadingLogoErr, setLoadingLogoErr] = useState(false)
+  const loadingLogoMedia = useMediaSrc(
+    user?.role === 'super_admin' ? null : institution.logo,
+    'logo',
+    institution.slug || institution.domain
+  )
   const backdropRef = useRef<HTMLDivElement>(null)
   const drawerRef = useRef<HTMLDivElement>(null)
   const lastSyncedKeyRef = useRef<string | null>(null)
-
-  // Fresh attempt whenever the institution (and therefore its logo) changes.
-  useEffect(() => { setLoadingLogoErr(false) }, [institution.logo])
 
   useEffect(() => {
     const isDark =
@@ -295,18 +297,23 @@ export default function AppLayout() {
   if (isLoading) {
     const isSuperAdmin = user?.role === 'super_admin'
     const loadingName = isSuperAdmin ? 'EduTech' : institution.name
-    const loadingLogo = isSuperAdmin ? null : institution.logo
+    const showLoadingLogo = !isSuperAdmin && Boolean(institution.logo) && loadingLogoMedia.hasImage
     return (
       <div className="flex h-screen overflow-hidden bg-[var(--bg-tertiary)] items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          {loadingLogo && !loadingLogoErr ? (
-            <div className="w-16 h-16 rounded-2xl bg-[var(--brand)] flex items-center justify-center overflow-hidden">
+          {showLoadingLogo ? (
+            <div className="relative w-16 h-16 rounded-2xl bg-[var(--bg-secondary)] border-2 border-[var(--border)] shadow-lg flex items-center justify-center overflow-hidden">
+              {!loadingLogoMedia.loaded && (
+                <div className="skeleton absolute inset-0 !rounded-2xl" aria-hidden="true" />
+              )}
               <img
-                src={resolveMediaUrl(loadingLogo)}
+                ref={loadingLogoMedia.imgRef}
+                src={loadingLogoMedia.displaySrc}
                 alt={loadingName}
                 referrerPolicy="no-referrer"
-                onError={() => setLoadingLogoErr(true)}
-                className="w-full h-full object-contain p-1.5"
+                onLoad={loadingLogoMedia.onLoad}
+                onError={loadingLogoMedia.onError}
+                className={`w-full h-full object-cover rounded-2xl block transition-opacity duration-200 ${loadingLogoMedia.loaded ? 'opacity-100' : 'opacity-0'}`}
               />
             </div>
           ) : (

@@ -444,7 +444,7 @@ export default React.memo(function InstitutionTab({
             <div className="absolute -top-14 left-5">
               <div className="relative w-28 h-28 rounded-2xl border-4 border-[var(--bg-primary)] bg-[var(--bg-secondary)] shadow-xl overflow-hidden">
                 {viewLogo.hasImage && !viewLogo.loaded && (
-                  <div className="skeleton absolute inset-1 !rounded-xl" aria-hidden="true" />
+                  <div className="skeleton absolute inset-0 !rounded-xl" aria-hidden="true" />
                 )}
                 {viewLogo.hasImage ? (
                   <img
@@ -454,7 +454,7 @@ export default React.memo(function InstitutionTab({
                     referrerPolicy="no-referrer"
                     onLoad={viewLogo.onLoad}
                     onError={viewLogo.onError}
-                    className={`w-full h-full object-contain p-1 transition-opacity duration-200 ${viewLogo.loaded ? 'opacity-100' : 'opacity-0'}`}
+                    className={`w-full h-full object-cover block transition-opacity duration-200 ${viewLogo.loaded ? 'opacity-100' : 'opacity-0'}`}
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center bg-[var(--brand-light)]">
@@ -838,7 +838,7 @@ export default React.memo(function InstitutionTab({
               <div className="relative">
                 <div className="relative w-20 h-20 rounded-xl border-4 border-[var(--bg-primary)] bg-[var(--bg-secondary)] shadow-lg overflow-hidden">
                   {editLogo.hasImage && !editLogo.loaded && (
-                    <div className="skeleton absolute inset-1 !rounded-lg" aria-hidden="true" />
+                    <div className="skeleton absolute inset-0 !rounded-lg" aria-hidden="true" />
                   )}
                   {editLogo.hasImage ? (
                     <img
@@ -848,7 +848,7 @@ export default React.memo(function InstitutionTab({
                       referrerPolicy="no-referrer"
                       onLoad={editLogo.onLoad}
                       onError={editLogo.onError}
-                      className={`w-full h-full object-contain p-1 transition-opacity duration-200 ${editLogo.loaded ? 'opacity-100' : 'opacity-0'}`}
+                      className={`w-full h-full object-cover block transition-opacity duration-200 ${editLogo.loaded ? 'opacity-100' : 'opacity-0'}`}
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-[var(--brand-light)]">

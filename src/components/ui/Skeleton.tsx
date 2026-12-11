@@ -225,7 +225,7 @@ export function SkeletonInstitution({ className = '' }: { className?: string }) 
       <div className="relative px-5 pb-6">
         {/* Logo */}
         <div className="absolute -top-14 left-5">
-          <div className="w-28 h-28 rounded-2xl border-4 border-[var(--bg-primary)] bg-[var(--bg-secondary)] shadow-xl overflow-hidden p-1">
+          <div className="w-28 h-28 rounded-2xl border-4 border-[var(--bg-primary)] bg-[var(--bg-secondary)] shadow-xl overflow-hidden">
             <div className="skeleton w-full h-full !rounded-xl" />
           </div>
         </div>

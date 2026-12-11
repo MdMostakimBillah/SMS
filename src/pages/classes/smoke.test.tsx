@@ -297,6 +297,10 @@ describe('ClassesPage', () => {
     const logoImg = screen.getByAltText('Logo') as HTMLImageElement
     expect(bannerImg.className).toContain('opacity-0')
     expect(logoImg.className).toContain('opacity-0')
+    expect(logoImg.className).toContain('object-cover')
+    expect(logoImg.className).not.toContain('rounded-full')
+    expect(logoImg.parentElement?.className).toContain('rounded-2xl')
+    expect(logoImg.parentElement?.className).toContain('overflow-hidden')
     expect(container.querySelectorAll('.skeleton').length).toBeGreaterThanOrEqual(3)
 
     fireEvent.load(bannerImg)

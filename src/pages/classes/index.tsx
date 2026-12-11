@@ -280,6 +280,7 @@ export default function ClassesPage() {
     useAdmissionStore.getState().syncFromServer().catch(() => {})
     return () => {
       active = false
+      setLoadingInstitution(false)
       flushPendingWrites()
       flushClassServerSync()
     }
