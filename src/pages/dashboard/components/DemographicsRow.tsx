@@ -13,7 +13,7 @@ interface Props {
   approvedStudents: number
   pendingStudents: number
   cardStyle: React.CSSProperties
-  sectionHead?: (color: string) => React.ReactNode
+  sectionHead: (color: string) => React.ReactNode
   col3: string
   gap: string
 }
@@ -28,6 +28,7 @@ export const DemographicsRow: React.FC<Props> = ({
   approvedStudents,
   pendingStudents,
   cardStyle,
+  sectionHead,
   col3,
   gap,
 }) => {
@@ -36,15 +37,17 @@ export const DemographicsRow: React.FC<Props> = ({
   return (
     <div className="gsap-fade-up" style={{ display: 'grid', gridTemplateColumns: col3, gap }}>
       {/* Gender Distribution */}
-      <div className="dash-surface" style={cardStyle}>
+      <div className="card--premium" style={cardStyle}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            marginBottom: '1rem',
+            gap: '0.5rem',
+            marginBottom: '0.75rem',
           }}
         >
-          <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-primary)' }}>
+          {sectionHead('var(--purple)')}
+          <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary)' }}>
             {isBn ? 'লিঙ্গ অনুপাত' : 'Gender Ratio'}
           </span>
         </div>
@@ -60,19 +63,17 @@ export const DemographicsRow: React.FC<Props> = ({
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
-                marginBottom: '0.25rem',
+                marginBottom: '0.375rem',
               }}
             >
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+              <span style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)' }}>
                 {isBn ? 'ছাত্র' : 'Male'}
               </span>
               <span
-                className="font-mono"
                 style={{
-                  fontSize: '0.75rem',
-                  fontWeight: 500,
+                  fontSize: '0.6875rem',
+                  fontWeight: 600,
                   color: 'var(--text-primary)',
-                  fontVariantNumeric: 'tabular-nums',
                 }}
               >
                 {maleStudents}
@@ -83,7 +84,7 @@ export const DemographicsRow: React.FC<Props> = ({
                 height: '0.25rem',
                 background: 'var(--border)',
                 borderRadius: '0.125rem',
-                marginBottom: '0.75rem',
+                marginBottom: '0.5rem',
               }}
             >
               <div
@@ -99,19 +100,17 @@ export const DemographicsRow: React.FC<Props> = ({
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
-                marginBottom: '0.25rem',
+                marginBottom: '0.375rem',
               }}
             >
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+              <span style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)' }}>
                 {isBn ? 'ছাত্রী' : 'Female'}
               </span>
               <span
-                className="font-mono"
                 style={{
-                  fontSize: '0.75rem',
-                  fontWeight: 500,
+                  fontSize: '0.6875rem',
+                  fontWeight: 600,
                   color: 'var(--text-primary)',
-                  fontVariantNumeric: 'tabular-nums',
                 }}
               >
                 {femaleStudents}
@@ -122,7 +121,7 @@ export const DemographicsRow: React.FC<Props> = ({
                 style={{
                   height: '100%',
                   width: `${totalStudents > 0 ? (femaleStudents / totalStudents) * 100 : 0}%`,
-                  background: 'var(--dash-muted, var(--text-secondary))',
+                  background: 'var(--teal)',
                   borderRadius: '0.125rem',
                 }}
               />
@@ -132,19 +131,21 @@ export const DemographicsRow: React.FC<Props> = ({
       </div>
 
       {/* Teacher Status */}
-      <div className="dash-surface" style={cardStyle}>
+      <div className="card--premium" style={cardStyle}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            marginBottom: '1rem',
+            gap: '0.5rem',
+            marginBottom: '0.75rem',
           }}
         >
-          <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-primary)' }}>
+          {sectionHead('var(--amber)')}
+          <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary)' }}>
             {isBn ? 'শিক্ষকের অবস্থা' : 'Teacher Status'}
           </span>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.625rem' }}>
           {[
             {
               label: isBn ? 'সক্রিয়' : 'Active',
@@ -173,16 +174,14 @@ export const DemographicsRow: React.FC<Props> = ({
                   marginBottom: '0.25rem',
                 }}
               >
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                <span style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)' }}>
                   {item.label}
                 </span>
                 <span
-                  className="font-mono"
                   style={{
-                    fontSize: '0.75rem',
-                    fontWeight: 500,
+                    fontSize: '0.6875rem',
+                    fontWeight: 600,
                     color: 'var(--text-primary)',
-                    fontVariantNumeric: 'tabular-nums',
                   }}
                 >
                   {item.value} ({item.pct}%)
@@ -206,49 +205,57 @@ export const DemographicsRow: React.FC<Props> = ({
       </div>
 
       {/* Quick Stats */}
-      <div className="dash-surface" style={cardStyle}>
+      <div className="card--premium" style={cardStyle}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            marginBottom: '1rem',
+            gap: '0.5rem',
+            marginBottom: '0.75rem',
           }}
         >
-          <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-primary)' }}>
+          {sectionHead('var(--teal)')}
+          <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary)' }}>
             {isBn ? 'দ্রুত পরিসংখ্যান' : 'Quick Stats'}
           </span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.625rem' }}>
           {[
             {
               label: isBn ? 'মোট ছাত্র' : 'Total Students',
               value: totalStudents,
-              icon: <Users size={15} strokeWidth={1.5} />,
+              icon: <Users size={14} />,
+              color: 'var(--brand)',
             },
             {
               label: isBn ? 'শিক্ষক' : 'Teachers',
               value: totalTeachers,
-              icon: <GraduationCap size={15} strokeWidth={1.5} />,
+              icon: <GraduationCap size={14} />,
+              color: 'var(--amber)',
             },
             {
               label: isBn ? 'অনুমোদিত' : 'Approved',
               value: approvedStudents,
-              icon: <CheckCircle2 size={15} strokeWidth={1.5} />,
+              icon: <CheckCircle2 size={14} />,
+              color: 'var(--green)',
             },
             {
               label: isBn ? 'বিচারাধীন' : 'Pending',
               value: pendingStudents,
-              icon: <Clock size={15} strokeWidth={1.5} />,
+              icon: <Clock size={14} />,
+              color: 'var(--purple)',
             },
             {
               label: isBn ? 'ছাত্র (ছেলে)' : 'Male',
               value: maleStudents,
-              icon: <UserCheck size={15} strokeWidth={1.5} />,
+              icon: <UserCheck size={14} />,
+              color: 'var(--brand-2)',
             },
             {
               label: isBn ? 'ছাত্রী (মেয়ে)' : 'Female',
               value: femaleStudents,
-              icon: <UserX size={15} strokeWidth={1.5} />,
+              icon: <UserX size={14} />,
+              color: 'var(--teal)',
             },
           ].map((item) => (
             <div
@@ -257,7 +264,7 @@ export const DemographicsRow: React.FC<Props> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.5rem',
-                padding: '0.5rem 0.75rem',
+                padding: '0.5rem 0.625rem',
                 background: 'var(--bg-secondary)',
                 borderRadius: '0.5rem',
                 border: '1px solid var(--border)',
@@ -265,12 +272,14 @@ export const DemographicsRow: React.FC<Props> = ({
             >
               <div
                 style={{
-                  width: '1.25rem',
-                  height: '1.25rem',
+                  width: '1.625rem',
+                  height: '1.625rem',
+                  borderRadius: '0.375rem',
+                  background: `${item.color}15`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: 'var(--dash-muted, var(--text-secondary))',
+                  color: item.color,
                   flexShrink: 0,
                 }}
               >
@@ -279,19 +288,18 @@ export const DemographicsRow: React.FC<Props> = ({
               <div style={{ minWidth: 0 }}>
                 <div
                   style={{
-                    fontSize: '0.9375rem',
-                    fontWeight: 500,
+                    fontSize: '0.875rem',
+                    fontWeight: 700,
                     color: 'var(--text-primary)',
                     lineHeight: 1.2,
-                    fontVariantNumeric: 'tabular-nums',
                   }}
                 >
                   {item.value}
                 </div>
                 <div
                   style={{
-                    fontSize: '0.6875rem',
-                    color: 'var(--text-secondary)',
+                    fontSize: '0.5625rem',
+                    color: 'var(--text-muted)',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',

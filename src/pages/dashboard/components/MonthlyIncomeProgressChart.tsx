@@ -17,7 +17,7 @@ interface Props {
   canReadFinance: boolean
   progress: MonthlyIncomeProgressSummary
   cardStyle: React.CSSProperties
-  sectionHead?: (color: string) => React.ReactNode
+  sectionHead: (color: string) => React.ReactNode
   onPrevMonth?: () => void
   onNextMonth?: () => void
 }
@@ -40,19 +40,16 @@ const CustomIncomeTooltip: React.FC<CustomTooltipProps> = ({ active, payload, is
 
   return (
     <div style={chartTooltipStyle}>
-      <div
-        className="font-mono"
-        style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)', marginBottom: '0.25rem', fontVariantNumeric: 'tabular-nums' }}
-      >
+      <div style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
         {pt.dateStr}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontVariantNumeric: 'tabular-nums' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-primary)' }}>
-          <span style={{ width: '0.375rem', height: '0.375rem', borderRadius: '50%', background: 'var(--brand)', flexShrink: 0 }} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1875rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+          <span style={{ width: '0.4375rem', height: '0.4375rem', borderRadius: '50%', background: 'var(--brand)', flexShrink: 0 }} />
           <span>{isBn ? 'আয়: ' : 'Income: '}৳{pt.amount.toLocaleString()}</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
-          <span style={{ width: '0.375rem', height: '0.375rem', borderRadius: '50%', background: 'var(--red)', flexShrink: 0 }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', fontSize: '0.8125rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+          <span style={{ width: '0.4375rem', height: '0.4375rem', borderRadius: '50%', background: 'var(--red)', flexShrink: 0 }} />
           <span>{isBn ? 'ব্যয়: ' : 'Expense: '}৳{(pt.expenseAmount || 0).toLocaleString()}</span>
         </div>
       </div>
@@ -66,6 +63,7 @@ export const MonthlyIncomeProgressChart: React.FC<Props> = ({
   canReadFinance,
   progress,
   cardStyle,
+  sectionHead,
   onPrevMonth,
   onNextMonth,
 }) => {
@@ -81,67 +79,43 @@ export const MonthlyIncomeProgressChart: React.FC<Props> = ({
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '1.75rem',
-    height: '1.75rem',
+    width: '1.5rem',
+    height: '1.5rem',
     borderRadius: '0.375rem',
     border: 'none',
     background: 'transparent',
-    color: disabled ? 'var(--dash-muted, var(--text-muted))' : 'var(--text-secondary)',
+    color: disabled ? 'var(--text-muted)' : 'var(--text-secondary)',
     opacity: disabled ? 0.45 : 1,
     cursor: disabled ? 'not-allowed' : 'pointer',
     padding: 0,
   })
 
   return (
-    <div className="gsap-fade-up dash-surface" style={cardStyle}>
+    <div className="gsap-fade-up card--premium" style={cardStyle}>
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
-          alignItems: isMobile ? 'flex-start' : 'center',
+          alignItems: 'center',
           flexWrap: 'wrap',
-          gap: '0.75rem',
-          marginBottom: '1rem',
+          gap: '0.5rem',
+          marginBottom: '0.75rem',
         }}
       >
-        <div>
-          <div style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-primary)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          {sectionHead('var(--green)')}
+          <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary)' }}>
             {isBn ? 'মাসিক আয় ও দৈনিক সংগ্রহের অগ্রগতি' : 'Monthly Income & Daily Collection Progress'}
-          </div>
-          <div
-            className="font-mono"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '0.75rem',
-              marginTop: '0.25rem',
-              fontSize: '0.6875rem',
-              color: 'var(--dash-muted, var(--text-secondary))',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            <span>
-              {isBn ? 'মোট আয়' : 'Month'}: <strong style={{ color: 'var(--text-primary)', fontWeight: 500 }}>৳{progress.monthTotal.toLocaleString()}</strong>
-            </span>
-            <span>·</span>
-            <span>
-              {isBn ? 'মোট ব্যয়' : 'Expense'}: <strong style={{ color: 'var(--text-primary)', fontWeight: 500 }}>৳{progress.monthExpenseTotal.toLocaleString()}</strong>
-            </span>
-            <span>·</span>
-            <span>
-              {isBn ? 'দৈনিক গড়' : 'Daily avg'}: <strong style={{ color: 'var(--text-primary)', fontWeight: 500 }}>৳{progress.dailyAverage.toLocaleString()}</strong>
-            </span>
-          </div>
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3125rem' }}>
               <span style={{ width: '0.5rem', height: '0.5rem', borderRadius: '50%', background: 'var(--brand)' }} />
               <span>{isBn ? 'আয়' : 'Income'}</span>
             </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3125rem' }}>
               <span style={{ width: '0.5rem', height: '0.5rem', borderRadius: '50%', background: 'var(--red)' }} />
               <span>{isBn ? 'ব্যয়' : 'Expense'}</span>
             </span>
@@ -152,8 +126,8 @@ export const MonthlyIncomeProgressChart: React.FC<Props> = ({
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.25rem',
-                padding: '0.125rem',
+                gap: '0.125rem',
+                padding: '0.125rem 0.25rem',
                 borderRadius: '0.5rem',
                 border: '1px solid var(--border)',
                 background: 'var(--bg-secondary)',
@@ -161,58 +135,52 @@ export const MonthlyIncomeProgressChart: React.FC<Props> = ({
             >
               <button
                 type="button"
-                className="dash-focus"
                 aria-label={isBn ? 'আগের মাস' : 'Previous month'}
                 onClick={onPrevMonth}
                 style={navBtnStyle(false)}
               >
-                <ChevronLeft size={14} strokeWidth={1.5} />
+                <ChevronLeft size={13} />
               </button>
               <span
-                className="font-mono"
                 style={{
                   fontSize: '0.75rem',
                   fontWeight: 500,
                   color: 'var(--text-primary)',
-                  minWidth: '6.5rem',
+                  minWidth: '6.75rem',
                   textAlign: 'center',
                   padding: '0 0.25rem',
-                  fontVariantNumeric: 'tabular-nums',
                 }}
               >
                 {progress.monthLabel}
               </span>
               <button
                 type="button"
-                className="dash-focus"
                 aria-label={isBn ? 'পরের মাস' : 'Next month'}
                 disabled={progress.isCurrentMonth}
                 onClick={onNextMonth}
                 style={navBtnStyle(progress.isCurrentMonth)}
               >
-                <ChevronRight size={14} strokeWidth={1.5} />
+                <ChevronRight size={13} />
               </button>
             </div>
           )}
         </div>
       </div>
 
-      <div style={{ width: '100%', height: isMobile ? 200 : 256 }}>
-        <ResponsiveContainer width="100%" height={isMobile ? 200 : 256} minWidth={0} minHeight={0}>
+      <div style={{ width: '100%', height: isMobile ? 190 : 230 }}>
+        <ResponsiveContainer width="100%" height={isMobile ? 190 : 230} minWidth={0} minHeight={0}>
           <AreaChart data={chartData} margin={{ top: 8, right: 12, left: -8, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" strokeOpacity={0.7} vertical={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
             <XAxis
               dataKey="label"
-              tick={{ fontSize: 11, fill: 'var(--dash-muted, var(--text-muted))', fontFamily: 'JetBrains Mono, monospace' }}
+              tick={{ fontSize: 10, fill: 'var(--text-muted)' }}
               axisLine={false}
               tickLine={false}
               interval={isMobile ? 2 : 0}
             />
             <YAxis
-              domain={[0, (max: number) => (max > 0 ? Math.ceil(max * 1.15) : 1000)]}
-              allowDecimals={false}
               tickFormatter={formatCurrencyCompact}
-              tick={{ fontSize: 11, fill: 'var(--dash-muted, var(--text-muted))', fontFamily: 'JetBrains Mono, monospace' }}
+              tick={{ fontSize: 10, fill: 'var(--text-muted)' }}
               axisLine={false}
               tickLine={false}
             />
@@ -224,9 +192,9 @@ export const MonthlyIncomeProgressChart: React.FC<Props> = ({
               stroke="var(--brand)"
               strokeWidth={2}
               fill="var(--brand)"
-              fillOpacity={0.12}
+              fillOpacity={0.14}
               dot={false}
-              activeDot={{ r: 4, fill: 'var(--brand)', stroke: 'var(--surface)', strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: 'var(--brand)', stroke: 'var(--surface)', strokeWidth: 2 }}
               connectNulls={false}
             />
             <Area
@@ -234,11 +202,11 @@ export const MonthlyIncomeProgressChart: React.FC<Props> = ({
               dataKey="plotExpense"
               name={isBn ? 'ব্যয়' : 'Expense'}
               stroke="var(--red)"
-              strokeWidth={1.75}
+              strokeWidth={2}
               fill="var(--red)"
-              fillOpacity={0.05}
+              fillOpacity={0.1}
               dot={false}
-              activeDot={{ r: 4, fill: 'var(--red)', stroke: 'var(--surface)', strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: 'var(--red)', stroke: 'var(--surface)', strokeWidth: 2 }}
               connectNulls={false}
             />
           </AreaChart>

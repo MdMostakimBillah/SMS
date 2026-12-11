@@ -59,10 +59,18 @@ export const DashboardHeader: React.FC<Props> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [showExportMenu])
 
+  const greeting = (() => {
+    const hour = new Date().getHours()
+    if (hour < 12) return isBn ? 'সুপ্রভাত' : 'Good morning'
+    if (hour < 17) return isBn ? 'শুভ অপরাহ্ন' : 'Good afternoon'
+    if (hour < 21) return isBn ? 'শুভ সন্ধ্যা' : 'Good evening'
+    return isBn ? 'শুভ রাত্রি' : 'Good night'
+  })()
+
   const formattedDate = new Date().toLocaleDateString(isBn ? 'bn-BD' : 'en-US', {
-    weekday: 'short',
+    weekday: 'long',
     year: 'numeric',
-    month: 'short',
+    month: 'long',
     day: 'numeric',
   })
 
@@ -81,12 +89,12 @@ export const DashboardHeader: React.FC<Props> = ({
       await downloadLocalBackup(schoolSlug, schoolName)
       setExportNotice(
         isBn
-          ? 'লোকাল পিসি ব্যাকআপ (.zip) ডাউনলোড শুরু হয়েছে'
-          : 'Local PC backup (.zip) download started'
+          ? 'লোকাল পিসি ব্যাকআপ (.zip) ডাউনলোড শুরু হয়েছে!'
+          : 'Local PC backup (.zip) download initiated!'
       )
       setTimeout(() => setExportNotice(null), 3500)
     } catch {
-      setExportNotice(isBn ? 'ব্যাকআপ ডাউনলোড ব্যর্থ হয়েছে' : 'Failed to download backup')
+      setExportNotice(isBn ? 'ব্যাকআপ ডাউনলোড ব্যর্থ হয়েছে।' : 'Failed to download backup.')
       setTimeout(() => setExportNotice(null), 3500)
     }
   }
@@ -96,11 +104,11 @@ export const DashboardHeader: React.FC<Props> = ({
     try {
       window.open(backupApi.getExportUrl(), '_blank')
       setExportNotice(
-        isBn ? 'সার্ভার ডাটাবেজ ব্যাকআপ শুরু হয়েছে' : 'Server database backup export started'
+        isBn ? 'সার্ভার ডাটাবেজ ব্যাকআপ শুরু হয়েছে!' : 'Server database backup export initiated!'
       )
       setTimeout(() => setExportNotice(null), 3500)
     } catch {
-      setExportNotice(isBn ? 'এক্সপোর্ট ব্যর্থ হয়েছে' : 'Export failed')
+      setExportNotice(isBn ? 'এক্সপোর্ট ব্যর্থ হয়েছে।' : 'Export failed.')
       setTimeout(() => setExportNotice(null), 3500)
     }
   }
@@ -110,43 +118,50 @@ export const DashboardHeader: React.FC<Props> = ({
       className={disableFadeUp ? undefined : 'gsap-fade-up'}
       style={{
         display: 'flex',
-        alignItems: isMobile ? 'flex-start' : 'center',
+        alignItems: 'flex-start',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: '0.75rem',
-        paddingBottom: '0.25rem',
+        gap: '0.625rem',
       }}
     >
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
           <h1
             style={{
-              fontSize: isMobile ? '1.25rem' : '1.5rem',
-              fontWeight: 500,
+              fontSize: isMobile ? '1.125rem' : '1.25rem',
+              fontWeight: 600,
               color: 'var(--text-primary)',
-              letterSpacing: '-0.02em',
-              lineHeight: 1.15,
+              letterSpacing: '-0.02rem',
               margin: 0,
             }}
           >
-            {isBn ? `${schoolName} · সারসংক্ষেপ` : `${schoolName} Overview`}
+            {`${greeting}, ${userName || (isBn ? 'ব্যবহারকারী' : 'User')}`}
           </h1>
 
-          {/* Storage & Database Mode Tag (Only rendered for external server/cloud, hidden in default Local PC mode) */}
+          {/* Storage & Database Mode Pill (Only rendered for external server/cloud, hidden in default Local PC mode) */}
           {storageMode !== 'local_computer' && (
             <div
-              className="font-mono"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.375rem',
-                padding: '0.25rem 0.5rem',
-                borderRadius: '0.375rem',
+                gap: '0.3125rem',
+                padding: '0.1875rem 0.5rem',
+                borderRadius: '9999px',
                 fontSize: '0.6875rem',
-                fontWeight: 400,
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border)',
-                color: 'var(--text-secondary)',
+                fontWeight: 500,
+                background:
+                  storageMode === 'local_server'
+                    ? 'rgba(99, 102, 241, 0.12)'
+                    : 'rgba(34, 197, 94, 0.12)',
+                border: `1px solid ${
+                  storageMode === 'local_server'
+                    ? 'rgba(99, 102, 241, 0.35)'
+                    : 'rgba(34, 197, 94, 0.35)'
+                }`,
+                color:
+                  storageMode === 'local_server'
+                    ? '#6366f1'
+                    : '#16a34a',
               }}
               title={
                 storageMode === 'local_server'
@@ -159,9 +174,9 @@ export const DashboardHeader: React.FC<Props> = ({
               }
             >
               {storageMode === 'local_server' ? (
-                <Server size={12} strokeWidth={1.5} />
+                <Server size={11} />
               ) : (
-                <Cloud size={12} strokeWidth={1.5} />
+                <Cloud size={11} />
               )}
               <span>
                 {storageMode === 'local_server'
@@ -180,44 +195,20 @@ export const DashboardHeader: React.FC<Props> = ({
           style={{
             fontSize: '0.75rem',
             color: 'var(--text-secondary)',
-            marginTop: '0.25rem',
+            marginTop: '0.1875rem',
             display: 'flex',
             alignItems: 'center',
             gap: '0.5rem',
             flexWrap: 'wrap',
           }}
         >
-          <span>{userName || (isBn ? 'ব্যবহারকারী' : 'User')}</span>
-          <span style={{ color: 'var(--dash-muted, var(--text-muted))' }}>·</span>
-          <span className="font-mono" style={{ fontVariantNumeric: 'tabular-nums' }}>
-            {formattedDate}
-          </span>
-          <span style={{ color: 'var(--dash-muted, var(--text-muted))' }}>·</span>
-          <span
-            className="font-mono"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.375rem',
-              fontSize: '0.6875rem',
-              fontVariantNumeric: 'tabular-nums',
-              color: syncError ? 'var(--red)' : 'var(--dash-muted, var(--text-muted))',
-            }}
-          >
-            <span
-              style={{
-                width: '0.375rem',
-                height: '0.375rem',
-                borderRadius: '50%',
-                background: syncError ? 'var(--red)' : 'var(--green)',
-                flexShrink: 0,
-              }}
-              aria-hidden="true"
-            />
+          <span>{formattedDate}</span>
+          <span style={{ color: 'var(--text-muted)' }}>•</span>
+          <span style={{ fontSize: '0.6875rem', color: syncError ? 'var(--red)' : 'var(--text-muted)' }}>
             {syncError
               ? isBn
-                ? 'সিঙ্ক সতর্কতা (অফলাইন লোকাল ক্যাশ)'
-                : 'Sync note (offline local cache)'
+                ? 'সিঙ্ক সতর্কতা (অফলাইন লোকাল ক্যাশ ব্যবহৃত)'
+                : 'Sync note (using offline local cache)'
               : `${isBn ? 'সর্বশেষ সিঙ্ক' : 'Last synced'}: ${formatSyncTime(lastSyncAt)}`}
           </span>
         </p>
@@ -225,15 +216,15 @@ export const DashboardHeader: React.FC<Props> = ({
         {exportNotice && (
           <div
             style={{
-              marginTop: '0.5rem',
-              fontSize: '0.75rem',
+              marginTop: '0.375rem',
+              fontSize: '0.6875rem',
               color: 'var(--brand)',
               display: 'flex',
               alignItems: 'center',
               gap: '0.25rem',
             }}
           >
-            <CheckCircle2 size={14} strokeWidth={1.5} />
+            <CheckCircle2 size={12} />
             {exportNotice}
           </div>
         )}
@@ -246,7 +237,7 @@ export const DashboardHeader: React.FC<Props> = ({
           type="button"
           onClick={onRefresh}
           disabled={isRefreshing}
-          className="btn-minimal dash-focus"
+          className="btn-minimal"
           title={
             storageMode === 'local_computer'
               ? isBn
@@ -256,9 +247,9 @@ export const DashboardHeader: React.FC<Props> = ({
                 ? 'ডাটাবেস ও ব্যাকএন্ড থেকে ডেটা সিঙ্ক করুন'
                 : 'Sync data from Database & Backend'
           }
-          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', height: '2.25rem', padding: '0 0.75rem' }}
+          style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', cursor: 'pointer' }}
         >
-          <RefreshCw size={15} strokeWidth={1.5} className={isRefreshing ? 'animate-spin' : ''} />
+          <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
           {!isMobile && (
             <span>
               {isRefreshing
@@ -279,26 +270,28 @@ export const DashboardHeader: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setShowExportMenu(!showExportMenu)}
-                className="btn-minimal dash-focus"
-                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', height: '2.25rem', padding: '0 0.75rem' }}
+                className="btn-minimal"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', cursor: 'pointer' }}
               >
-                <Download size={15} strokeWidth={1.5} />
+                <Download size={13} />
                 {!isMobile && <span>{isBn ? 'এক্সপোর্ট' : 'Export'}</span>}
-                <ChevronDown size={13} strokeWidth={1.5} />
+                <ChevronDown size={11} />
               </button>
 
               {showExportMenu && (
                 <div
-                  className="dash-surface"
                   style={{
                     position: 'absolute',
                     top: '100%',
                     right: 0,
-                    marginTop: '0.25rem',
+                    marginTop: '0.375rem',
                     zIndex: 40,
-                    minWidth: '14rem',
+                    minWidth: '13.5rem',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '0.625rem',
                     boxShadow: 'var(--shadow-md)',
-                    padding: '0.25rem',
+                    padding: '0.375rem',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '0.25rem',
@@ -307,27 +300,30 @@ export const DashboardHeader: React.FC<Props> = ({
                   <button
                     type="button"
                     onClick={handleDownloadLocalBackup}
-                    className="dash-row dash-focus"
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.5rem',
-                      padding: '0.5rem 0.75rem',
+                      padding: '0.5rem 0.625rem',
                       fontSize: '0.75rem',
                       color: 'var(--text-primary)',
                       background: 'transparent',
                       border: 'none',
+                      borderRadius: '0.375rem',
                       cursor: 'pointer',
                       textAlign: 'left',
+                      transition: 'background 0.15s',
                     }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-secondary)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
-                    <FileArchive size={15} strokeWidth={1.5} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                    <FileArchive size={14} style={{ color: 'var(--brand)' }} />
                     <div>
                       <div style={{ fontWeight: 500 }}>
                         {isBn ? 'লোকাল পিসি ব্যাকআপ (.zip)' : 'Local PC Backup (.zip)'}
                       </div>
-                      <div style={{ fontSize: '0.6875rem', color: 'var(--dash-muted, var(--text-muted))' }}>
-                        {isBn ? 'কম্পিউটারে সম্পূর্ণ ব্যাকআপ ফাইল সেভ করুন' : 'Save local archive to your PC'}
+                      <div style={{ fontSize: '0.625rem', color: 'var(--text-muted)' }}>
+                        {isBn ? 'কম্পিউটারে সম্পূর্ণ ব্যাকআপ ফাইল সেভ করুন' : 'Save full local bundle to your PC'}
                       </div>
                     </div>
                   </button>
@@ -336,26 +332,29 @@ export const DashboardHeader: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={handleServerExport}
-                      className="dash-row dash-focus"
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         gap: '0.5rem',
-                        padding: '0.5rem 0.75rem',
+                        padding: '0.5rem 0.625rem',
                         fontSize: '0.75rem',
                         color: 'var(--text-primary)',
                         background: 'transparent',
                         border: 'none',
+                        borderRadius: '0.375rem',
                         cursor: 'pointer',
                         textAlign: 'left',
+                        transition: 'background 0.15s',
                       }}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-secondary)')}
+                      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
-                      <Database size={15} strokeWidth={1.5} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                      <Database size={14} style={{ color: 'var(--green)' }} />
                       <div>
                         <div style={{ fontWeight: 500 }}>
                           {isBn ? 'সার্ভার ডাটাবেজ ব্যাকআপ' : 'Server Database Backup'}
                         </div>
-                        <div style={{ fontSize: '0.6875rem', color: 'var(--dash-muted, var(--text-muted))' }}>
+                        <div style={{ fontSize: '0.625rem', color: 'var(--text-muted)' }}>
                           {isBn ? 'ক্লাউড ডাটাবেজ থেকে সম্পূর্ণ এক্সপোর্ট' : 'Full export from cloud server'}
                         </div>
                       </div>
@@ -368,11 +367,11 @@ export const DashboardHeader: React.FC<Props> = ({
             {/* Add New Task Button */}
             <button
               type="button"
-              className="btn-minimal btn-brand dash-focus"
+              className="btn-minimal btn-brand"
               onClick={onAddNewTask}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', height: '2.25rem', padding: '0 0.75rem' }}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', cursor: 'pointer' }}
             >
-              <Plus size={15} strokeWidth={1.5} />
+              <Plus size={14} />
               <span>{isBn ? 'নতুন কাজ' : 'Add Task'}</span>
             </button>
           </>

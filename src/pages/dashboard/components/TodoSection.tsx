@@ -13,7 +13,7 @@ interface Props {
   updateTodo: (id: string, updates: Partial<TodoTask>) => void
   deleteTodo?: (id: string) => void
   cardStyle: React.CSSProperties
-  sectionHead?: (color: string) => React.ReactNode
+  sectionHead: (color: string) => React.ReactNode
   col2: string
   gap: string
 }
@@ -27,6 +27,7 @@ export const TodoSection: React.FC<Props> = ({
   updateTodo,
   deleteTodo,
   cardStyle,
+  sectionHead,
   col2,
   gap,
 }) => {
@@ -51,36 +52,37 @@ export const TodoSection: React.FC<Props> = ({
   return (
     <div className="gsap-fade-up" style={{ display: 'grid', gridTemplateColumns: col2, gap }}>
       {/* Tasks List */}
-      <div className="dash-surface" style={cardStyle}>
+      <div className="card--premium" style={cardStyle}>
         <div
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            marginBottom: '1rem',
+            marginBottom: '0.75rem',
           }}
         >
-          <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-primary)' }}>
-            {isBn ? 'আমার কাজ' : 'My Tasks'}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {sectionHead('var(--brand)')}
+            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+              {isBn ? 'আমার কাজ' : 'My Tasks'}
+            </span>
+          </div>
 
           {/* Teacher Selector */}
           <div style={{ position: 'relative' }}>
             <button
               type="button"
-              className="dash-focus"
               onClick={() => setShowTeacherPicker(!showTeacherPicker)}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.375rem',
                 padding: '0.25rem 0.5rem',
-                height: '1.75rem',
-                borderRadius: '0.5rem',
+                borderRadius: '0.375rem',
                 background: 'var(--bg-secondary)',
                 border: '1px solid var(--border)',
                 color: 'var(--text-secondary)',
-                fontSize: '0.75rem',
+                fontSize: '0.625rem',
                 cursor: 'pointer',
                 fontWeight: 500,
               }}
@@ -90,35 +92,34 @@ export const TodoSection: React.FC<Props> = ({
                   ? 'সকল কর্মচারী'
                   : 'All Staff'
                 : teachers.find((t) => t.id === selectedTeacherId)?.nameEn || 'Teacher'}
-              <ChevronDown size={12} strokeWidth={1.5} />
+              <ChevronDown size={10} />
             </button>
 
             {showTeacherPicker && (
               <div
-                className="dash-surface"
                 style={{
                   position: 'absolute',
                   top: '100%',
                   right: 0,
                   zIndex: 20,
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  borderRadius: '0.5rem',
                   maxHeight: '12rem',
                   overflow: 'auto',
                   boxShadow: 'var(--shadow-md)',
                   marginTop: '0.25rem',
-                  minWidth: '11rem',
-                  padding: '0.25rem',
+                  minWidth: '10rem',
                 }}
               >
                 <div
-                  className="dash-row"
                   style={{
-                    padding: '0.5rem 0.75rem',
-                    fontSize: '0.75rem',
+                    padding: '0.4rem 0.625rem',
+                    fontSize: '0.625rem',
                     cursor: 'pointer',
                     color: selectedTeacherId === 'all' ? 'var(--brand)' : 'var(--text-secondary)',
-                    fontWeight: selectedTeacherId === 'all' ? 500 : 400,
+                    fontWeight: selectedTeacherId === 'all' ? 600 : 400,
                     borderBottom: '1px solid var(--border)',
-                    borderRadius: '0.375rem',
                   }}
                   onClick={() => {
                     setSelectedTeacherId('all')
@@ -130,15 +131,13 @@ export const TodoSection: React.FC<Props> = ({
                 {activeTeachers.map((t) => (
                   <div
                     key={t.id}
-                    className="dash-row"
                     style={{
-                      padding: '0.5rem 0.75rem',
-                      fontSize: '0.75rem',
+                      padding: '0.4rem 0.625rem',
+                      fontSize: '0.625rem',
                       cursor: 'pointer',
                       color: selectedTeacherId === t.id ? 'var(--brand)' : 'var(--text-primary)',
-                      fontWeight: selectedTeacherId === t.id ? 500 : 400,
+                      fontWeight: selectedTeacherId === t.id ? 600 : 400,
                       background: selectedTeacherId === t.id ? 'var(--brand-light)' : 'transparent',
-                      borderRadius: '0.375rem',
                     }}
                     onClick={() => {
                       setSelectedTeacherId(t.id)
@@ -157,7 +156,7 @@ export const TodoSection: React.FC<Props> = ({
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.5rem',
+            gap: '0.375rem',
             maxHeight: '16rem',
             overflow: 'auto',
           }}
@@ -167,7 +166,7 @@ export const TodoSection: React.FC<Props> = ({
               style={{
                 textAlign: 'center',
                 padding: '1.5rem 0',
-                color: 'var(--dash-muted, var(--text-muted))',
+                color: 'var(--text-muted)',
                 fontSize: '0.75rem',
               }}
             >
@@ -178,7 +177,7 @@ export const TodoSection: React.FC<Props> = ({
               style={{
                 textAlign: 'center',
                 padding: '1.5rem 0',
-                color: 'var(--dash-muted, var(--text-muted))',
+                color: 'var(--text-muted)',
                 fontSize: '0.75rem',
               }}
             >
@@ -199,14 +198,15 @@ export const TodoSection: React.FC<Props> = ({
                 return (
                   <div
                     key={task.id}
-                    className="dash-row"
                     style={{
                       display: 'flex',
                       alignItems: 'flex-start',
-                      gap: '0.75rem',
-                      padding: '0.5rem 0.75rem',
+                      gap: '0.5rem',
+                      padding: '0.5rem 0.625rem',
+                      borderRadius: '0.5rem',
                       background: 'var(--bg-secondary)',
                       border: '1px solid var(--border)',
+                      transition: 'all 0.15s',
                     }}
                   >
                     <ModernCheckbox
@@ -222,14 +222,14 @@ export const TodoSection: React.FC<Props> = ({
                       size="xs"
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
                         <span
                           style={{
-                            fontSize: '0.75rem',
+                            fontSize: '0.6875rem',
                             fontWeight: 500,
                             color:
                               task.status === 'completed'
-                                ? 'var(--dash-muted, var(--text-muted))'
+                                ? 'var(--text-muted)'
                                 : 'var(--text-primary)',
                             textDecoration: task.status === 'completed' ? 'line-through' : 'none',
                           }}
@@ -237,51 +237,56 @@ export const TodoSection: React.FC<Props> = ({
                           {isBn ? task.titleBn : task.title}
                         </span>
                         <span
-                          className="font-mono"
                           style={{
-                            fontSize: '0.6875rem',
-                            fontWeight: 500,
+                            fontSize: '0.5rem',
+                            fontWeight: 600,
+                            padding: '1px 4px',
+                            borderRadius: '0.25rem',
                             color:
                               task.priority === 'high'
                                 ? 'var(--red)'
                                 : task.priority === 'medium'
                                   ? 'var(--amber)'
-                                  : 'var(--dash-muted, var(--text-muted))',
+                                  : 'var(--green)',
+                            background:
+                              task.priority === 'high'
+                                ? 'var(--red-light)'
+                                : task.priority === 'medium'
+                                  ? 'var(--amber-light)'
+                                  : 'var(--green-light)',
                           }}
                         >
                           {task.priority === 'high'
                             ? isBn
                               ? 'বেশি'
-                              : 'High'
+                              : 'HIGH'
                             : task.priority === 'medium'
                               ? isBn
                                 ? 'মাঝারি'
-                                : 'Medium'
+                                : 'MED'
                               : isBn
                                 ? 'কম'
-                                : 'Low'}
+                                : 'LOW'}
                         </span>
                       </div>
                       <div
                         style={{
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '0.75rem',
-                          marginTop: '0.25rem',
+                          gap: '0.5rem',
+                          marginTop: '0.1875rem',
                         }}
                       >
                         <span
-                          className="font-mono"
                           style={{
-                            fontSize: '0.6875rem',
-                            color: isOverdue ? 'var(--red)' : 'var(--dash-muted, var(--text-muted))',
+                            fontSize: '0.5625rem',
+                            color: isOverdue ? 'var(--red)' : 'var(--text-muted)',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '0.25rem',
-                            fontVariantNumeric: 'tabular-nums',
+                            gap: '0.1875rem',
                           }}
                         >
-                          <CalendarDays size={11} strokeWidth={1.5} />
+                          <CalendarDays size={9} />
                           {task.dueDate
                             ? new Date(task.dueDate).toLocaleDateString(isBn ? 'bn-BD' : 'en-US', {
                                 month: 'short',
@@ -291,14 +296,22 @@ export const TodoSection: React.FC<Props> = ({
                         </span>
                         <span
                           style={{
-                            fontSize: '0.6875rem',
-                            fontWeight: 400,
+                            fontSize: '0.5rem',
+                            fontWeight: 500,
+                            padding: '1px 4px',
+                            borderRadius: '0.25rem',
                             color:
                               task.status === 'completed'
                                 ? 'var(--green)'
                                 : task.status === 'in-progress'
                                   ? 'var(--brand)'
-                                  : 'var(--text-secondary)',
+                                  : 'var(--text-muted)',
+                            background:
+                              task.status === 'completed'
+                                ? 'var(--green-light)'
+                                : task.status === 'in-progress'
+                                  ? 'var(--brand-light)'
+                                  : 'var(--bg-secondary)',
                           }}
                         >
                           {task.status === 'completed'
@@ -319,7 +332,6 @@ export const TodoSection: React.FC<Props> = ({
                     {deleteTodo && (
                       <button
                         type="button"
-                        className="dash-focus"
                         aria-label={isBn ? 'কাজটি মুছুন' : 'Delete task'}
                         onClick={(e) => {
                           e.stopPropagation()
@@ -328,23 +340,26 @@ export const TodoSection: React.FC<Props> = ({
                         style={{
                           background: 'transparent',
                           border: 'none',
-                          color: 'var(--dash-muted, var(--text-muted))',
+                          color: 'var(--text-muted)',
                           cursor: 'pointer',
-                          padding: '0.25rem',
-                          borderRadius: '0.375rem',
+                          padding: '0.1875rem',
+                          borderRadius: '0.25rem',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          transition: 'color 150ms cubic-bezier(0.22, 1, 0.36, 1)',
+                          opacity: 0.7,
+                          transition: 'opacity 0.15s, color 0.15s',
                         }}
                         onMouseEnter={(e) => {
+                          e.currentTarget.style.opacity = '1'
                           e.currentTarget.style.color = 'var(--red)'
                         }}
                         onMouseLeave={(e) => {
-                          e.currentTarget.style.color = 'var(--dash-muted, var(--text-muted))'
+                          e.currentTarget.style.opacity = '0.7'
+                          e.currentTarget.style.color = 'var(--text-muted)'
                         }}
                       >
-                        <Trash2 size={14} strokeWidth={1.5} />
+                        <Trash2 size={12} />
                       </button>
                     )}
                   </div>
@@ -355,23 +370,18 @@ export const TodoSection: React.FC<Props> = ({
       </div>
 
       {/* Task Summary */}
-      <div className="dash-surface" style={cardStyle}>
+      <div className="card--premium" style={cardStyle}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: '1rem',
+            gap: '0.5rem',
+            marginBottom: '0.75rem',
           }}
         >
-          <span style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-primary)' }}>
+          {sectionHead('var(--teal)')}
+          <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary)' }}>
             {isBn ? 'কাজের সারসংক্ষেপ' : 'Task Summary'}
-          </span>
-          <span
-            className="font-mono"
-            style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}
-          >
-            {pct}%
           </span>
         </div>
 
@@ -385,21 +395,18 @@ export const TodoSection: React.FC<Props> = ({
                 marginBottom: '0.25rem',
               }}
             >
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+              <span style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)' }}>
                 {isBn ? 'সম্পন্ন' : 'Completed'}
               </span>
-              <span
-                className="font-mono"
-                style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}
-              >
-                {completed}/{total}
+              <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                {pct}%
               </span>
             </div>
             <div
               style={{
                 height: '0.375rem',
                 background: 'var(--border)',
-                borderRadius: '0.25rem',
+                borderRadius: '0.1875rem',
                 overflow: 'hidden',
               }}
             >
@@ -407,8 +414,9 @@ export const TodoSection: React.FC<Props> = ({
                 style={{
                   height: '100%',
                   width: `${pct}%`,
-                  background: 'var(--brand)',
-                  borderRadius: '0.25rem',
+                  background: 'var(--green)',
+                  borderRadius: '0.1875rem',
+                  transition: 'width 0.6s ease',
                 }}
               />
             </div>
@@ -417,10 +425,10 @@ export const TodoSection: React.FC<Props> = ({
           {/* Stats grid */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
             {[
-              { label: isBn ? 'মোট' : 'Total', value: total, dot: 'var(--text-secondary)' },
-              { label: isBn ? 'বাকি' : 'Pending', value: pending, dot: 'var(--amber)' },
-              { label: isBn ? 'চলমান' : 'In Progress', value: inProgress, dot: 'var(--brand)' },
-              { label: isBn ? 'সম্পন্ন' : 'Done', value: completed, dot: 'var(--green)' },
+              { label: isBn ? 'মোট' : 'Total', value: total, color: 'var(--brand)' },
+              { label: isBn ? 'বাকি' : 'Pending', value: pending, color: 'var(--amber)' },
+              { label: isBn ? 'চলমান' : 'In Progress', value: inProgress, color: 'var(--brand)' },
+              { label: isBn ? 'সম্পন্ন' : 'Done', value: completed, color: 'var(--green)' },
             ].map((item) => (
               <div
                 key={item.label}
@@ -428,34 +436,33 @@ export const TodoSection: React.FC<Props> = ({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.5rem',
-                  padding: '0.5rem 0.75rem',
-                  borderRadius: '0.5rem',
+                  padding: '0.5rem',
+                  borderRadius: '0.375rem',
                   background: 'var(--bg-secondary)',
                   border: '1px solid var(--border)',
                 }}
               >
                 <div
                   style={{
-                    width: '0.375rem',
-                    height: '0.375rem',
-                    borderRadius: '50%',
-                    background: item.dot,
+                    width: '0.5rem',
+                    height: '0.5rem',
+                    borderRadius: '0.125rem',
+                    background: item.color,
                     flexShrink: 0,
                   }}
                 />
-                <div style={{ minWidth: 0 }}>
+                <div>
                   <div
                     style={{
-                      fontSize: '0.9375rem',
-                      fontWeight: 500,
+                      fontSize: '0.875rem',
+                      fontWeight: 700,
                       color: 'var(--text-primary)',
                       lineHeight: 1.2,
-                      fontVariantNumeric: 'tabular-nums',
                     }}
                   >
                     {item.value}
                   </div>
-                  <div style={{ fontSize: '0.6875rem', color: 'var(--text-secondary)' }}>
+                  <div style={{ fontSize: '0.5625rem', color: 'var(--text-muted)' }}>
                     {item.label}
                   </div>
                 </div>
@@ -468,15 +475,15 @@ export const TodoSection: React.FC<Props> = ({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.5rem 0.75rem',
-                borderRadius: '0.5rem',
+                gap: '0.375rem',
+                padding: '0.5rem',
+                borderRadius: '0.375rem',
                 background: 'var(--red-light)',
-                border: '1px solid rgba(239,68,68,0.2)',
+                border: '1px solid rgba(239,68,68,0.15)',
               }}
             >
-              <AlertTriangle size={14} strokeWidth={1.5} color="var(--red)" />
-              <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--red)', fontVariantNumeric: 'tabular-nums' }}>
+              <AlertTriangle size={12} color="var(--red)" />
+              <span style={{ fontSize: '0.6875rem', fontWeight: 500, color: 'var(--red)' }}>
                 {overdue} {isBn ? 'টি কাজ বিলম্বিত' : 'overdue task(s)'}
               </span>
             </div>

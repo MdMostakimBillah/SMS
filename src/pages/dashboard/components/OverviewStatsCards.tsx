@@ -14,7 +14,6 @@ import {
 } from 'lucide-react'
 import { BirthdayListModal } from '../modals/BirthdayListModal'
 import { formatSoftwarePaymentDate } from '../hooks/useDashboardStats'
-import { KpiStatCard } from './KpiStatCard'
 import type {
   TeacherAttendanceTodaySummary,
   MessageStatSummary,
@@ -48,10 +47,11 @@ interface Props {
 
 interface StatCardConfig {
   key: string
-  label: string
+  labelBn: string
+  labelEn: string
   value: string | number
   icon: React.ReactNode
-  valueColor?: string
+  color: string
   onClick: () => void
 }
 
@@ -94,16 +94,20 @@ export const OverviewStatsCards: React.FC<Props> = ({
             ? [
                 {
                   key: 'total-teachers',
-                  label: isBn ? 'মোট শিক্ষক' : 'Total Teachers',
+                  labelBn: 'মোট শিক্ষক',
+                  labelEn: 'Total Teachers',
                   value: totalTeachers,
-                  icon: <GraduationCap size={16} strokeWidth={1.5} />,
+                  icon: <GraduationCap size={14} />,
+                  color: 'var(--brand)',
                   onClick: () => navigate(nav('/teachers')),
                 },
                 {
                   key: 'mf-teachers',
-                  label: isBn ? 'শিক্ষক (পুরুষ/মহিলা)' : 'M/F Teachers',
+                  labelBn: 'শিক্ষক (পুরুষ/মহিলা)',
+                  labelEn: 'M/F Teachers',
                   value: `${maleTeachers}/${femaleTeachers}`,
-                  icon: <Users size={16} strokeWidth={1.5} />,
+                  icon: <Users size={14} />,
+                  color: 'var(--purple)',
                   onClick: () => navigate(nav('/teachers')),
                 },
               ]
@@ -112,17 +116,20 @@ export const OverviewStatsCards: React.FC<Props> = ({
             ? [
                 {
                   key: 'present-teachers-today',
-                  label: isBn ? 'আজ উপস্থিত শিক্ষক' : 'Present Teachers Today',
+                  labelBn: 'আজ উপস্থিত শিক্ষক',
+                  labelEn: 'Present Teachers Today',
                   value: teacherAttendanceToday.present,
-                  icon: <UserCheck size={16} strokeWidth={1.5} />,
+                  icon: <UserCheck size={14} />,
+                  color: 'var(--green)',
                   onClick: () => navigate(nav('/attendance')),
                 },
                 {
                   key: 'absent-teachers-today',
-                  label: isBn ? 'আজ অনুপস্থিত শিক্ষক' : 'Absent Teachers Today',
+                  labelBn: 'আজ অনুপস্থিত শিক্ষক',
+                  labelEn: 'Absent Teachers Today',
                   value: teacherAttendanceToday.absent,
-                  icon: <UserX size={16} strokeWidth={1.5} />,
-                  valueColor: teacherAttendanceToday.absent > 0 ? 'var(--red)' : undefined,
+                  icon: <UserX size={14} />,
+                  color: 'var(--red)',
                   onClick: () => navigate(nav('/attendance')),
                 },
               ]
@@ -137,9 +144,11 @@ export const OverviewStatsCards: React.FC<Props> = ({
             ? [
                 {
                   key: 'message-quantity',
-                  label: isBn ? 'মোট বার্তা' : 'Messages Quantity',
+                  labelBn: 'মোট বার্তা',
+                  labelEn: 'Messages Quantity',
                   value: messageStats.totalMessages,
-                  icon: <MessageSquare size={16} strokeWidth={1.5} />,
+                  icon: <MessageSquare size={14} />,
+                  color: 'var(--teal)',
                   onClick: () => navigate(nav('/messages')),
                 },
               ]
@@ -148,9 +157,11 @@ export const OverviewStatsCards: React.FC<Props> = ({
             ? [
                 {
                   key: 'student-birthdays-today',
-                  label: isBn ? 'আজ ছাত্রদের জন্মদিন' : 'Student Birthdays Today',
+                  labelBn: 'আজ ছাত্রদের জন্মদিন',
+                  labelEn: 'Student Birthdays Today',
                   value: todayStudentBirthdays.length,
-                  icon: <Cake size={16} strokeWidth={1.5} />,
+                  icon: <Cake size={14} />,
+                  color: 'var(--amber)',
                   onClick: () => {
                     if (todayStudentBirthdays.length > 0) {
                       setBirthdayModal({
@@ -169,9 +180,11 @@ export const OverviewStatsCards: React.FC<Props> = ({
             ? [
                 {
                   key: 'teacher-birthdays-today',
-                  label: isBn ? 'আজ শিক্ষকদের জন্মদিন' : 'Teacher Birthdays Today',
+                  labelBn: 'আজ শিক্ষকদের জন্মদিন',
+                  labelEn: 'Teacher Birthdays Today',
                   value: todayTeacherBirthdays.length,
-                  icon: <Gift size={16} strokeWidth={1.5} />,
+                  icon: <Gift size={14} />,
+                  color: 'var(--purple)',
                   onClick: () => {
                     if (todayTeacherBirthdays.length > 0) {
                       setBirthdayModal({
@@ -190,16 +203,17 @@ export const OverviewStatsCards: React.FC<Props> = ({
             ? [
                 {
                   key: 'software-last-payment-date',
-                  label: isBn ? 'পরবর্তী পেমেন্ট বাকি' : 'Next Payment Due',
+                  labelBn: 'পরবর্তী পেমেন্ট বাকি',
+                  labelEn: 'Next Payment Due',
                   value:
                     subscriptionStatus?.formattedValue ||
                     formatSoftwarePaymentDate(softwareLastPaymentDate, isBn),
                   icon: subscriptionStatus?.isSuspended ? (
-                    <AlertTriangle size={16} strokeWidth={1.5} />
+                    <AlertTriangle size={14} />
                   ) : (
-                    <CreditCard size={16} strokeWidth={1.5} />
+                    <CreditCard size={14} />
                   ),
-                  valueColor: subscriptionStatus?.isExpired || subscriptionStatus?.isSuspended ? 'var(--red)' : undefined,
+                  color: subscriptionStatus?.color || 'var(--brand)',
                   onClick: () => navigate(nav('/settings?panel=subscription-payment')),
                 },
               ]
@@ -207,15 +221,67 @@ export const OverviewStatsCards: React.FC<Props> = ({
         ]
 
   const renderCard = (s: StatCardConfig) => (
-    <KpiStatCard
+    <div
       key={s.key}
-      label={s.label}
-      value={s.value}
-      icon={s.icon}
-      valueColor={s.valueColor}
-      isMobile={isMobile}
       onClick={s.onClick}
-    />
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '0.75rem',
+        padding: isMobile ? '0.75rem 0.875rem' : '0.875rem 1rem',
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        borderRadius: '0.625rem',
+        boxShadow: 'var(--shadow-xs)',
+        cursor: 'pointer',
+        transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.transform = 'translateY(-2px)'
+        e.currentTarget.style.boxShadow = 'var(--shadow-sm)'
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.transform = 'none'
+        e.currentTarget.style.boxShadow = 'var(--shadow-xs)'
+      }}
+    >
+      <div
+        style={{
+          width: '2rem',
+          height: '2rem',
+          borderRadius: '0.375rem',
+          background: 'transparent',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: s.color,
+          flexShrink: 0,
+        }}
+      >
+        {s.icon}
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <div
+          style={{
+            fontSize: isMobile ? '1rem' : '1.125rem',
+            fontWeight: 700,
+            color: 'var(--text-primary)',
+            lineHeight: 1.2,
+          }}
+        >
+          {s.value}
+        </div>
+        <div
+          style={{
+            fontSize: '0.6875rem',
+            color: 'var(--text-secondary)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {isBn ? s.labelBn : s.labelEn}
+        </div>
+      </div>
+    </div>
   )
 
   if (teacherCards.length === 0 && engagementCards.length === 0) return null
@@ -226,7 +292,7 @@ export const OverviewStatsCards: React.FC<Props> = ({
       : col4
   const engagementCols =
     engagementCards.length < 4 && !isMobile && !isTablet
-      ? col3 || `repeat(${engagementCards.length}, 1fr)`
+      ? (col3 || `repeat(${engagementCards.length}, 1fr)`)
       : col4
 
   return (

@@ -156,7 +156,6 @@ header.glass:hover {
   --text-primary: #1a1d2e;
   --text-secondary: #6b7280;
   --text-muted: #9ca3af;
-  --dash-muted: #64748b;
 
   /* Pastel Accent Colors */
   --brand: #6366f1;
@@ -217,7 +216,6 @@ header.glass:hover {
   --text-primary: #f0f0f0;
   --text-secondary: #a0a0a0;
   --text-muted: #606060;
-  --dash-muted: #85858b;
 
   --brand: #818cf8;
   --brand-2: #a5b4fc;
@@ -274,7 +272,6 @@ header.glass:hover {
   --text-primary: #1a1d2e;
   --text-secondary: #6b7280;
   --text-muted: #9ca3af;
-  --dash-muted: #64748b;
 
   --brand: #6366f1;
   --brand-2: #818cf8;
@@ -549,8 +546,7 @@ button {
   border-radius: 0.5rem;
   font-size: 0.8125rem;
   font-weight: 500;
-  transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: all 0.15s ease;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-secondary);
@@ -1027,51 +1023,4 @@ button .animate-spin,
     animation: none;
     transform: none;
   }
-}
-
-/* Dashboard scholarly register surfaces (unslop passes: hairline + quiet surface steps) */
-.dash-root .gsap-fade-up {
-  opacity: 1;
-  transform: none;
-}
-
-.dash-surface {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-}
-
-.dash-kpi {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  text-align: left;
-  transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.dash-kpi:hover {
-  background: var(--surface-2);
-  border-color: var(--border-2);
-}
-
-.dash-kpi:active {
-  transform: scale(0.985);
-}
-
-.dash-kpi:focus-visible,
-.dash-row:focus-visible,
-.dash-focus:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-.dash-row {
-  border-radius: 0.5rem;
-  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.dash-row:hover {
-  background: var(--surface-2);
 }
