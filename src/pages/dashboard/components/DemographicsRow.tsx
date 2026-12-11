@@ -121,7 +121,7 @@ export const DemographicsRow: React.FC<Props> = ({
                 style={{
                   height: '100%',
                   width: `${totalStudents > 0 ? (femaleStudents / totalStudents) * 100 : 0}%`,
-                  background: 'var(--teal)',
+                  background: 'var(--text-muted)',
                   borderRadius: '0.125rem',
                 }}
               />
@@ -151,19 +151,19 @@ export const DemographicsRow: React.FC<Props> = ({
               label: isBn ? 'সক্রিয়' : 'Active',
               value: activeT,
               pct: totalTeachers > 0 ? Math.round((activeT / totalTeachers) * 100) : 0,
-              color: 'var(--green)',
+              color: 'var(--brand)',
             },
             {
               label: isBn ? 'ছুটিতে' : 'On Leave',
               value: onLeaveT,
               pct: totalTeachers > 0 ? Math.round((onLeaveT / totalTeachers) * 100) : 0,
-              color: 'var(--amber)',
+              color: 'var(--brand)',
             },
             {
               label: isBn ? 'নিষ্ক্রিয়' : 'Inactive',
               value: inactiveT,
               pct: totalTeachers > 0 ? Math.round((inactiveT / totalTeachers) * 100) : 0,
-              color: 'var(--red)',
+              color: 'var(--brand)',
             },
           ].map((item) => (
             <div key={item.label}>
@@ -231,31 +231,31 @@ export const DemographicsRow: React.FC<Props> = ({
               label: isBn ? 'শিক্ষক' : 'Teachers',
               value: totalTeachers,
               icon: <GraduationCap size={14} />,
-              color: 'var(--amber)',
+              color: 'var(--brand)',
             },
             {
               label: isBn ? 'অনুমোদিত' : 'Approved',
               value: approvedStudents,
               icon: <CheckCircle2 size={14} />,
-              color: 'var(--green)',
+              color: 'var(--brand)',
             },
             {
               label: isBn ? 'বিচারাধীন' : 'Pending',
               value: pendingStudents,
               icon: <Clock size={14} />,
-              color: 'var(--purple)',
+              color: 'var(--brand)',
             },
             {
               label: isBn ? 'ছাত্র (ছেলে)' : 'Male',
               value: maleStudents,
               icon: <UserCheck size={14} />,
-              color: 'var(--brand-2)',
+              color: 'var(--brand)',
             },
             {
               label: isBn ? 'ছাত্রী (মেয়ে)' : 'Female',
               value: femaleStudents,
               icon: <UserX size={14} />,
-              color: 'var(--teal)',
+              color: 'var(--brand)',
             },
           ].map((item) => (
             <div

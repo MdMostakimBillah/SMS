@@ -107,7 +107,7 @@ export const OverviewStatsCards: React.FC<Props> = ({
                   labelEn: 'M/F Teachers',
                   value: `${maleTeachers}/${femaleTeachers}`,
                   icon: <Users size={14} />,
-                  color: 'var(--purple)',
+                  color: 'var(--brand)',
                   onClick: () => navigate(nav('/teachers')),
                 },
               ]
@@ -120,7 +120,7 @@ export const OverviewStatsCards: React.FC<Props> = ({
                   labelEn: 'Present Teachers Today',
                   value: teacherAttendanceToday.present,
                   icon: <UserCheck size={14} />,
-                  color: 'var(--green)',
+                  color: 'var(--brand)',
                   onClick: () => navigate(nav('/attendance')),
                 },
                 {
@@ -129,7 +129,7 @@ export const OverviewStatsCards: React.FC<Props> = ({
                   labelEn: 'Absent Teachers Today',
                   value: teacherAttendanceToday.absent,
                   icon: <UserX size={14} />,
-                  color: 'var(--red)',
+                  color: 'var(--brand)',
                   onClick: () => navigate(nav('/attendance')),
                 },
               ]
@@ -148,7 +148,7 @@ export const OverviewStatsCards: React.FC<Props> = ({
                   labelEn: 'Messages Quantity',
                   value: messageStats.totalMessages,
                   icon: <MessageSquare size={14} />,
-                  color: 'var(--teal)',
+                  color: 'var(--brand)',
                   onClick: () => navigate(nav('/messages')),
                 },
               ]
@@ -161,7 +161,7 @@ export const OverviewStatsCards: React.FC<Props> = ({
                   labelEn: 'Student Birthdays Today',
                   value: todayStudentBirthdays.length,
                   icon: <Cake size={14} />,
-                  color: 'var(--amber)',
+                  color: 'var(--brand)',
                   onClick: () => {
                     if (todayStudentBirthdays.length > 0) {
                       setBirthdayModal({
@@ -184,7 +184,7 @@ export const OverviewStatsCards: React.FC<Props> = ({
                   labelEn: 'Teacher Birthdays Today',
                   value: todayTeacherBirthdays.length,
                   icon: <Gift size={14} />,
-                  color: 'var(--purple)',
+                  color: 'var(--brand)',
                   onClick: () => {
                     if (todayTeacherBirthdays.length > 0) {
                       setBirthdayModal({
@@ -213,7 +213,7 @@ export const OverviewStatsCards: React.FC<Props> = ({
                   ) : (
                     <CreditCard size={14} />
                   ),
-                  color: subscriptionStatus?.color || 'var(--brand)',
+                  color: 'var(--brand)',
                   onClick: () => navigate(nav('/settings?panel=subscription-payment')),
                 },
               ]

@@ -304,12 +304,12 @@ export default function DashboardPage() {
     boxShadow: 'var(--shadow-xs)',
   }
 
-  const sectionHead = (color: string) => (
+  const sectionHead = (_color?: string) => (
     <div
       style={{
         width: '0.1875rem',
         height: '0.875rem',
-        background: color,
+        background: 'var(--brand)',
         borderRadius: '0.125rem',
         flexShrink: 0,
       }}

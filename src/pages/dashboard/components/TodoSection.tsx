@@ -414,7 +414,7 @@ export const TodoSection: React.FC<Props> = ({
                 style={{
                   height: '100%',
                   width: `${pct}%`,
-                  background: 'var(--green)',
+                  background: 'var(--brand)',
                   borderRadius: '0.1875rem',
                   transition: 'width 0.6s ease',
                 }}
@@ -426,9 +426,9 @@ export const TodoSection: React.FC<Props> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
             {[
               { label: isBn ? 'মোট' : 'Total', value: total, color: 'var(--brand)' },
-              { label: isBn ? 'বাকি' : 'Pending', value: pending, color: 'var(--amber)' },
+              { label: isBn ? 'বাকি' : 'Pending', value: pending, color: 'var(--brand)' },
               { label: isBn ? 'চলমান' : 'In Progress', value: inProgress, color: 'var(--brand)' },
-              { label: isBn ? 'সম্পন্ন' : 'Done', value: completed, color: 'var(--green)' },
+              { label: isBn ? 'সম্পন্ন' : 'Done', value: completed, color: 'var(--brand)' },
             ].map((item) => (
               <div
                 key={item.label}

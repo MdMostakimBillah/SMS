@@ -32,14 +32,14 @@ export const FinanceCards: React.FC<Props> = ({
       labelEn: "Today's Income",
       value: stats.todayIncome,
       icon: <DollarSign size={14} />,
-      color: 'var(--green)',
+      color: 'var(--brand)',
     },
     {
       labelBn: 'প্রত্যাশিত আয়',
       labelEn: 'Expected Income',
       value: stats.totalExpected,
       icon: <Wallet size={14} />,
-      color: 'var(--amber)',
+      color: 'var(--brand)',
     },
     {
       labelBn: 'মাসের আয়',
@@ -53,7 +53,7 @@ export const FinanceCards: React.FC<Props> = ({
       labelEn: 'Month Due',
       value: stats.monthDue,
       icon: <AlertTriangle size={14} />,
-      color: 'var(--red)',
+      color: 'var(--brand)',
     },
   ]
 

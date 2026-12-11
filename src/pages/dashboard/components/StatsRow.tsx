@@ -49,7 +49,7 @@ export const StatsRow: React.FC<Props> = ({
             labelEn: 'Active Students',
             value: approvedStudents,
             icon: <GraduationCap size={14} />,
-            color: 'var(--green)',
+            color: 'var(--brand)',
             path: '/students/all',
           },
           {
@@ -57,7 +57,7 @@ export const StatsRow: React.FC<Props> = ({
             labelEn: 'M/F Students',
             value: `${maleStudents}/${femaleStudents}`,
             icon: <Users size={14} />,
-            color: 'var(--teal)',
+            color: 'var(--brand)',
             path: '/students/all',
           },
         ]
@@ -69,7 +69,7 @@ export const StatsRow: React.FC<Props> = ({
             labelEn: 'Employee Salary',
             value: totalTeacherSalary,
             icon: <Wallet size={14} />,
-            color: 'var(--amber)',
+            color: 'var(--brand)',
             isCurrency: true,
             path: '/payroll',
           },

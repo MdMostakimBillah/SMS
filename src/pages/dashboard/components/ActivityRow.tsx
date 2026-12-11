@@ -93,13 +93,7 @@ export const ActivityRow: React.FC<Props> = ({
                   width: '1.75rem',
                   height: '1.75rem',
                   borderRadius: '0.4375rem',
-                  background: `${
-                    s.status === 'approved'
-                      ? 'var(--green)'
-                      : s.status === 'pending'
-                        ? 'var(--amber)'
-                        : 'var(--red)'
-                  }15`,
+                  background: 'var(--brand-light)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -107,11 +101,11 @@ export const ActivityRow: React.FC<Props> = ({
                 }}
               >
                 {s.status === 'approved' ? (
-                  <CheckCircle2 size={13} color="var(--green)" />
+                  <CheckCircle2 size={13} color="var(--brand)" />
                 ) : s.status === 'pending' ? (
-                  <Clock size={13} color="var(--amber)" />
+                  <Clock size={13} color="var(--brand)" />
                 ) : (
-                  <UserX size={13} color="var(--red)" />
+                  <UserX size={13} color="var(--brand)" />
                 )}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -186,7 +180,7 @@ export const ActivityRow: React.FC<Props> = ({
               en: 'Annual Exam begins',
               dbn: '২০ মে',
               den: 'May 20',
-              color: 'var(--red)',
+              color: 'var(--brand)',
               icon: <ClipboardList size={12} />,
               path: '/exams',
             },
@@ -195,7 +189,7 @@ export const ActivityRow: React.FC<Props> = ({
               en: 'Parent-Teacher Meeting',
               dbn: '২৪ মে',
               den: 'May 24',
-              color: 'var(--amber)',
+              color: 'var(--brand)',
               icon: <Users size={12} />,
               path: '/notice',
             },
@@ -204,7 +198,7 @@ export const ActivityRow: React.FC<Props> = ({
               en: 'Science Fair 2026',
               dbn: '২ জুন',
               den: 'Jun 2',
-              color: 'var(--teal)',
+              color: 'var(--brand)',
               icon: <FlaskConical size={12} />,
               path: '/notice',
             },
@@ -240,7 +234,7 @@ export const ActivityRow: React.FC<Props> = ({
                   width: '1.75rem',
                   height: '1.75rem',
                   borderRadius: '0.4375rem',
-                  background: `${ev.color}15`,
+                  background: 'var(--brand-light)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -269,7 +263,7 @@ export const ActivityRow: React.FC<Props> = ({
                   fontSize: '0.625rem',
                   fontWeight: 600,
                   color: ev.color,
-                  background: `${ev.color}15`,
+                  background: 'var(--brand-light)',
                   padding: '0.1875rem 0.5rem',
                   borderRadius: '0.375rem',
                   flexShrink: 0,

@@ -48,8 +48,8 @@ export const AcademicRow: React.FC<Props> = ({
             style={{
               fontSize: '0.625rem',
               fontWeight: 500,
-              color: 'var(--amber)',
-              background: 'var(--amber-light)',
+              color: 'var(--brand)',
+              background: 'var(--brand-light)',
               padding: '0.1875rem 0.5rem',
               borderRadius: '0.375rem',
             }}
@@ -84,7 +84,7 @@ export const AcademicRow: React.FC<Props> = ({
                     width: '1.125rem',
                     fontSize: '0.6875rem',
                     fontWeight: 700,
-                    color: i === 0 ? 'var(--amber)' : 'var(--text-muted)',
+                    color: i === 0 ? 'var(--brand)' : 'var(--text-muted)',
                     textAlign: 'center',
                   }}
                 >
@@ -95,7 +95,7 @@ export const AcademicRow: React.FC<Props> = ({
                     width: '1.75rem',
                     height: '1.75rem',
                     borderRadius: '50%',
-                    background: s.color,
+                    background: 'var(--brand)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -117,8 +117,8 @@ export const AcademicRow: React.FC<Props> = ({
                   style={{
                     fontSize: '0.6875rem',
                     fontWeight: 600,
-                    color: 'var(--green)',
-                    background: 'var(--green-light)',
+                    color: 'var(--brand)',
+                    background: 'var(--brand-light)',
                     padding: '0.1875rem 0.5rem',
                     borderRadius: '0.375rem',
                   }}
@@ -153,7 +153,7 @@ export const AcademicRow: React.FC<Props> = ({
               en: 'Attendance Rate',
               val: `${totalStudents > 0 ? Math.round((approvedStudents / totalStudents) * 90) : 0}%`,
               bar: totalStudents > 0 ? Math.round((approvedStudents / totalStudents) * 90) : 0,
-              color: 'var(--green)',
+              color: 'var(--brand)',
             },
             {
               bn: 'ভর্তির হার',
@@ -167,14 +167,14 @@ export const AcademicRow: React.FC<Props> = ({
               en: 'Teacher-Student Ratio',
               val: totalTeachers > 0 ? `${(totalStudents / totalTeachers).toFixed(1)}:1` : '0',
               bar: totalTeachers > 0 ? Math.min(Math.round((totalStudents / totalTeachers) * 10), 100) : 0,
-              color: 'var(--teal)',
+              color: 'var(--brand)',
             },
             {
               bn: 'সক্রিয় শিক্ষক',
               en: 'Active Teachers',
               val: `${activeTeachers}/${totalTeachers}`,
               bar: totalTeachers > 0 ? Math.round((activeTeachers / totalTeachers) * 100) : 0,
-              color: 'var(--amber)',
+              color: 'var(--brand)',
             },
           ].map((item) => (
             <div key={item.en}>

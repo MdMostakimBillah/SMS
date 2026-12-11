@@ -13,7 +13,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts'
-import { DASHBOARD_COLORS, chartTooltipStyle } from '../types'
+import { chartTooltipStyle } from '../types'
 
 interface Props {
   isBn: boolean
@@ -88,9 +88,9 @@ export const ChartsRow: React.FC<Props> = ({
               <Line
                 type="monotone"
                 dataKey="teachers"
-                stroke="var(--teal)"
+                stroke="var(--text-muted)"
                 strokeWidth={2}
-                dot={{ r: 3, fill: 'var(--teal)' }}
+                dot={{ r: 3, fill: 'var(--text-muted)' }}
                 name={isBn ? 'শিক্ষক' : 'Teachers'}
               />
             </LineChart>
@@ -132,13 +132,7 @@ export const ChartsRow: React.FC<Props> = ({
                 allowDecimals={false}
               />
               <Tooltip contentStyle={chartTooltipStyle} />
-              <Bar dataKey="value" radius={[4, 4, 0, 0]} fill="var(--brand)">
-                {(classDist.length > 0 ? classDist : [{ name: 'No data', value: 0 }]).map(
-                  (_, i) => (
-                    <Cell key={i} fill={DASHBOARD_COLORS[i % DASHBOARD_COLORS.length]} />
-                  )
-                )}
-              </Bar>
+              <Bar dataKey="value" radius={[4, 4, 0, 0]} fill="var(--brand)" />
             </BarChart>
           </ResponsiveContainer>
         </div>
