@@ -403,4 +403,19 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
       .send({ email: 'prod-school@edutech.local', purpose: 'registration' })
     expect(prodFailRes.status).toBe(503)
   })
+
+  it('GET /api/auth/session returns 200 authenticated:false unauthenticated while GET /api/auth/me remains 401', async () => {
+    const { prismaMock } = buildMocks()
+    const app = express()
+    app.use(express.json())
+    app.use(cookieParser())
+    app.use('/api/auth', authRouter(prismaMock, JWT_SECRET, 'http://localhost:5173', null))
+
+    const sessionRes = await request(app).get('/api/auth/session')
+    expect(sessionRes.status).toBe(200)
+    expect(sessionRes.body).toEqual({ authenticated: false, user: null })
+
+    const meRes = await request(app).get('/api/auth/me')
+    expect(meRes.status).toBe(401)
+  })
 })

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'edutech-pwa-v7'
+const CACHE_NAME = 'edutech-pwa-v8'
 const PRECACHE_ASSETS = ['/', '/index.html', '/favicon.svg']
 
 let brandColor = '#6366f1'
@@ -52,9 +52,9 @@ function generateManifest(color) {
     name,
     short_name: shortName.length > 12 ? shortName.slice(0, 12) : shortName,
     description: 'School Management System',
-    start_url: slug ? `/i/${slug}` : '/dashboard',
+    start_url: slug ? `/i/${slug}/` : '/dashboard',
     scope: slug ? `/i/${slug}/` : '/',
-    id: slug ? `/i/${slug}` : '/',
+    id: slug ? `/i/${slug}/` : '/',
     display: 'standalone',
     background_color: '#0a0a0f',
     theme_color: color,

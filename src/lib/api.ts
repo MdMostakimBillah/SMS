@@ -356,8 +356,14 @@ export const authApi = {
       body: data,
     }),
 
-  /** Restore the current session from the HttpOnly cookie after a page reload. */
-  me: () => apiRequest<AuthResponse>('/api/auth/me'),
+  /** Restore the current session cleanly (returns 200 authenticated:false on server when signed out, avoiding 401 console spam). */
+  me: async (): Promise<AuthResponse> => {
+    const res = await apiRequest<AuthResponse & { authenticated?: boolean; user: SessionUser | null }>('/api/auth/session')
+    if (res?.authenticated === false || !res?.user) {
+      throw new ApiError('Authentication required', 401)
+    }
+    return { user: res.user }
+  },
 
   /** Read the authenticated account's cross-device theme preference. */
   getTheme: () => apiRequest<{ theme: 'light' | 'dark' | 'system' | null; updatedAt: number }>('/api/auth/theme'),

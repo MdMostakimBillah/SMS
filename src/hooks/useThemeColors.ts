@@ -77,55 +77,9 @@ export function applyThemeColors(colors: ThemeColors) {
     }
     metaThemeColor.setAttribute('content', brandColor)
 
-    // Update PWA manifest theme_color dynamically
-    updateManifestThemeColor(brandColor)
-
-    // Notify service worker of brand color change
+    // Notify service worker of brand color change (sw.js serves dynamic /manifest.json on same origin)
     sendBrandColorToSW(brandColor)
   }
-}
-
-function updateManifestThemeColor(color: string) {
-  fetch('/manifest.json')
-    .then((res) => res.json())
-    .then((manifest) => {
-      manifest.theme_color = color
-
-      const svg = generateFaviconSVG(color)
-      const svgBlob = new Blob([svg], { type: 'image/svg+xml' })
-      const svgUrl = URL.createObjectURL(svgBlob)
-      manifest.icons = [
-        {
-          src: svgUrl,
-          sizes: 'any',
-          type: 'image/svg+xml',
-        },
-      ]
-
-      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' })
-      const manifestURL = URL.createObjectURL(blob)
-      let manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')
-      if (manifestLink) {
-        if (manifestLink.dataset.blobUrl) {
-          URL.revokeObjectURL(manifestLink.dataset.blobUrl)
-        }
-        manifestLink.href = manifestURL
-        manifestLink.dataset.blobUrl = manifestURL
-      }
-    })
-    .catch(() => {
-      // Silently fail - manifest is static fallback
-    })
-}
-
-function generateFaviconSVG(color: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
-  <rect width="48" height="48" rx="10" fill="${color}"/>
-  <path d="M24 10L8 20L24 30L40 20L24 10Z" fill="white" opacity="0.9"/>
-  <path d="M12 22V32L24 38L36 32V22" stroke="white" stroke-width="2" fill="none" opacity="0.7"/>
-  <path d="M36 22V32" stroke="white" stroke-width="2" opacity="0.7"/>
-  <circle cx="36" cy="34" r="2" fill="white" opacity="0.7"/>
-</svg>`
 }
 
 function sendBrandColorToSW(color: string) {

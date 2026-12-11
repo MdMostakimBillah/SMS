@@ -840,15 +840,21 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
     }
   })
 
-  /** Current session — used by the frontend to restore state after reload. */
-  router.get('/me', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
+  async function resolveCurrentUserResponse(req: AuthenticatedRequest, res: Response, softUnauth: boolean) {
     try {
+      if (!req.userId) {
+        return softUnauth
+          ? res.json({ authenticated: false, user: null })
+          : res.status(401).json({ error: 'Authentication required' })
+      }
       const user = await prisma.user.findUnique({
-        where: { id: req.userId! },
+        where: { id: req.userId },
         include: { school: { select: SCHOOL_AUTH_SELECT } },
       })
       if (!user || !user.isActive) {
-        return res.status(401).json({ error: 'Authentication required' })
+        return softUnauth
+          ? res.json({ authenticated: false, user: null })
+          : res.status(401).json({ error: 'Authentication required' })
       }
       if (user.role !== 'super_admin' && user.school) {
         if (user.school.status === 'suspended' || user.school.status === 'inactive') {
@@ -898,17 +904,27 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         ;(user.school as any).mediaCount = usage?._count?.id || 0
       }
 
-      // If user authenticated via Better Auth (Google Sign-In), ensure legacy session
-      // & CSRF cookies are issued so that all subsequent requests & mutations work seamlessly
+      // If user authenticated via Better Auth, ensure legacy session & CSRF cookies are issued
       if (!req.cookies?.[SESSION_COOKIE]) {
         await issueSession(res, user)
       }
 
       const employeeMeta = await resolveEmployeeMetaForUser(prisma, user)
-      res.json({ user: toPublicUser(user, employeeMeta) })
+      const publicUser = toPublicUser(user, employeeMeta)
+      return res.json(softUnauth ? { authenticated: true, user: publicUser } : { user: publicUser })
     } catch {
-      res.status(500).json({ error: 'Internal server error' })
+      return res.status(500).json({ error: 'Internal server error' })
     }
+  }
+
+  /** Silent session check for frontend boot (returns 200 authenticated:false when signed out to avoid browser 401 console errors). */
+  router.get('/session', optionalAuth(prisma, jwtSecret), (req: AuthenticatedRequest, res: Response) => {
+    void resolveCurrentUserResponse(req, res, true)
+  })
+
+  /** Current session — used by API clients and tests (returns 401 when unauthenticated). */
+  router.get('/me', requireAuth(prisma, jwtSecret), (req: AuthenticatedRequest, res: Response) => {
+    void resolveCurrentUserResponse(req, res, false)
   })
 
   /** Logout — revokes both server-side and Better Auth Neon sessions and clears cookies. */
