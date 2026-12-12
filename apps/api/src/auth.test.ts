@@ -31,6 +31,51 @@ function makeApp(): Express {
   return createApp({ prisma, jwtSecret: JWT_SECRET, corsOrigin: 'http://localhost:5173' })
 }
 
+/**
+ * Runs the real email-verification round-trip (/send-verification-otp →
+ * /verify-otp) and returns the single-use token the credential endpoints now
+ * require.
+ *
+ * When SMTP is not configured the endpoint echoes the code back
+ * (`demoCode`); when it is (as on a dev machine with real SMTP credentials)
+ * the response withholds it, so the helper reads the code that the endpoint
+ * stored in `neon_auth.verification` instead of relying on the echo.
+ */
+async function issueVerificationToken(
+  app: Express,
+  jar: CookieJar,
+  email: string,
+  purpose: 'password_change' | 'email_change'
+): Promise<string> {
+  const send = await request(app)
+    .post('/api/auth/send-verification-otp')
+    .set('Cookie', cookieHeader(jar))
+    .set('x-csrf-token', jar.edutech_csrf)
+    .send({ email, purpose })
+  expect(send.status).toBe(200)
+  let code = send.body.code || send.body.demoCode
+  if (!code) {
+    const rows = await prisma.$queryRaw<Array<{ value: string }>>`
+      SELECT "value" FROM neon_auth.verification
+      WHERE "identifier" = ${`otp:${purpose}:${email.trim().toLowerCase()}`}
+        AND "expiresAt" > NOW()
+      ORDER BY "createdAt" DESC
+      LIMIT 1
+    `
+    code = rows[0]?.value
+  }
+  expect(code).toMatch(/^\d{6}$/)
+
+  const verify = await request(app)
+    .post('/api/auth/verify-otp')
+    .set('Cookie', cookieHeader(jar))
+    .set('x-csrf-token', jar.edutech_csrf)
+    .send({ email, code, purpose })
+  expect(verify.status).toBe(200)
+  expect(verify.body.verificationToken).toBeTruthy()
+  return verify.body.verificationToken as string
+}
+
 beforeAll(async () => {
   const superHash = await hash(SUPER_PASSWORD, { algorithm: 2, memoryCost: 64 * 1024, timeCost: 3, parallelism: 1 })
   await prisma.user.upsert({
@@ -194,15 +239,28 @@ describe('hardened endpoints', () => {
     expect(res.text).not.toContain(SUPER_PASSWORD)
   })
 
-  it('rejects a password change with the wrong current password', async () => {
+  it('rejects a password change with no email verification token', async () => {
     const app = makeApp()
     const { jar } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
     const res = await request(app)
       .put('/api/auth/super-admin')
       .set('Cookie', cookieHeader(jar))
       .set('x-csrf-token', jar.edutech_csrf)
-      .send({ password: 'NewSecret!Pass1', currentPassword: 'not-the-right-one' })
-    expect(res.status).toBe(403)
+      .send({ password: 'NewSecret!Pass1' })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/Email verification is required/i)
+  })
+
+  it('rejects a password change with an unrelated verification token', async () => {
+    const app = makeApp()
+    const { jar } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
+    const res = await request(app)
+      .put('/api/auth/super-admin')
+      .set('Cookie', cookieHeader(jar))
+      .set('x-csrf-token', jar.edutech_csrf)
+      .send({ password: 'NewSecret!Pass1', verificationToken: 'not-a-real-token' })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/verification is invalid or expired/i)
   })
 
   it('rejects an over-short new password (min 8)', async () => {
@@ -216,18 +274,19 @@ describe('hardened endpoints', () => {
     expect(res.status).toBe(400)
   })
 
-  it('changes the password with the correct current password and revokes other sessions', async () => {
+  it('changes the password after email verification and revokes other sessions', async () => {
     const app = makeApp()
     // Two sessions for the same user
     const { jar: jarA } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
     const { jar: jarB } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
 
     const rotated = 'Rotated!Secret99'
+    const token = await issueVerificationToken(app, jarA, SUPER_EMAIL, 'password_change')
     const res = await request(app)
       .put('/api/auth/super-admin')
       .set('Cookie', cookieHeader(jarA))
       .set('x-csrf-token', jarA.edutech_csrf)
-      .send({ password: rotated, currentPassword: SUPER_PASSWORD })
+      .send({ password: rotated, verificationToken: token })
     expect(res.status).toBe(200)
 
     // Session B must be revoked, session A (the caller) survives
@@ -242,11 +301,12 @@ describe('hardened endpoints', () => {
     const newTry = await login(app, SUPER_EMAIL, rotated)
     expect(newTry.res.status).toBe(200)
 
+    const restoreToken = await issueVerificationToken(app, newTry.jar, SUPER_EMAIL, 'password_change')
     const restore = await request(app)
       .put('/api/auth/super-admin')
       .set('Cookie', cookieHeader(newTry.jar))
       .set('x-csrf-token', newTry.jar.edutech_csrf)
-      .send({ password: SUPER_PASSWORD, currentPassword: rotated })
+      .send({ password: SUPER_PASSWORD, verificationToken: restoreToken })
     expect(restore.status).toBe(200)
   })
 })
@@ -361,7 +421,7 @@ describe('super-admin-only endpoint authorization (complete endpoint set)', () =
   })
 })
 
-describe('super-admin email change requires the current password', () => {
+describe('super-admin email change requires a verified new email', () => {
   const putEmail = (app: Express, jar: CookieJar, body: Record<string, string>) =>
     request(app)
       .put('/api/auth/super-admin')
@@ -369,41 +429,61 @@ describe('super-admin email change requires the current password', () => {
       .set('x-csrf-token', jar.edutech_csrf)
       .send(body)
 
-  it('rejects an email change without a current password (400) and leaves the email unchanged', async () => {
+  it('rejects an email change without a verification token (400) and leaves the email unchanged', async () => {
     const app = makeApp()
     const { jar } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
     const res = await putEmail(app, jar, { email: ALT_SUPER_EMAIL })
     expect(res.status).toBe(400)
-    expect(res.body.error).toBe('Current password or email verification is required')
+    expect(res.body.error).toMatch(/Email verification is required/i)
     expect(await prisma.user.findUnique({ where: { email: SUPER_EMAIL } })).not.toBeNull()
     expect(await prisma.user.findUnique({ where: { email: ALT_SUPER_EMAIL } })).toBeNull()
   })
 
-  it('rejects an email change with a wrong current password (403) and leaves the email unchanged', async () => {
+  it('rejects a code issued for a different purpose (a password-change token cannot move the email)', async () => {
     const app = makeApp()
     const { jar } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
-    const res = await putEmail(app, jar, { email: ALT_SUPER_EMAIL, currentPassword: 'not-the-right-one' })
-    expect(res.status).toBe(403)
-    expect(res.body.error).toBe('Current password is incorrect')
+    const token = await issueVerificationToken(app, jar, SUPER_EMAIL, 'password_change')
+    const res = await putEmail(app, jar, { email: ALT_SUPER_EMAIL, verificationToken: token })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/verification is invalid or expired/i)
     expect(await prisma.user.findUnique({ where: { email: SUPER_EMAIL } })).not.toBeNull()
     expect(await prisma.user.findUnique({ where: { email: ALT_SUPER_EMAIL } })).toBeNull()
   })
 
-  it('changes the email with the correct current password and can change it back', async () => {
+  it('changes the email once the new address is verified and can change it back', async () => {
     const app = makeApp()
     const { jar } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
 
-    const change = await putEmail(app, jar, { email: ALT_SUPER_EMAIL, currentPassword: SUPER_PASSWORD })
+    const changeToken = await issueVerificationToken(app, jar, ALT_SUPER_EMAIL, 'email_change')
+    const change = await putEmail(app, jar, { email: ALT_SUPER_EMAIL, verificationToken: changeToken })
     expect(change.status).toBe(200)
     const asSuper = await request(app).get('/api/auth/super-admin').set('Cookie', cookieHeader(jar))
     expect(asSuper.status).toBe(200)
     expect(asSuper.body.email).toBe(ALT_SUPER_EMAIL)
 
-    const back = await putEmail(app, jar, { email: SUPER_EMAIL, currentPassword: SUPER_PASSWORD })
+    const backToken = await issueVerificationToken(app, jar, SUPER_EMAIL, 'email_change')
+    const back = await putEmail(app, jar, { email: SUPER_EMAIL, verificationToken: backToken })
     expect(back.status).toBe(200)
     const restored = await request(app).get('/api/auth/super-admin').set('Cookie', cookieHeader(jar))
     expect(restored.status).toBe(200)
     expect(restored.body.email).toBe(SUPER_EMAIL)
+  })
+
+  it('records the new address as verified once the code is accepted', async () => {
+    const app = makeApp()
+    const { jar } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
+
+    const token = await issueVerificationToken(app, jar, ALT_SUPER_EMAIL, 'email_change')
+    const change = await putEmail(app, jar, { email: ALT_SUPER_EMAIL, verificationToken: token })
+    expect(change.status).toBe(200)
+
+    const after = await prisma.user.findUnique({ where: { email: ALT_SUPER_EMAIL }, select: { emailVerifiedAt: true } })
+    expect(after?.emailVerifiedAt).not.toBeNull()
+
+    // Put the super admin back for the remaining tests in this file
+    const backToken = await issueVerificationToken(app, jar, SUPER_EMAIL, 'email_change')
+    const back = await putEmail(app, jar, { email: SUPER_EMAIL, verificationToken: backToken })
+    expect(back.status).toBe(200)
   })
 })
 
@@ -414,11 +494,12 @@ describe('super-admin credential update is atomic (F3)', () => {
     const { jar: jarB } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
 
     const rotated = 'Combined!Secret77'
+    const token = await issueVerificationToken(app, jarA, ALT_SUPER_EMAIL, 'email_change')
     const change = await request(app)
       .put('/api/auth/super-admin')
       .set('Cookie', cookieHeader(jarA))
       .set('x-csrf-token', jarA.edutech_csrf)
-      .send({ email: ALT_SUPER_EMAIL, password: rotated, currentPassword: SUPER_PASSWORD })
+      .send({ email: ALT_SUPER_EMAIL, password: rotated, verificationToken: token })
     expect(change.status).toBe(200)
 
     // Email changed; caller session survives; the other session is revoked
@@ -436,11 +517,12 @@ describe('super-admin credential update is atomic (F3)', () => {
     expect(relogin.res.status).toBe(200)
 
     // Restore both in one atomic operation (also exercises the same path)
+    const restoreToken = await issueVerificationToken(app, relogin.jar, SUPER_EMAIL, 'email_change')
     const restore = await request(app)
       .put('/api/auth/super-admin')
       .set('Cookie', cookieHeader(relogin.jar))
       .set('x-csrf-token', relogin.jar.edutech_csrf)
-      .send({ email: SUPER_EMAIL, password: SUPER_PASSWORD, currentPassword: rotated })
+      .send({ email: SUPER_EMAIL, password: SUPER_PASSWORD, verificationToken: restoreToken })
     expect(restore.status).toBe(200)
     const restored = await prisma.user.findUnique({ where: { email: SUPER_EMAIL } })
     expect(restored).not.toBeNull()
@@ -450,25 +532,39 @@ describe('super-admin credential update is atomic (F3)', () => {
     const app = makeApp()
     const { jar } = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
 
-    const res = await request(app)
-      .put('/api/auth/super-admin')
-      .set('Cookie', cookieHeader(jar))
-      .set('x-csrf-token', jar.edutech_csrf)
-      // STAFF_EMAIL belongs to another existing account → guaranteed conflict
-      .send({ email: STAFF_EMAIL, password: 'AttackerRotated!99', currentPassword: SUPER_PASSWORD })
-    expect(res.status).toBe(409)
-    expect(res.body.error).toBe('Email already in use')
+    // Simulate the race the DB unique constraint actually guards: the code is
+    // issued while the address is still free, then another account claims it
+    // before the update lands.
+    const CONFLICT_EMAIL = `conflict-race-${Date.now().toString(36)}@test.local`
+    const token = await issueVerificationToken(app, jar, CONFLICT_EMAIL, 'email_change')
+    const rivalHash = await hash('RivalSecret!PW1', { algorithm: 2, memoryCost: 64 * 1024, timeCost: 3, parallelism: 1 })
+    await prisma.user.create({
+      data: { email: CONFLICT_EMAIL, passwordHash: rivalHash, name: 'Rival', role: 'teacher' },
+    })
 
-    // Email unchanged
-    const check = await request(app).get('/api/auth/super-admin').set('Cookie', cookieHeader(jar))
-    expect(check.status).toBe(200)
-    expect(check.body.email).toBe(SUPER_EMAIL)
-    // Password unchanged: the original password still authenticates
-    const stillWorks = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
-    expect(stillWorks.res.status).toBe(200)
-    // The conflicting account was not modified
-    const staff = await prisma.user.findUnique({ where: { email: STAFF_EMAIL } })
-    expect(staff).not.toBeNull()
+    try {
+      const res = await request(app)
+        .put('/api/auth/super-admin')
+        .set('Cookie', cookieHeader(jar))
+        .set('x-csrf-token', jar.edutech_csrf)
+        .send({ email: CONFLICT_EMAIL, password: 'AttackerRotated!99', verificationToken: token })
+      expect(res.status).toBe(409)
+      expect(res.body.error).toBe('Email already in use')
+
+      // Email unchanged
+      const check = await request(app).get('/api/auth/super-admin').set('Cookie', cookieHeader(jar))
+      expect(check.status).toBe(200)
+      expect(check.body.email).toBe(SUPER_EMAIL)
+      // Password unchanged: the original password still authenticates
+      const stillWorks = await login(app, SUPER_EMAIL, SUPER_PASSWORD)
+      expect(stillWorks.res.status).toBe(200)
+      // The conflicting account was not modified
+      const rival = await prisma.user.findUnique({ where: { email: CONFLICT_EMAIL } })
+      expect(rival).not.toBeNull()
+      expect(rival!.passwordHash).toBe(rivalHash)
+    } finally {
+      await prisma.user.deleteMany({ where: { email: CONFLICT_EMAIL } })
+    }
   })
 })
 

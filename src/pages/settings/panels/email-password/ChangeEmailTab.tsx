@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Mail, Lock, Eye, EyeOff, CheckCircle, AlertTriangle, Loader2, Send, Shield, RefreshCw } from 'lucide-react'
+import { Mail, CheckCircle, AlertTriangle, Loader2, Send, Shield, RefreshCw } from 'lucide-react'
 import { authApi } from '@/lib/api'
 import { useNeonEmailOtp } from '@/hooks/useNeonEmailOtp'
 import { OtpInput } from '@/components/shared/OtpInput'
@@ -11,6 +11,12 @@ interface Props {
   isSuperAdmin: boolean
 }
 
+/**
+ * Email change requires the new address to receive and verify a 6-digit code.
+ * The previous "enter your current password instead" shortcut is gone: with it
+ * a hijacked session could point the account at an address nobody proved they
+ * control, and no verification mail was ever sent.
+ */
 export const ChangeEmailTab = React.memo(function ChangeEmailTab({
   isBn,
   currentEmail,
@@ -18,8 +24,6 @@ export const ChangeEmailTab = React.memo(function ChangeEmailTab({
   isSuperAdmin,
 }: Props) {
   const [newEmail, setNewEmail] = useState('')
-  const [currentPassword, setCurrentPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
 
   // Submission state
   const [saving, setSaving] = useState(false)
@@ -90,12 +94,11 @@ export const ChangeEmailTab = React.memo(function ChangeEmailTab({
       setError(isBn ? 'সঠিক নতুন ইমেইল দিন' : 'Please enter a valid new email')
       return
     }
-    const hasPassword = Boolean(currentPassword && currentPassword.trim().length > 0)
-    if (!isVerified && !hasPassword) {
+    if (!isVerified || !verificationToken) {
       setError(
         isBn
-          ? 'অনুগ্রহ করে বর্তমান পাসওয়ার্ড দিন অথবা নতুন ইমেইল কোড যাচাই করুন'
-          : 'Please enter your current password or verify the email code'
+          ? `${trimmed}-এ পাঠানো ৬ সংখ্যার কোড দিয়ে ইমেইল যাচাই সম্পন্ন করুন`
+          : `Please verify the 6-digit code sent to ${trimmed}`
       )
       return
     }
@@ -107,22 +110,19 @@ export const ChangeEmailTab = React.memo(function ChangeEmailTab({
       if (isSuperAdmin) {
         await authApi.updateSuperAdmin({
           email: trimmed,
-          currentPassword: currentPassword.trim() || undefined,
-          emailVerified: isVerified,
-          verificationToken: verificationToken || undefined,
+          emailVerified: true,
+          verificationToken,
         })
       } else {
         await authApi.updateCredentials({
           email: trimmed,
-          currentPassword: currentPassword.trim() || undefined,
-          emailVerified: isVerified,
-          verificationToken: verificationToken || undefined,
+          emailVerified: true,
+          verificationToken,
         })
       }
 
       setSaved(true)
       onEmailUpdated(trimmed)
-      setCurrentPassword('')
       setNewEmail('')
       resetOtp()
       setTimeout(() => setSaved(false), 4000)
@@ -249,35 +249,14 @@ export const ChangeEmailTab = React.memo(function ChangeEmailTab({
         </div>
       )}
 
-      {/* Previous / Current Password Input for Security (Optional when email OTP is verified) */}
-      <div>
-        <label className="text-[0.75rem] font-medium text-[var(--text-secondary)] mb-1.5 flex items-center justify-between">
-          <span className="flex items-center gap-1.5">
-            <Lock size={13} />
-            {isBn ? 'বর্তমান পাসওয়ার্ড' : 'Current Password'}
-          </span>
-          <span className="text-[0.6875rem] text-[var(--text-muted)] font-normal">
-            {isVerified
-              ? (isBn ? '(ঐচ্ছিক — কোড যাচাইকৃত)' : '(Optional — code verified)')
-              : (isBn ? '(পাসওয়ার্ড দিলে কোড ছাড়া সরাসরি সংরক্ষণ হবে)' : '(Allows instant update without email code)')}
-          </span>
-        </label>
-        <div className="relative">
-          <input
-            type={showPassword ? 'text' : 'password'}
-            value={currentPassword}
-            onChange={(e) => { setCurrentPassword(e.target.value); setError('') }}
-            placeholder={isBn ? 'বর্তমান পাসওয়ার্ড লিখুন' : 'Enter current password to confirm'}
-            className="w-full h-10 px-3 pr-10 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)] placeholder:text-[var(--text-muted)]"
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-secondary)] cursor-pointer bg-transparent border-none"
-          >
-            {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-          </button>
-        </div>
+      {/* Notice: a verification code is always mailed to the new address */}
+      <div className="p-3 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)] flex items-center gap-2 text-[0.6875rem] text-[var(--text-muted)]">
+        <Mail size={13} className="text-[var(--brand)] shrink-0" />
+        <span>
+          {isBn
+            ? `নতুন ইমেইলে (${newEmail || '—'}) একটি যাচাইকরণ কোড পাঠানো হবে। কোড ছাড়া ইমেইল পরিবর্তন সম্ভব নয়।`
+            : `A verification code is always sent to the new address (${newEmail || '—'}). The email cannot change without it.`}
+        </span>
       </div>
 
       {/* Error display */}
@@ -302,7 +281,7 @@ export const ChangeEmailTab = React.memo(function ChangeEmailTab({
       <button
         type="button"
         onClick={handleSaveEmail}
-        disabled={saving || !isEmailValid || !isChanged || (!isVerified && !currentPassword.trim())}
+        disabled={saving || !isEmailValid || !isChanged || !isVerified || !verificationToken}
         className="w-full h-10 rounded-xl text-[0.8125rem] font-semibold border-none cursor-pointer flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-all shadow-sm"
         style={{ background: saved ? 'var(--green)' : 'var(--brand)' }}
       >

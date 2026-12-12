@@ -53,11 +53,6 @@ export function useNeonEmailOtp({ email, purpose, isBn = false, isSuperAdmin = f
     setError('')
   }, [])
 
-  const markVerifiedDirectly = useCallback(() => {
-    setIsVerified(true)
-    setError('')
-  }, [])
-
   const sendOtp = useCallback(async (overrideEmail?: string): Promise<boolean> => {
     const trimmed = (overrideEmail ?? email).trim().toLowerCase()
     if (!trimmed || !trimmed.includes('@')) {
@@ -147,6 +142,5 @@ export function useNeonEmailOtp({ email, purpose, isBn = false, isSuperAdmin = f
     setError,
     sendOtp,
     reset,
-    markVerifiedDirectly,
   }
 }

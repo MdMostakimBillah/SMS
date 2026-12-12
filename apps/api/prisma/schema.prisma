@@ -93,6 +93,9 @@ model User {
   id           String   @id @default(uuid())
   email        String   @unique
   passwordHash String   @map("password_hash")
+  // Set only when the owner proved control of the mailbox (OTP verified).
+  // Mirrored into neon_auth.user."emailVerified" by syncUserToNeonAuth().
+  emailVerifiedAt DateTime? @map("email_verified_at")
   name         String?
   role         UserRole @default(teacher)
   schoolId       String?  @map("school_id")

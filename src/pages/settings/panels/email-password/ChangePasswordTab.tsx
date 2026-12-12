@@ -8,8 +8,6 @@ import {
   CheckCircle,
   AlertTriangle,
   Loader2,
-  ShieldCheck,
-  KeyRound,
   Send,
   Mail,
   RefreshCw,
@@ -26,6 +24,12 @@ interface Props {
   sessionSource?: SessionSource
 }
 
+/**
+ * Password change is gated on an emailed 6-digit code — there is no
+ * "type your previous password instead" shortcut. Without the code the
+ * backend refuses the rotation, so a stolen session can never silently
+ * change the password without a mail reaching the account owner.
+ */
 export const ChangePasswordTab = React.memo(function ChangePasswordTab({
   isBn,
   currentEmail,
@@ -33,11 +37,8 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
   currentUser: user,
   sessionSource,
 }: Props) {
-  const [method, setMethod] = useState<'previous_password' | 'email_otp'>('previous_password')
-  const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [showCurrentPw, setShowCurrentPw] = useState(false)
   const [showNewPw, setShowNewPw] = useState(false)
   const [showConfirmPw, setShowConfirmPw] = useState(false)
 
@@ -98,12 +99,12 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
   }
 
   const handleSavePassword = async () => {
-    if (method === 'previous_password' && !currentPassword) {
-      setError(isBn ? 'পূর্বের পাসওয়ার্ড প্রয়োজন' : 'Previous password is required')
-      return
-    }
-    if (method === 'email_otp' && !isOtpVerified) {
-      setError(isBn ? 'অনুগ্রহ করে ইমেইল ভেরিফিকেশন সম্পন্ন করুন' : 'Please complete email verification first')
+    if (!isOtpVerified || !verificationToken) {
+      setError(
+        isBn
+          ? `অনুগ্রহ করে ${currentEmail}-এ পাঠানো ৬ সংখ্যার কোড দিয়ে ইমেইল যাচাই সম্পন্ন করুন`
+          : `Please verify the 6-digit code sent to ${currentEmail} first`
+      )
       return
     }
     if (!newPassword || newPassword.length < 8) {
@@ -119,8 +120,11 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
     setError('')
 
     try {
-      const emailVerified = method === 'email_otp' ? isOtpVerified : false
-      const passCurrent = method === 'previous_password' ? currentPassword : (currentPassword || undefined)
+      const payload = {
+        password: newPassword,
+        emailVerified: true,
+        verificationToken,
+      }
 
       const accountStore = useUserAccountStore.getState()
       const localAcc = user
@@ -133,42 +137,27 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
           )
         : undefined
 
-      if (localAcc) {
-        if (method === 'previous_password' && localAcc.password !== currentPassword) {
-          throw new Error(isBn ? 'পূর্বের পাসওয়ার্ড সঠিক নয়' : 'Previous password is incorrect')
+      if (isSuperAdmin) {
+        // Super admin credentials live only on the server.
+        await authApi.updateSuperAdmin(payload)
+        if (localAcc) accountStore.updatePassword(localAcc.id, newPassword, true)
+      } else if (localAcc) {
+        if (sessionSource === 'server') {
+          // Server session: the API is authoritative and must accept the
+          // verification token before the local mirror is updated.
+          await authApi.updateCredentials(payload)
         }
         accountStore.updatePassword(localAcc.id, newPassword, true)
-        if (sessionSource === 'server') {
-          await authApi.updateCredentials({
-            password: newPassword,
-            currentPassword: passCurrent,
-            emailVerified,
-            verificationToken: verificationToken || undefined,
-          }).catch(() => {})
-        }
-      } else if (isSuperAdmin) {
-        await authApi.updateSuperAdmin({
-          password: newPassword,
-          currentPassword: passCurrent,
-          emailVerified,
-          verificationToken: verificationToken || undefined,
-        })
       } else {
-        await authApi.updateCredentials({
-          password: newPassword,
-          currentPassword: passCurrent,
-          emailVerified,
-          verificationToken: verificationToken || undefined,
-        })
+        await authApi.updateCredentials(payload)
       }
 
       setSaved(true)
       setSavedMessage(
         isBn
-          ? `পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে! নিরাপত্তা বিজ্ঞপ্তি ${currentEmail}-এ পাঠানো হয়েছে।`
-          : `Password changed successfully! Security notice has been sent to ${currentEmail}.`
+          ? `পাসওয়ার্ড পরিবর্তন সফল! ${currentEmail}-এ একটি নিরাপত্তা বিজ্ঞপ্তি পাঠানো হয়েছে।`
+          : `Password changed successfully! A security notice has been sent to ${currentEmail}.`
       )
-      setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
       resetOtp()
@@ -182,183 +171,91 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
   }
 
   const canSave =
-    !saving &&
-    newPassword.length >= 8 &&
-    newPassword === confirmPassword &&
-    (method === 'previous_password' ? Boolean(currentPassword) : isOtpVerified)
+    !saving && isOtpVerified && newPassword.length >= 8 && newPassword === confirmPassword
 
   return (
     <div className="space-y-4">
-      {/* Verification method switcher */}
-      <div className="grid grid-cols-2 p-1 bg-[var(--bg-secondary)] border border-[var(--border)] rounded-xl">
-        <button
-          type="button"
-          onClick={() => {
-            setMethod('previous_password')
-            setError('')
-          }}
-          className={`py-2 rounded-lg text-[0.75rem] font-semibold flex items-center justify-center gap-1.5 transition-all border-none cursor-pointer ${
-            method === 'previous_password'
-              ? 'bg-[var(--brand)] text-white shadow-sm'
-              : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <KeyRound size={13} />
-          <span>{isBn ? 'পূর্বের পাসওয়ার্ড' : 'Previous Password'}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setMethod('email_otp')
-            setError('')
-          }}
-          className={`py-2 rounded-lg text-[0.75rem] font-semibold flex items-center justify-center gap-1.5 transition-all border-none cursor-pointer ${
-            method === 'email_otp'
-              ? 'bg-[var(--brand)] text-white shadow-sm'
-              : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <ShieldCheck size={13} />
-          <span>{isBn ? 'ইমেইল ভেরিফিকেশন' : 'Email Verification'}</span>
-        </button>
-      </div>
+      {/* Email verification (mandatory) */}
+      <div className="p-3.5 rounded-xl border border-[var(--brand)]/30 bg-[var(--brand)]/5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <span className="text-[0.75rem] font-semibold text-[var(--text-primary)] block">
+              {isBn ? 'ইমেইল যাচাইকরণ (বাধ্যতামূলক)' : 'Email Verification (required)'}
+            </span>
+            <span className="text-[0.6875rem] text-[var(--text-muted)] flex items-center gap-1 mt-0.5">
+              <Mail size={11} />
+              {currentEmail || (isBn ? 'কোনো ইমেইল সেট নেই' : 'No email set')}
+            </span>
+          </div>
+          {!isOtpVerified && (
+            <button
+              type="button"
+              onClick={handleSendOtp}
+              disabled={sendingOtp || (otpSent && resendTimer > 0) || !currentEmail}
+              className="px-3.5 py-1.5 rounded-xl text-[0.6875rem] font-semibold text-white bg-[var(--brand)] hover:opacity-90 disabled:opacity-40 cursor-pointer flex items-center gap-1 border-none shrink-0"
+            >
+              {sendingOtp ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />}
+              <span>
+                {otpSent && resendTimer > 0
+                  ? `${resendTimer}s`
+                  : otpSent
+                  ? isBn ? 'পুনরায় পাঠান' : 'Resend Code'
+                  : isBn ? 'কোড পাঠান' : 'Send Code'}
+              </span>
+            </button>
+          )}
+        </div>
 
-      {/* Previous Password Method */}
-      {method === 'previous_password' && (
-        <div>
-          <label className="text-[0.75rem] font-medium text-[var(--text-secondary)] mb-1.5 flex items-center justify-between">
-            <span className="flex items-center gap-1.5">
-              <Lock size={13} />
-              {isBn ? 'পূর্বের পাসওয়ার্ড' : 'Previous Password'}
+        {demoCodeHint && !isOtpVerified && (
+          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[0.6875rem] flex items-center justify-between">
+            <span>
+              {isBn ? 'ডেমো কোড:' : 'Demo Code:'} <strong>{demoCodeHint}</strong>
             </span>
             <button
               type="button"
-              onClick={() => {
-                setMethod('email_otp')
-                setError('')
-              }}
-              className="text-[0.6875rem] text-[var(--brand)] hover:underline bg-transparent border-none cursor-pointer p-0"
+              onClick={() => setEnteredOtp(demoCodeHint)}
+              className="px-2 py-0.5 rounded text-[0.625rem] font-semibold bg-amber-500/20 border-none cursor-pointer hover:bg-amber-500/30 text-amber-800 dark:text-amber-300"
             >
-              {isBn ? 'পাসওয়ার্ড মনে নেই? ইমেইল যাচাই করুন' : 'Forgot password? Verify via email'}
-            </button>
-          </label>
-          <div className="relative">
-            <input
-              type={showCurrentPw ? 'text' : 'password'}
-              value={currentPassword}
-              onChange={(e) => { setCurrentPassword(e.target.value); setError('') }}
-              placeholder={isBn ? 'পূর্বের পাসওয়ার্ড লিখুন' : 'Enter previous password'}
-              className="w-full h-10 px-3 pr-10 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] text-[0.8125rem] text-[var(--text-primary)] outline-none focus:border-[var(--brand)] placeholder:text-[var(--text-muted)]"
-            />
-            <button
-              type="button"
-              onClick={() => setShowCurrentPw(!showCurrentPw)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-secondary)] cursor-pointer bg-transparent border-none"
-            >
-              {showCurrentPw ? <EyeOff size={14} /> : <Eye size={14} />}
+              {isBn ? 'স্বয়ংক্রিয় পূরণ' : 'Auto Fill'}
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Email Verification Method */}
-      {method === 'email_otp' && (
-        <div className="p-3.5 rounded-xl border border-[var(--brand)]/30 bg-[var(--brand)]/5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-[0.75rem] font-semibold text-[var(--text-primary)] block">
-                {isBn ? 'ইমেইল যাচাইকরণ' : 'Email Verification'}
-              </span>
-              <span className="text-[0.6875rem] text-[var(--text-muted)] flex items-center gap-1 mt-0.5">
-                <Mail size={11} />
-                {currentEmail || (isBn ? 'কোনো ইমেইল সেট নেই' : 'No email set')}
-              </span>
-            </div>
-            {!isOtpVerified && (
+        {otpSent && !isOtpVerified && (
+          <div className="space-y-2 pt-1">
+            <OtpInput length={6} value={enteredOtp} onChange={setEnteredOtp} />
+            <div className="flex items-center justify-between text-[0.6875rem] text-[var(--text-muted)] pt-1">
+              <span>{isBn ? 'কোড পাননি?' : 'Did not receive code?'}</span>
               <button
                 type="button"
                 onClick={handleSendOtp}
-                disabled={sendingOtp || (otpSent && resendTimer > 0) || !currentEmail}
-                className="px-3.5 py-1.5 rounded-xl text-[0.6875rem] font-semibold text-white bg-[var(--brand)] hover:opacity-90 disabled:opacity-40 cursor-pointer flex items-center gap-1 border-none shrink-0"
+                disabled={resendTimer > 0 || sendingOtp}
+                className="text-[var(--brand)] hover:underline bg-transparent border-none cursor-pointer disabled:opacity-40 font-medium flex items-center gap-1"
               >
-                {sendingOtp ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />}
-                <span>
-                  {otpSent && resendTimer > 0
-                    ? `${resendTimer}s`
-                    : otpSent
-                    ? isBn ? 'পুনরায় পাঠান' : 'Resend Code'
-                    : isBn ? 'কোড পাঠান' : 'Send Code'}
-                </span>
-              </button>
-            )}
-          </div>
-
-          {demoCodeHint && !isOtpVerified && (
-            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[0.6875rem] flex items-center justify-between">
-              <span>
-                {isBn ? 'ডেমো কোড:' : 'Demo Code:'} <strong>{demoCodeHint}</strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => setEnteredOtp(demoCodeHint)}
-                className="px-2 py-0.5 rounded text-[0.625rem] font-semibold bg-amber-500/20 border-none cursor-pointer hover:bg-amber-500/30 text-amber-800 dark:text-amber-300"
-              >
-                {isBn ? 'স্বয়ংক্রিয় পূরণ' : 'Auto Fill'}
+                <RefreshCw size={11} className={sendingOtp ? 'animate-spin' : ''} />
+                {resendTimer > 0
+                  ? `${isBn ? 'অপেক্ষা করুন' : 'Wait'} (${resendTimer}s)`
+                  : isBn ? 'পুনরায় পাঠান' : 'Resend Code'}
               </button>
             </div>
-          )}
-
-          {otpSent && !isOtpVerified && (
-            <div className="space-y-2 pt-1">
-              <OtpInput length={6} value={enteredOtp} onChange={setEnteredOtp} />
-              <div className="flex items-center justify-between text-[0.6875rem] text-[var(--text-muted)] pt-1">
-                <span>{isBn ? 'কোড পাননি?' : 'Did not receive code?'}</span>
-                <button
-                  type="button"
-                  onClick={handleSendOtp}
-                  disabled={resendTimer > 0 || sendingOtp}
-                  className="text-[var(--brand)] hover:underline bg-transparent border-none cursor-pointer disabled:opacity-40 font-medium flex items-center gap-1"
-                >
-                  <RefreshCw size={11} className={sendingOtp ? 'animate-spin' : ''} />
-                  {resendTimer > 0
-                    ? `${isBn ? 'অপেক্ষা করুন' : 'Wait'} (${resendTimer}s)`
-                    : isBn ? 'পুনরায় পাঠান' : 'Resend Code'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {isOtpVerified && (
-            <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[0.6875rem] font-medium flex items-center gap-1.5">
-              <CheckCircle size={14} className="shrink-0" />
-              <span>
-                {isBn
-                  ? 'ইমেইল যাচাই সম্পূর্ণ হয়েছে! পূর্বের পাসওয়ার্ডের প্রয়োজন নেই।'
-                  : 'Email successfully verified! Previous password is not required.'}
-              </span>
-            </div>
-          )}
-
-          <div className="text-right pt-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setMethod('previous_password')
-                setError('')
-              }}
-              className="text-[0.6875rem] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline bg-transparent border-none cursor-pointer p-0"
-            >
-              {isBn ? 'পূর্বের পাসওয়ার্ড ব্যবহার করতে চান?' : 'Prefer to use previous password?'}
-            </button>
           </div>
-        </div>
-      )}
+        )}
+
+        {isOtpVerified && (
+          <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[0.6875rem] font-medium flex items-center gap-1.5">
+            <CheckCircle size={14} className="shrink-0" />
+            <span>
+              {isBn ? 'ইমেইল যাচাই সম্পূর্ণ হয়েছে!' : 'Email verified — you can now set a new password.'}
+            </span>
+          </div>
+        )}
+      </div>
 
       {/* New Password */}
       <div>
         <label className="text-[0.75rem] font-medium text-[var(--text-secondary)] mb-1.5 flex items-center gap-1.5">
           <Lock size={13} />
-          {isBn ? 'নতুন পাসওয়ার্ড' : 'New Password'}
+          <span>{isBn ? 'নতুন পাসওয়ার্ড' : 'New Password'}</span>
         </label>
         <div className="relative">
           <input
@@ -399,7 +296,7 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
       <div>
         <label className="text-[0.75rem] font-medium text-[var(--text-secondary)] mb-1.5 flex items-center gap-1.5">
           <Lock size={13} />
-          {isBn ? 'নতুন পাসওয়ার্ড নিশ্চিত করুন' : 'Confirm New Password'}
+          <span>{isBn ? 'নতুন পাসওয়ার্ড নিশ্চিত করুন' : 'Confirm New Password'}</span>
         </label>
         <div className="relative">
           <input
@@ -428,13 +325,13 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
         )}
       </div>
 
-      {/* Notice about password sent */}
+      {/* Notice */}
       <div className="p-3 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)] flex items-center gap-2 text-[0.6875rem] text-[var(--text-muted)]">
         <Mail size={13} className="text-[var(--brand)] shrink-0" />
         <span>
           {isBn
-            ? `পাসওয়ার্ড সফলভাবে পরিবর্তনের পর আপনার ইমেইল (${currentEmail})-এ নতুন পাসওয়ার্ড পাঠানো হবে।`
-            : `Upon saving, a confirmation with your new password will be sent to your email (${currentEmail}).`}
+            ? `পাসওয়ার্ড পরিবর্তনের সময় ${currentEmail}-এ একটি নিরাপত্তা বিজ্ঞপ্তি ইমেইল পাঠানো হবে।`
+            : `A security notice email will be sent to ${currentEmail} when the password changes.`}
         </span>
       </div>
 
@@ -465,9 +362,9 @@ export const ChangePasswordTab = React.memo(function ChangePasswordTab({
         {saving ? (
           <Loader2 size={14} className="animate-spin" />
         ) : saved ? (
-          <><CheckCircle size={14} />{isBn ? 'পাসওয়ার্ড সংরক্ষিত ও পাঠানো হয়েছে!' : 'Password Saved & Sent!'}</>
+          <><CheckCircle size={14} />{isBn ? 'সংরক্ষিত ও পাঠানো হয়েছে!' : 'Saved & Notified!'}</>
         ) : (
-          <><CheckCircle size={14} />{isBn ? 'পাসওয়ার্ড পরিবর্তন ও ইমেইলে পাঠান' : 'Update Password & Send Email'}</>
+          <><CheckCircle size={14} />{isBn ? 'ইমেইল যাচাই করে পাসওয়ার্ড পরিবর্তন করুন' : 'Verify Email & Change Password'}</>
         )}
       </button>
     </div>

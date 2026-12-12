@@ -106,6 +106,8 @@ const registerInstitutionSchema = z.object({
 const superAdminUpdateSchema = z.object({
   email: z.string().email().max(254).optional(),
   password: z.string().min(8).max(128).optional(),
+  // Accepted for backward compatibility with older clients but deliberately
+  // ignored for authorization — re-auth is the emailed OTP only.
   currentPassword: z.string().min(1).max(128).optional(),
   emailVerified: z.boolean().optional(),
   verificationToken: z.string().max(2048).optional(),
@@ -114,6 +116,8 @@ const superAdminUpdateSchema = z.object({
 const updateCredentialsSchema = z.object({
   email: z.string().email().max(254).optional(),
   password: z.string().min(6).max(128).optional(),
+  // Accepted for backward compatibility with older clients but deliberately
+  // ignored for authorization — re-auth is the emailed OTP only.
   currentPassword: z.string().min(1).max(128).optional(),
   emailVerified: z.boolean().optional(),
   verificationToken: z.string().max(2048).optional(),
@@ -480,36 +484,50 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
     }
   }
 
+  /**
+   * Re-authorize a credential change (password and/or email).
+   *
+   * A 6-digit OTP is mandatory for both: it is emailed to the affected
+   * address (the current one for a password change, the new one for an email
+   * change) and the resulting single-use verificationToken is consumed here.
+   * The caller's password is deliberately NOT accepted as a substitute —
+   * otherwise a stolen session could silently rotate credentials with no mail
+   * ever reaching the account owner.
+   */
   async function verifyCredentialReauth(opts: {
     user: User
-    currentPassword?: string
     verificationToken?: string
     wantsEmail: boolean
     targetEmail: string | null
     wantsPassword: boolean
   }): Promise<{ ok: true } | { ok: false; status: number; error: string; reason?: string }> {
-    if (opts.currentPassword) {
-      const valid = await verify(opts.user.passwordHash, opts.currentPassword)
-      if (!valid) {
-        return { ok: false, status: 403, error: 'Current password is incorrect', reason: 'current_password_invalid' }
+    const expectedPurpose: OtpVerificationPurpose = opts.wantsEmail ? 'email_change' : 'password_change'
+    const expectedEmail = (opts.wantsEmail && opts.targetEmail ? opts.targetEmail : opts.user.email).trim().toLowerCase()
+
+    if (!opts.verificationToken) {
+      return {
+        ok: false,
+        status: 400,
+        error: `Email verification is required. We sent a 6-digit code to ${expectedEmail}.`,
+        reason: 'verification_required',
       }
-      return { ok: true }
     }
-    if (opts.verificationToken) {
-      const expectedPurpose: OtpVerificationPurpose = opts.wantsEmail ? 'email_change' : 'password_change'
-      const expectedEmail = (opts.wantsEmail && opts.targetEmail ? opts.targetEmail : opts.user.email).trim().toLowerCase()
-      const validToken = await verifyAndConsumeEmailToken(
-        opts.verificationToken,
-        expectedEmail,
-        expectedPurpose,
-        opts.user.id
-      )
-      if (!validToken) {
-        return { ok: false, status: 400, error: 'Email verification is invalid or expired. Please verify again.' }
+
+    const validToken = await verifyAndConsumeEmailToken(
+      opts.verificationToken,
+      expectedEmail,
+      expectedPurpose,
+      opts.user.id
+    )
+    if (!validToken) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Email verification is invalid or expired. Please verify again.',
+        reason: 'invalid_verification_token',
       }
-      return { ok: true }
     }
-    return { ok: false, status: 400, error: 'Current password or email verification is required' }
+    return { ok: true }
   }
 
   /**
@@ -1291,6 +1309,10 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       }
       const adminEmail = parsed.data.adminEmail.trim().toLowerCase()
 
+      // Email verification is mandatory in every environment (tests are the
+      // only exception). A super_admin session used to be able to skip it,
+      // which let an unverified address become an institution's login email.
+      let emailVerifiedAt: Date | null = null
       if (parsed.data.verificationToken) {
         const tokenValid = await verifyAndConsumeEmailToken(
           parsed.data.verificationToken,
@@ -1303,7 +1325,8 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
             code: 'INVALID_EMAIL_VERIFICATION',
           })
         }
-      } else if (process.env.NODE_ENV === 'production' && process.env.VITEST !== 'true' && req.userRole !== 'super_admin') {
+        emailVerifiedAt = new Date()
+      } else if (process.env.VITEST !== 'true') {
         return res.status(400).json({
           error: 'Email verification is required before registering an institution.',
           code: 'EMAIL_VERIFICATION_REQUIRED',
@@ -1392,6 +1415,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
             role: 'school_admin',
             schoolId: school.id,
             isActive: true,
+            emailVerifiedAt,
           },
         })
 
@@ -1542,7 +1566,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       if (!parsed.success) {
         return res.status(400).json({ error: 'Validation failed', details: parsed.error.errors })
       }
-      const { email, password, currentPassword, verificationToken } = parsed.data
+      const { email, password, verificationToken } = parsed.data
 
       const superAdmin =
         (await prisma.user.findFirst({ where: { id: req.userId, role: 'super_admin' } })) ??
@@ -1557,7 +1581,6 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       if (wantsPassword || wantsEmail) {
         const reauth = await verifyCredentialReauth({
           user: superAdmin,
-          currentPassword,
           verificationToken,
           wantsEmail,
           targetEmail,
@@ -1616,7 +1639,11 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
             })
           }
           if (target !== null) {
-            await tx.user.update({ where: { id: superAdmin.id }, data: { email: target } })
+            // The new address was just proven via OTP — record that proof.
+            await tx.user.update({
+              where: { id: superAdmin.id },
+              data: { email: target, emailVerifiedAt: new Date() },
+            })
           }
         })
       } catch (err) {
@@ -1640,6 +1667,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         ...superAdmin,
         email: target ?? superAdmin.email,
         passwordHash: newHash ?? superAdmin.passwordHash,
+        emailVerifiedAt: target !== null ? new Date() : superAdmin.emailVerifiedAt,
       })
       if (newHash) {
         await revokeUserNeonAuthSessions(superAdmin.id, req.sessionId)
@@ -1792,7 +1820,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       if (!parsed.success) {
         return res.status(400).json({ error: 'Validation failed', details: parsed.error.errors })
       }
-      const { email, password, currentPassword, verificationToken } = parsed.data
+      const { email, password, verificationToken } = parsed.data
 
       const user = await prisma.user.findUnique({
         where: { id: req.userId! },
@@ -1812,7 +1840,6 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       const targetEmailPreview = wantsEmail ? email!.trim().toLowerCase() : null
       const reauth = await verifyCredentialReauth({
         user,
-        currentPassword,
         verificationToken,
         wantsEmail,
         targetEmail: targetEmailPreview,
@@ -1852,9 +1879,13 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       let updatedUser = user
       try {
         await prisma.$transaction(async (tx) => {
-          const updateData: { passwordHash?: string; email?: string } = {}
+          const updateData: { passwordHash?: string; email?: string; emailVerifiedAt?: Date } = {}
           if (newHash) updateData.passwordHash = newHash
-          if (targetEmail !== null) updateData.email = targetEmail
+          if (targetEmail !== null) {
+            updateData.email = targetEmail
+            // The new address was just proven via OTP — record that proof.
+            updateData.emailVerifiedAt = new Date()
+          }
 
           updatedUser = await tx.user.update({
             where: { id: user.id },

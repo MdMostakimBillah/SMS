@@ -36,6 +36,18 @@ describe('EmailPasswordPanel', () => {
     vi.spyOn(api.authApi, 'updateCredentials').mockResolvedValue({ success: true })
   })
 
+  /** Requests the code and drives the auto-fill path through /verify-otp. */
+  async function verifyEmailCode() {
+    fireEvent.click(screen.getByRole('button', { name: /send code/i }))
+    await waitFor(() => {
+      expect(screen.getByText(/demo code:/i)).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByRole('button', { name: /auto fill/i }))
+    await waitFor(() => {
+      expect(screen.getByText(/email verified/i)).toBeInTheDocument()
+    })
+  }
+
   it('renders with Email and Password tabs', () => {
     render(<BrowserRouter><EmailPasswordPanel isBn={false} onBack={vi.fn()} /></BrowserRouter>)
 
@@ -45,20 +57,16 @@ describe('EmailPasswordPanel', () => {
     expect(screen.getByText('current@test.com')).toBeInTheDocument()
   })
 
-  it('allows switching to Change Password tab and changing password with previous password', async () => {
+  it('blocks the password change until the emailed code is verified', async () => {
     render(<BrowserRouter><EmailPasswordPanel isBn={false} onBack={vi.fn()} /></BrowserRouter>)
 
-    // Switch to password tab
     fireEvent.click(screen.getByText('Change Password'))
 
-    expect(screen.getByPlaceholderText('Enter previous password')).toBeInTheDocument()
+    // There is no "previous password" shortcut anymore — only the code.
+    expect(screen.queryByPlaceholderText('Enter previous password')).not.toBeInTheDocument()
     expect(screen.getByPlaceholderText('New password (min 8 characters)')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Re-enter new password')).toBeInTheDocument()
 
-    // Enter credentials
-    fireEvent.change(screen.getByPlaceholderText('Enter previous password'), {
-      target: { value: 'OldPassword123!' },
-    })
     fireEvent.change(screen.getByPlaceholderText('New password (min 8 characters)'), {
       target: { value: 'NewPassword123!' },
     })
@@ -66,17 +74,19 @@ describe('EmailPasswordPanel', () => {
       target: { value: 'NewPassword123!' },
     })
 
-    const submitBtn = screen.getByRole('button', { name: /update password/i })
-    expect(submitBtn).not.toBeDisabled()
+    const submitBtn = screen.getByRole('button', { name: /verify email & change password/i })
+    expect(submitBtn).toBeDisabled()
 
+    await verifyEmailCode()
+
+    expect(submitBtn).not.toBeDisabled()
     fireEvent.click(submitBtn)
 
     await waitFor(() => {
       expect(api.authApi.updateCredentials).toHaveBeenCalledWith({
         password: 'NewPassword123!',
-        currentPassword: 'OldPassword123!',
-        emailVerified: false,
-        verificationToken: undefined,
+        emailVerified: true,
+        verificationToken: 'verified-settings-token',
       })
     })
 
@@ -90,9 +100,6 @@ describe('EmailPasswordPanel', () => {
 
     fireEvent.click(screen.getByText('Change Password'))
 
-    fireEvent.change(screen.getByPlaceholderText('Enter previous password'), {
-      target: { value: 'OldPassword123!' },
-    })
     fireEvent.change(screen.getByPlaceholderText('New password (min 8 characters)'), {
       target: { value: 'NewPassword123!' },
     })
@@ -101,11 +108,11 @@ describe('EmailPasswordPanel', () => {
     })
 
     expect(screen.getByText('Passwords do not match')).toBeInTheDocument()
-    const submitBtn = screen.getByRole('button', { name: /update password/i })
+    const submitBtn = screen.getByRole('button', { name: /verify email & change password/i })
     expect(submitBtn).toBeDisabled()
   })
 
-  it('supports email verification code flow to change email', async () => {
+  it('changes the email only after the new address is verified', async () => {
     render(<BrowserRouter><EmailPasswordPanel isBn={false} onBack={vi.fn()} /></BrowserRouter>)
 
     const newEmailInput = screen.getByPlaceholderText('new-email@example.com')
@@ -136,9 +143,8 @@ describe('EmailPasswordPanel', () => {
       expect(screen.getByText('New email verified successfully')).toBeInTheDocument()
     })
 
-    // Enter current password to authorize email change
-    const currentPwInput = screen.getByPlaceholderText(/Enter current password to confirm/i)
-    fireEvent.change(currentPwInput, { target: { value: 'MySecretPassword123!' } })
+    // No current-password shortcut: the save button enables on the verified code alone
+    expect(screen.queryByPlaceholderText('Enter current password to confirm')).not.toBeInTheDocument()
 
     const saveBtn = screen.getByRole('button', { name: /save new email/i })
     expect(saveBtn).not.toBeDisabled()
@@ -148,7 +154,6 @@ describe('EmailPasswordPanel', () => {
     await waitFor(() => {
       expect(api.authApi.updateCredentials).toHaveBeenCalledWith({
         email: 'updated@test.com',
-        currentPassword: 'MySecretPassword123!',
         emailVerified: true,
         verificationToken: 'verified-settings-token',
       })
@@ -156,35 +161,31 @@ describe('EmailPasswordPanel', () => {
     })
   })
 
-  it('supports changing email using email verification without providing current password', async () => {
+  it('keeps the save button disabled until the new email code is verified', async () => {
     render(<BrowserRouter><EmailPasswordPanel isBn={false} onBack={vi.fn()} /></BrowserRouter>)
 
     const newEmailInput = screen.getByPlaceholderText('new-email@example.com')
     fireEvent.change(newEmailInput, { target: { value: 'no-password@test.com' } })
 
-    const sendCodeBtn = screen.getByRole('button', { name: /send code/i })
-    fireEvent.click(sendCodeBtn)
+    const saveBtn = screen.getByRole('button', { name: /save new email/i })
+    expect(saveBtn).toBeDisabled()
 
+    fireEvent.click(screen.getByRole('button', { name: /send code/i }))
     await waitFor(() => {
       expect(screen.getByText(/demo verification code/i)).toBeInTheDocument()
     })
 
     fireEvent.click(screen.getByRole('button', { name: /auto fill/i }))
-
     await waitFor(() => {
       expect(screen.getByText('New email verified successfully')).toBeInTheDocument()
     })
 
-    // Do NOT enter current password — save button should be enabled because email is verified
-    const saveBtn = screen.getByRole('button', { name: /save new email/i })
     expect(saveBtn).not.toBeDisabled()
-
     fireEvent.click(saveBtn)
 
     await waitFor(() => {
       expect(api.authApi.updateCredentials).toHaveBeenCalledWith({
         email: 'no-password@test.com',
-        currentPassword: undefined,
         emailVerified: true,
         verificationToken: 'verified-settings-token',
       })
@@ -192,16 +193,12 @@ describe('EmailPasswordPanel', () => {
     })
   })
 
-  it('supports changing password using email verification flow and sends password to email', async () => {
+  it('requires the emailed code before the password can be updated', async () => {
     render(<BrowserRouter><EmailPasswordPanel isBn={false} onBack={vi.fn()} /></BrowserRouter>)
 
     // Switch to password tab
     fireEvent.click(screen.getByText('Change Password'))
 
-    // Switch method to Email Verification
-    fireEvent.click(screen.getByRole('button', { name: /email verification/i }))
-
-    // Send code button in the verification box
     const sendOtpBtn = screen.getByRole('button', { name: /send code/i })
     fireEvent.click(sendOtpBtn)
 
@@ -222,10 +219,10 @@ describe('EmailPasswordPanel', () => {
         code: '654321',
         purpose: 'password_change',
       })
-      expect(screen.getByText(/email successfully verified/i)).toBeInTheDocument()
+      expect(screen.getByText(/email verified/i)).toBeInTheDocument()
     })
 
-    // Enter new password and confirm (no previous password entered!)
+    // Enter new password and confirm (no previous password exists anymore)
     fireEvent.change(screen.getByPlaceholderText('New password (min 8 characters)'), {
       target: { value: 'BrandNewPassword123!' },
     })
@@ -233,7 +230,7 @@ describe('EmailPasswordPanel', () => {
       target: { value: 'BrandNewPassword123!' },
     })
 
-    const submitBtn = screen.getByRole('button', { name: /update password/i })
+    const submitBtn = screen.getByRole('button', { name: /verify email & change password/i })
     expect(submitBtn).not.toBeDisabled()
 
     fireEvent.click(submitBtn)
@@ -241,7 +238,6 @@ describe('EmailPasswordPanel', () => {
     await waitFor(() => {
       expect(api.authApi.updateCredentials).toHaveBeenCalledWith({
         password: 'BrandNewPassword123!',
-        currentPassword: undefined,
         emailVerified: true,
         verificationToken: 'verified-settings-token',
       })

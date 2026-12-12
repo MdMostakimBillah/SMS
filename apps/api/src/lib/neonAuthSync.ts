@@ -28,6 +28,8 @@ export interface NeonUserSyncInput {
   avatar?: string | null
   isActive: boolean
   passwordHash: string
+  /** Set only when an OTP proved control of the mailbox; null/undefined = unverified. */
+  emailVerifiedAt?: Date | null
   schoolId?: string | null
   createdAt?: Date | null
   updatedAt?: Date | null
@@ -87,12 +89,16 @@ export async function syncUserToNeonAuth(
       [emailLower, user.id]
     ).catch(() => {})
 
+    // emailVerified mirrors the app's own proof flag — never assumed true.
+    const emailVerified = Boolean(user.emailVerifiedAt)
+
     await pool.query(
       `INSERT INTO neon_auth.user ("id", "name", "email", "emailVerified", "image", "role", "banned", "createdAt", "updatedAt")
-       VALUES ($1::uuid, $2, $3, true, $4, $5, $6, $7, $8)
+       VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT ("id") DO UPDATE SET
          "name" = EXCLUDED."name",
          "email" = EXCLUDED."email",
+         "emailVerified" = EXCLUDED."emailVerified",
          "image" = COALESCE(EXCLUDED."image", neon_auth.user."image"),
          "role" = EXCLUDED."role",
          "banned" = EXCLUDED."banned",
@@ -101,6 +107,7 @@ export async function syncUserToNeonAuth(
         user.id,
         displayName,
         emailLower,
+        emailVerified,
         user.avatar || null,
         user.role,
         !user.isActive,
@@ -184,6 +191,7 @@ export async function syncAllAccountsToNeonAuth(
         avatar: true,
         isActive: true,
         passwordHash: true,
+        emailVerifiedAt: true,
         schoolId: true,
         createdAt: true,
         updatedAt: true,

@@ -15,12 +15,24 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
+/** Requests the code and drives the auto-fill path through /verify-otp. */
+async function verifyEmailCode() {
+  fireEvent.click(screen.getByRole('button', { name: /send code/i }))
+  await waitFor(() => {
+    expect(screen.getByText(/demo/i)).toBeInTheDocument()
+  })
+  fireEvent.click(screen.getByRole('button', { name: /auto fill/i }))
+  await waitFor(() => {
+    expect(screen.getByText(/email verified/i)).toBeInTheDocument()
+  })
+}
+
 describe('Super Admin Email and Password change in Settings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('allows super admin to update email with current password authentication', async () => {
+  it('requires a verified code for the new address before the super admin email changes', async () => {
     const onEmailUpdated = vi.fn()
 
     render(
@@ -32,32 +44,31 @@ describe('Super Admin Email and Password change in Settings', () => {
       />
     )
 
-    // Enter new email
     const emailInput = screen.getByPlaceholderText('new-email@example.com')
     fireEvent.change(emailInput, { target: { value: 'newadmin@edutech.bd' } })
 
-    // Enter current password
-    const passwordInput = screen.getByPlaceholderText('Enter current password to confirm')
-    fireEvent.change(passwordInput, { target: { value: 'CurrentSuperSecret123!' } })
-
-    // Save button should be enabled because current password is provided
+    // No current-password shortcut anymore — the button stays disabled until verified
+    expect(screen.queryByPlaceholderText('Enter current password to confirm')).not.toBeInTheDocument()
     const saveButton = screen.getByRole('button', { name: /Save New Email/i })
+    expect(saveButton).toBeDisabled()
+
+    await verifyEmailCode()
+
     expect(saveButton).not.toBeDisabled()
     fireEvent.click(saveButton)
 
     await waitFor(() => {
       expect(authApi.updateSuperAdmin).toHaveBeenCalledWith({
         email: 'newadmin@edutech.bd',
-        currentPassword: 'CurrentSuperSecret123!',
-        emailVerified: false,
-        verificationToken: undefined,
+        emailVerified: true,
+        verificationToken: 'tok',
       })
       expect(onEmailUpdated).toHaveBeenCalledWith('newadmin@edutech.bd')
       expect(screen.getByText(/Email updated successfully!/i)).toBeInTheDocument()
     })
   })
 
-  it('allows super admin to update password with previous password authentication', async () => {
+  it('requires an emailed code before the super admin password changes', async () => {
     render(
       <ChangePasswordTab
         isBn={false}
@@ -66,28 +77,29 @@ describe('Super Admin Email and Password change in Settings', () => {
       />
     )
 
-    // Fill current password
-    const currentPwInput = screen.getByPlaceholderText('Enter previous password')
-    fireEvent.change(currentPwInput, { target: { value: 'OldSuperSecret123!' } })
+    // The "enter previous password" path is gone
+    expect(screen.queryByPlaceholderText('Enter previous password')).not.toBeInTheDocument()
 
-    // Fill new password (min 8 chars)
-    const newPwInput = screen.getByPlaceholderText('New password (min 8 characters)')
-    fireEvent.change(newPwInput, { target: { value: 'NewSuperSecret456!' } })
+    const saveButton = screen.getByRole('button', { name: /Verify Email & Change Password/i })
+    expect(saveButton).toBeDisabled()
 
-    // Fill confirm password
-    const confirmPwInput = screen.getByPlaceholderText('Re-enter new password')
-    fireEvent.change(confirmPwInput, { target: { value: 'NewSuperSecret456!' } })
+    await verifyEmailCode()
 
-    const saveButton = screen.getByRole('button', { name: /Update Password/i })
+    fireEvent.change(screen.getByPlaceholderText('New password (min 8 characters)'), {
+      target: { value: 'NewSuperSecret456!' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Re-enter new password'), {
+      target: { value: 'NewSuperSecret456!' },
+    })
+
     expect(saveButton).not.toBeDisabled()
     fireEvent.click(saveButton)
 
     await waitFor(() => {
       expect(authApi.updateSuperAdmin).toHaveBeenCalledWith({
         password: 'NewSuperSecret456!',
-        currentPassword: 'OldSuperSecret123!',
-        emailVerified: false,
-        verificationToken: undefined,
+        emailVerified: true,
+        verificationToken: 'tok',
       })
       expect(screen.getByText(/Password changed successfully!/i)).toBeInTheDocument()
     })

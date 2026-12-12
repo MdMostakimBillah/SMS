@@ -60,6 +60,10 @@ export async function ensureDatabaseSchema(prisma: PrismaClient): Promise<void> 
         -- Per-account cross-device UI theme preferences
         ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "theme" TEXT;
         ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "theme_updated_at" DOUBLE PRECISION NOT NULL DEFAULT 0;
+
+        -- Proof that the account owner controls the mailbox (set only after an
+        -- OTP is verified). Mirrored to neon_auth.user."emailVerified".
+        ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "email_verified_at" TIMESTAMP;
       END $$;
     `)
     console.log('[schema] Schools table columns verified.')

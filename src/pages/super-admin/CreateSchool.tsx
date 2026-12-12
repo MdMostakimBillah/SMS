@@ -114,7 +114,6 @@ export default function CreateSchool() {
     error: emailError,
     sendOtp: sendNeonOtp,
     reset: resetEmailOtp,
-    markVerifiedDirectly,
   } = useNeonEmailOtp({
     email: form.adminEmail,
     purpose: 'registration',
@@ -459,19 +458,6 @@ export default function CreateSchool() {
                         />
                          {!emailVerified && (
                            <div className="flex gap-1.5 shrink-0">
-                             <button
-                               type="button"
-                               onClick={() => {
-                                 if (form.adminEmail.includes('@')) {
-                                   markVerifiedDirectly()
-                                 }
-                               }}
-                               disabled={!form.adminEmail.includes('@')}
-                               className="px-3 py-2.5 rounded-xl bg-[var(--green)]/10 hover:bg-[var(--green)]/20 text-[var(--green)] text-xs font-semibold cursor-pointer border border-[var(--green)]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                               title={isBn ? 'সরাসরি অনুমোদন করুন' : 'Verify directly without OTP'}
-                             >
-                               {isBn ? 'অনুমোদন' : 'Verify'}
-                             </button>
                              <button
                                type="button"
                                onClick={async () => {

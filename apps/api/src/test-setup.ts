@@ -17,3 +17,12 @@ process.env.NODE_ENV = 'test'
 // Assign explicit values (do not delete) so Prisma's implicit .env loader won't re-populate them.
 process.env.SUPER_ADMIN_EMAIL = ''
 process.env.SUPER_ADMIN_SECURITY_PIN = '849201'
+
+// Never send real mail from tests: a dev .env with live SMTP credentials would
+// make OTP endpoints actually deliver email and withhold the demo code echo
+// that tests rely on. mailer.ts reads these at import time (after this file).
+process.env.SMTP_USER = ''
+process.env.SMTP_PASS = ''
+process.env.GMAIL_USER = ''
+process.env.GMAIL_PASS = ''
+process.env.GMAIL_APP_PASSWORD = ''
