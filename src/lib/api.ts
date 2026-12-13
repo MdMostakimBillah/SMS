@@ -329,6 +329,7 @@ export const authApi = {
     apiRequest<{
       success: boolean
       emailSent?: boolean
+      emailError?: string
       message: string
       demoCode?: string
       code?: string

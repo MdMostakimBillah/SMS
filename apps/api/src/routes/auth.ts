@@ -2191,6 +2191,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         success: true,
         emailSent,
         message: emailSent ? 'Verification code sent to your email' : 'Verification code generated',
+        ...(mailResult.error ? { emailError: mailResult.error } : {}),
         ...(exposeDevOtp ? { code, verificationCode: code, demoCode: code } : {}),
       })
     } catch (err) {

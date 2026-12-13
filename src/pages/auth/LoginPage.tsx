@@ -201,10 +201,17 @@ export default function LoginPage() {
 
   const handleResendCode = async () => {
     const res = await authApi.sendLoginOtp(email, verificationToken)
-    if (res.emailSent !== false) {
-      setEmailSent(true)
-      setEmailDeliveryError(null)
+    if (res.emailSent === false) {
+      // Surface the delivery failure instead of reporting a false success.
+      throw new Error(
+        res.emailError ||
+          (isBn
+            ? 'সার্ভার থেকে যাচাইকরণ ইমেইল পাঠানো যায়নি। আবার চেষ্টা করুন।'
+            : 'Could not send the verification email from the server. Please try again.')
+      )
     }
+    setEmailSent(true)
+    setEmailDeliveryError(null)
   }
 
   const handleBackToCredentials = () => {

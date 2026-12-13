@@ -11,6 +11,11 @@ const pass = host.includes('gmail') || /^[a-z]{4}(\s+[a-z]{4}){3}$/i.test(rawPas
   : rawPass
 const from = (process.env.SMTP_FROM || (user ? `EduTech SMS <${user}>` : 'EduTech Security <noreply@edutech.local>')).trim()
 
+// Per-attempt budget. Two sequential attempts must stay under the 25s client fetch
+// timeout used by the login/verification requests, so each attempt gets ~10s.
+// Overridable via SMTP_TIMEOUT_MS for slow or rate-limited networks.
+const connectionTimeout = Number(process.env.SMTP_TIMEOUT_MS) || 10000
+
 function buildTransporter(targetPort: number): Transporter {
   return nodemailer.createTransport({
     host,
@@ -20,11 +25,51 @@ function buildTransporter(targetPort: number): Transporter {
     auth: { user, pass },
     // Force IPv4: cloud hosts (e.g. Render) frequently blackhole outbound IPv6 causing 8s+ stalls on Gmail AAAA records.
     family: 4,
-    connectionTimeout: 6000,
-    greetingTimeout: 6000,
-    socketTimeout: 8000,
+    connectionTimeout,
+    greetingTimeout: connectionTimeout,
+    socketTimeout: Math.round(connectionTimeout * 1.5),
   } as TransportOptions)
 }
+
+/** Short pause between attempts so a brief network blip can recover. */
+const RETRY_DELAY_MS = 400
+
+/** Error codes where retrying (or switching ports) can never succeed. */
+const PERMANENT_SMTP_CODES = new Set(['EAUTH', 'EENVELOPE', 'EMESSAGE'])
+
+/** Codes that indicate a transient network-level failure worth retrying. */
+const TRANSIENT_SMTP_CODES = new Set([
+  'ETIMEDOUT',
+  'ECONNECTION',
+  'ESOCKET',
+  'EDNS',
+  'EPIPE',
+  'ECONNRESET',
+  'ECONNREFUSED',
+])
+
+/**
+ * Distinguish transient network failures (safe to retry / switch ports) from
+ * permanent ones (bad credentials, rejected address) where retrying only
+ * burns the request timeout.
+ */
+function isTransientSmtpError(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : ''
+  if (code && PERMANENT_SMTP_CODES.has(code)) return false
+  if (code && TRANSIENT_SMTP_CODES.has(code)) return true
+
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase()
+  // SMTP auth/rejection replies (e.g. "535-5.7.8 Username and Password not accepted")
+  if (/\b5\d\d\b|authentication|not accepted|policy/i.test(msg) && !/timeout|timed out/.test(msg)) {
+    return false
+  }
+  return /timeout|timed out|greeting|socket|connection|network|dns|econn|epipe/i.test(msg)
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 let transporter: Transporter | null = null
 let fallbackTransporter: Transporter | null = null
@@ -41,32 +86,78 @@ if (user && pass) {
   }
 }
 
-export function isSmtpConfigured(): boolean {
-  return Boolean(transporter && user && pass)
+export type EmailTransportType = 'webhook' | 'brevo' | 'resend' | 'smtp' | 'none'
+
+function getHttpsProviderConfig() {
+  return {
+    webhookUrl: (process.env.EMAIL_WEBHOOK_URL || '').trim(),
+    webhookSecret: (process.env.EMAIL_WEBHOOK_SECRET || '').trim(),
+    brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
+    resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
+    resendFrom: (process.env.RESEND_FROM || '').trim(),
+  }
 }
 
-export function getSmtpStatus(): { configured: boolean; host: string; port: number; user: string | null } {
+export function getActiveEmailTransport(): EmailTransportType {
+  const cfg = getHttpsProviderConfig()
+  if (cfg.webhookUrl) return 'webhook'
+  if (cfg.brevoApiKey) return 'brevo'
+  if (cfg.resendApiKey) return 'resend'
+  if (transporter && user && pass) return 'smtp'
+  return 'none'
+}
+
+export function parseSenderAddress(rawFrom: string): { name: string; email: string } {
+  const match = rawFrom.match(/^\s*"?([^"<]+?)"?\s*<([^>]+)>\s*$/)
+  if (match) {
+    return { name: match[1].trim() || 'EduTech SMS', email: match[2].trim() }
+  }
+  return { name: 'EduTech SMS', email: rawFrom.trim() }
+}
+
+export function isSmtpConfigured(): boolean {
+  return getActiveEmailTransport() !== 'none'
+}
+
+export function getSmtpStatus(): {
+  configured: boolean
+  transport: EmailTransportType
+  host: string
+  port: number
+  user: string | null
+} {
+  const transport = getActiveEmailTransport()
   return {
-    configured: isSmtpConfigured(),
-    host,
-    port: configuredPort,
+    configured: transport !== 'none',
+    transport,
+    host: transport === 'smtp' ? host : `https (${transport})`,
+    port: transport === 'smtp' ? configuredPort : 443,
     user: user ? user.replace(/^(..).*(@.*)$/, '$1***$2') : null,
   }
 }
 
-export async function verifySmtpConnection(): Promise<{ ok: boolean; portUsed?: number; error?: string }> {
+export async function verifySmtpConnection(): Promise<{
+  ok: boolean
+  transport?: EmailTransportType
+  portUsed?: number
+  error?: string
+}> {
+  const transport = getActiveEmailTransport()
+  if (transport === 'webhook' || transport === 'brevo' || transport === 'resend') {
+    return { ok: true, transport, portUsed: 443 }
+  }
   if (!transporter) {
-    return { ok: false, error: 'SMTP_USER / SMTP_PASS not configured' }
+    return { ok: false, error: 'No email transport configured (set BREVO_API_KEY, RESEND_API_KEY, EMAIL_WEBHOOK_URL, or SMTP_USER/SMTP_PASS)' }
   }
   try {
     await transporter.verify()
-    return { ok: true, portUsed: configuredPort }
+    return { ok: true, transport: 'smtp', portUsed: configuredPort }
   } catch (primaryErr) {
     const primaryMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
     if (fallbackTransporter && alternatePort) {
       try {
         await fallbackTransporter.verify()
-        return { ok: true, portUsed: alternatePort }
+        return { ok: true, transport: 'smtp', portUsed: alternatePort }
       } catch (fallbackErr) {
         const fbMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
         return { ok: false, error: `${configuredPort}: ${primaryMsg} | ${alternatePort}: ${fbMsg}` }
@@ -120,27 +211,142 @@ function renderSecurityEmailHtml(heading: string, bodyBlock: string, footer: str
   `
 }
 
-async function sendMailWithFallback(mail: SendMailOptions): Promise<{ sent: boolean; error?: string }> {
-  if (!transporter) {
-    return { sent: false, error: 'SMTP_USER / SMTP_PASS not configured on server' }
-  }
+async function postEmailJson(
+  url: string,
+  headers: Record<string, string>,
+  payload: Record<string, unknown>,
+  providerLabel: string
+): Promise<{ sent: boolean; error?: string }> {
   try {
-    await transporter.sendMail(mail)
-    return { sent: true }
-  } catch (primaryErr) {
-    const primaryMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
-    if (fallbackTransporter && alternatePort) {
-      try {
-        await fallbackTransporter.sendMail(mail)
-        return { sent: true }
-      } catch (fallbackErr) {
-        const fbMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
-        console.error('[mailer] Primary & fallback SMTP failed:', primaryMsg, '|', fbMsg)
-        return { sent: false, error: `${configuredPort}: ${primaryMsg} | ${alternatePort}: ${fbMsg}` }
-      }
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
+    })
+    if (res.ok) {
+      return { sent: true }
     }
-    console.error('[mailer] Failed to send email:', primaryMsg)
-    return { sent: false, error: primaryMsg }
+    const errText = await res.text().catch(() => res.statusText)
+    console.error(`[mailer] ${providerLabel} HTTP ${res.status} error:`, errText.slice(0, 300))
+    return { sent: false, error: `${providerLabel} HTTP ${res.status}: ${errText.slice(0, 140)}` }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    console.error(`[mailer] ${providerLabel} request failed:`, msg)
+    return { sent: false, error: `${providerLabel}: ${msg}` }
+  }
+}
+
+async function sendViaHttpsProvider(mail: SendMailOptions): Promise<{ sent: boolean; error?: string } | null> {
+  const cfg = getHttpsProviderConfig()
+  const toAddr = Array.isArray(mail.to) ? mail.to.map(String).join(', ') : String(mail.to || '')
+  const subject = String(mail.subject || '')
+  const text = String(mail.text || '')
+  const html = String(mail.html || text)
+  const sender = parseSenderAddress(String(mail.from || from))
+
+  if (cfg.webhookUrl) {
+    return postEmailJson(
+      cfg.webhookUrl,
+      cfg.webhookSecret ? { 'x-webhook-secret': cfg.webhookSecret } : {},
+      {
+        to: toAddr,
+        subject,
+        text,
+        html,
+        from: String(mail.from || from),
+        ...(cfg.webhookSecret ? { secret: cfg.webhookSecret } : {}),
+      },
+      'EMAIL_WEBHOOK'
+    )
+  }
+
+  if (cfg.brevoApiKey) {
+    return postEmailJson(
+      'https://api.brevo.com/v3/smtp/email',
+      { 'api-key': cfg.brevoApiKey, Accept: 'application/json' },
+      {
+        sender: { name: sender.name, email: sender.email },
+        to: [{ email: toAddr }],
+        subject,
+        htmlContent: html,
+        textContent: text,
+      },
+      'Brevo'
+    )
+  }
+
+  if (cfg.resendApiKey) {
+    const resendSender = cfg.resendFrom || (sender.email.endsWith('.local') ? 'EduTech SMS <onboarding@resend.dev>' : String(mail.from || from))
+    return postEmailJson(
+      'https://api.resend.com/emails',
+      { Authorization: `Bearer ${cfg.resendApiKey}` },
+      {
+        from: resendSender,
+        to: [toAddr],
+        subject,
+        html,
+        text,
+      },
+      'Resend'
+    )
+  }
+
+  return null
+}
+
+async function sendMailWithFallback(mail: SendMailOptions): Promise<{ sent: boolean; error?: string }> {
+  // Use HTTPS (port 443) API/webhook transport first if configured — Render Free tier blocks outbound SMTP 25/465/587.
+  const httpsAttempt = await sendViaHttpsProvider(mail)
+  if (httpsAttempt) {
+    if (httpsAttempt.sent || !transporter) {
+      return httpsAttempt
+    }
+  }
+
+  if (!transporter) {
+    return {
+      sent: false,
+      error: 'No email transport configured (set BREVO_API_KEY, RESEND_API_KEY, EMAIL_WEBHOOK_URL, or SMTP_USER/SMTP_PASS)',
+    }
+  }
+
+  // Attempt plan: primary port first, then the alternate port for Gmail.
+  // Single-port providers get one retry on a freshly built transporter instead,
+  // so a transient blip does not fail the whole verification challenge.
+  const attempts: Array<{ port: number; send: () => Promise<unknown> }> = [
+    { port: configuredPort, send: () => transporter!.sendMail(mail) },
+  ]
+  if (fallbackTransporter && alternatePort) {
+    attempts.push({ port: alternatePort, send: () => fallbackTransporter!.sendMail(mail) })
+  } else {
+    attempts.push({ port: configuredPort, send: () => buildTransporter(configuredPort).sendMail(mail) })
+  }
+
+  const errors: string[] = []
+  for (let i = 0; i < attempts.length; i++) {
+    const attempt = attempts[i]
+    try {
+      await attempt.send()
+      if (i > 0) console.log(`[mailer] Delivered via port ${attempt.port} after earlier failure`)
+      return { sent: true }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      errors.push(`${attempt.port}: ${msg}`)
+      console.error(`[mailer] Send attempt ${i + 1}/${attempts.length} (port ${attempt.port}) failed:`, msg)
+      // Bad credentials / rejected message: the other port will fail the same way.
+      if (!isTransientSmtpError(err)) break
+    }
+    if (i < attempts.length - 1) await sleep(RETRY_DELAY_MS)
+  }
+
+  const combined = errors.join(' | ')
+  const timedOut = /timeout/i.test(combined)
+  return {
+    sent: false,
+    error: timedOut
+      ? `${combined} (Render Free tier blocks outbound SMTP ports 465/587 — set BREVO_API_KEY, RESEND_API_KEY, or EMAIL_WEBHOOK_URL over HTTPS 443)`
+      : combined,
   }
 }
 
