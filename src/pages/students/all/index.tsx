@@ -267,16 +267,16 @@ export default function AllStudentsPage() {
 
   const statusBadge = (st: string, active?: boolean) => {
     const m: Record<string, { b: string; c: string; l: string; lb: string }> = {
-      pending: { b: 'var(--amber-light)', c: 'var(--amber)', l: 'Pending', lb: 'অপেক্ষমান' },
-      approved: { b: 'var(--green-light)', c: 'var(--green)', l: 'Active', lb: 'সক্রিয়' },
-      rejected: { b: 'var(--red-light)', c: 'var(--red)', l: 'Rejected', lb: 'প্রত্যাখ্যাত' },
+      pending: { b: 'var(--bg-secondary)', c: 'var(--text-secondary)', l: 'Pending', lb: 'অপেক্ষমান' },
+      approved: { b: 'var(--brand-light)', c: 'var(--brand)', l: 'Active', lb: 'সক্রিয়' },
+      rejected: { b: 'var(--bg-secondary)', c: 'var(--text-muted)', l: 'Rejected', lb: 'প্রত্যাখ্যাত' },
     }
     const x = m[st] || m.pending
     const inactive = st === 'approved' && active === false
     return (
       <span
         className="text-[0.625rem] font-semibold px-[0.4375rem] py-[0.125rem] rounded-[0.625rem] whitespace-nowrap"
-        style={{ background: inactive ? 'var(--red-light)' : x.b, color: inactive ? 'var(--red)' : x.c }}
+        style={{ background: inactive ? 'var(--bg-secondary)' : x.b, color: inactive ? 'var(--text-muted)' : x.c }}
       >
         {inactive ? (isBn ? 'নিষ্ক্রিয়' : 'Inactive') : isBn ? x.lb : x.l}
       </span>
@@ -351,8 +351,8 @@ export default function AllStudentsPage() {
                   <div className="flex gap-[0.3125rem] mt-1.5 flex-wrap">
                     {[
                       { t: `${classNameMap[viewSt.class] ? (isBn ? classNameMap[viewSt.class].bn : classNameMap[viewSt.class].en) : viewSt.class}-${viewSt.section}`, c: 'var(--brand)', b: 'var(--brand-light)' },
-                      { t: formatGender(viewSt.gender, isBn, true), c: isFemale(viewSt.gender) ? 'var(--purple)' : 'var(--teal)', b: isFemale(viewSt.gender) ? 'var(--purple-light)' : 'var(--teal-light)' },
-                      { t: viewSt.bloodGroup, c: 'var(--red)', b: 'var(--red-light)' },
+                      { t: formatGender(viewSt.gender, isBn, true), c: 'var(--text-secondary)', b: 'var(--bg-secondary)' },
+                      { t: viewSt.bloodGroup, c: 'var(--text-secondary)', b: 'var(--bg-secondary)' },
                     ]
                       .filter((x) => x.t)
                       .map((x, i) => (
@@ -398,7 +398,7 @@ export default function AllStudentsPage() {
                 onClick={() => {
                   printRawHTML(generateA4HTML(viewSt, isBn), 600)
                 }}
-                className="flex items-center gap-[0.3125rem] px-3.5 py-2 rounded-lg bg-[var(--red-light)] border border-[var(--red)] text-[var(--red)] text-[0.8125rem] font-medium cursor-pointer"
+                className="flex items-center gap-[0.3125rem] px-3.5 py-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-[0.8125rem] font-medium cursor-pointer"
               >
                 <FileText size={13} />
                 PDF
@@ -415,7 +415,7 @@ export default function AllStudentsPage() {
                     navigate(nav('/students/update'), { state: { studentId: viewSt.id } })
                     setViewSt(null)
                   }}
-                  className="flex items-center gap-[0.3125rem] px-3.5 py-2 rounded-lg bg-[var(--amber)] border-0 text-white text-[0.8125rem] font-medium cursor-pointer"
+                  className="flex items-center gap-[0.3125rem] px-3.5 py-2 rounded-lg bg-[var(--brand)] border-0 text-white text-[0.8125rem] font-medium cursor-pointer"
                 >
                   <Edit2 size={13} />
                   {isBn ? 'এডিট' : 'Edit'}
@@ -446,7 +446,7 @@ export default function AllStudentsPage() {
               {canEdit('students.all') && (
                 <button
                   onClick={() => navigate(nav('/students/update'))}
-                  className="flex items-center gap-[0.3125rem] px-3 py-2 rounded-[0.5625rem] bg-[var(--amber-light)] border border-[var(--amber)] text-[var(--amber)] text-[0.8125rem] cursor-pointer font-medium"
+                  className="flex items-center gap-[0.3125rem] px-3 py-2 rounded-[0.5625rem] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-[0.8125rem] cursor-pointer font-medium"
                 >
                   <Edit2 size={14} />
                   {!isMobile && (isBn ? 'আপডেট' : 'Update')}
@@ -455,7 +455,7 @@ export default function AllStudentsPage() {
               {canEdit('students.bulk-update') && (
                 <button
                   onClick={() => navigate(nav('/students/bulk-update'))}
-                  className="flex items-center gap-[0.3125rem] px-3 py-2 rounded-[0.5625rem] bg-[var(--green-light)] border border-[var(--green)] text-[var(--green)] text-[0.8125rem] cursor-pointer font-medium"
+                  className="flex items-center gap-[0.3125rem] px-3 py-2 rounded-[0.5625rem] bg-[var(--brand-light)] border border-[var(--brand)] text-[var(--brand)] text-[0.8125rem] cursor-pointer font-medium"
                 >
                   <Layers size={14} />
                   {!isMobile && (isBn ? 'বাল্ক আপডেট' : 'Bulk Update')}
@@ -474,12 +474,12 @@ export default function AllStudentsPage() {
           )}
           <div className="flex items-center gap-0.5 mt-1 overflow-x-auto">
             {[
-              { label: isBn ? 'মোট' : 'Total', value: stats.total, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
-              { label: isBn ? 'অনুমোদিত' : 'Approved', value: stats.approved, bg: 'var(--green-light)', color: 'var(--green)' },
-              { label: isBn ? 'অপেক্ষমান' : 'Pending', value: stats.pending, bg: 'var(--amber-light)', color: 'var(--amber)' },
-              { label: isBn ? 'প্রত্যাখ্যাত' : 'Rejected', value: stats.rejected, bg: 'var(--red-light)', color: 'var(--red)' },
-              { label: isBn ? 'ছেলে' : 'Male', value: stats.male, bg: 'var(--teal-light)', color: 'var(--teal)' },
-              { label: isBn ? 'মেয়ে' : 'Female', value: stats.female, bg: 'var(--purple-light)', color: 'var(--purple)' },
+              { label: isBn ? 'মোট' : 'Total', value: stats.total, bg: 'var(--brand-light)', color: 'var(--brand)' },
+              { label: isBn ? 'অনুমোদিত' : 'Approved', value: stats.approved, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
+              { label: isBn ? 'অপেক্ষমান' : 'Pending', value: stats.pending, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
+              { label: isBn ? 'প্রত্যাখ্যাত' : 'Rejected', value: stats.rejected, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
+              { label: isBn ? 'ছেলে' : 'Male', value: stats.male, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
+              { label: isBn ? 'মেয়ে' : 'Female', value: stats.female, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
             ].map((s) => (
               <span
                 key={s.label}
@@ -640,7 +640,7 @@ export default function AllStudentsPage() {
             {hasFilter && (
               <button
                 onClick={clearFilters}
-                className="flex items-center gap-[0.3125rem] px-2.5 py-1 rounded-md bg-[var(--red-light)] border border-[var(--red)] text-[var(--red)] text-[0.6875rem] cursor-pointer mt-2"
+                className="flex items-center gap-[0.3125rem] px-2.5 py-1 rounded-md bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-secondary)] text-[0.6875rem] cursor-pointer mt-2"
               >
                 <X size={11} />
                 {isBn ? 'ফিল্টার সরান' : 'Clear Filters'}
@@ -720,10 +720,10 @@ export default function AllStudentsPage() {
                         fontFamily: 'inherit',
                         textAlign: 'left',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--green-light)')}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--brand-light)')}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
-                      <FileSpreadsheet size={14} style={{ color: 'var(--green)' }} />
+                      <FileSpreadsheet size={14} style={{ color: 'var(--brand)' }} />
                       {isBn ? 'এক্সেল ডাউনলোড' : 'Download Excel'}
                     </button>
                   )}
@@ -750,10 +750,10 @@ export default function AllStudentsPage() {
                           fontFamily: 'inherit',
                           textAlign: 'left',
                         }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--red-light)')}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--brand-light)')}
                         onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                       >
-                        <FileText size={14} style={{ color: 'var(--red)' }} />
+                        <FileText size={14} style={{ color: 'var(--brand)' }} />
                         {isBn ? 'পিডিএফ ডাউনলোড' : 'Download PDF'}
                       </button>
                     </>
@@ -854,7 +854,7 @@ export default function AllStudentsPage() {
                     key={s.id}
                     className="border-b border-[var(--border)] group"
                     style={{
-                      background: selected.includes(s.id) ? 'rgba(99,102,241,0.04)' : s.active === false ? 'rgba(239,68,68,0.04)' : undefined,
+                      background: selected.includes(s.id) ? 'var(--brand-light)' : s.active === false ? 'var(--bg-secondary)' : undefined,
                       opacity: s.active === false ? 0.6 : 1,
                     }}
                   >
@@ -898,14 +898,14 @@ export default function AllStudentsPage() {
                       <span
                         className="text-[0.625rem] px-[0.375rem] py-[0.125rem] rounded-[0.3125rem] font-medium"
                         style={{
-                          background: isFemale(s.gender) ? 'var(--purple-light)' : 'var(--teal-light)',
-                          color: isFemale(s.gender) ? 'var(--purple)' : 'var(--teal)',
+                          background: 'var(--bg-secondary)',
+                          color: 'var(--text-secondary)',
                         }}
                       >
                         {formatGender(s.gender, isBn, true)}
                       </span>
                     </td>
-                    <td className="p-2 text-[0.6875rem] text-[var(--red)] font-medium">{s.bloodGroup || '—'}</td>
+                    <td className="p-2 text-[0.6875rem] text-[var(--text-secondary)] font-medium">{s.bloodGroup || '—'}</td>
                     <td className="p-2 text-[var(--text-secondary)] font-mono text-[0.6875rem]">{s.phone}</td>
                     <td className="p-2 text-[var(--text-secondary)] font-mono text-[0.6875rem]">{s.fatherPhone}</td>
                     <td className="p-2 text-[var(--text-secondary)] text-[0.6875rem]">{s.district || '—'}</td>
@@ -923,7 +923,7 @@ export default function AllStudentsPage() {
                           <button
                             onClick={() => navigate(nav('/students/update'), { state: { studentId: s.id } })}
                             title="Edit"
-                            className="w-[1.625rem] h-[1.625rem] rounded-[0.375rem] bg-[var(--amber-light)] border-0 cursor-pointer flex items-center justify-center text-[var(--amber)]"
+                            className="w-[1.625rem] h-[1.625rem] rounded-[0.375rem] bg-[var(--bg-secondary)] border border-[var(--border)] cursor-pointer flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--brand)] hover:border-[var(--brand)]"
                           >
                             <Edit2 size={12} />
                           </button>
@@ -932,10 +932,10 @@ export default function AllStudentsPage() {
                           <button
                             onClick={() => s.active === false ? setReactivateTarget(s) : setInactiveTarget(s)}
                             title={s.active === false ? 'Reactivate' : 'Inactive'}
-                            className={`w-[1.625rem] h-[1.625rem] rounded-[0.375rem] border-0 cursor-pointer flex items-center justify-center ${
+                            className={`w-[1.625rem] h-[1.625rem] rounded-[0.375rem] bg-[var(--bg-secondary)] border border-[var(--border)] cursor-pointer flex items-center justify-center text-[var(--text-secondary)] ${
                               s.active === false
-                                ? 'bg-[var(--green-light)] text-[var(--green)]'
-                                : 'bg-[var(--red-light)] text-[var(--red)]'
+                                ? 'hover:text-[var(--brand)] hover:border-[var(--brand)]'
+                                : 'hover:text-[var(--red)] hover:border-[var(--red)]'
                             }`}
                           >
                             {s.active === false ? <UserCheck size={12} /> : <UserX size={12} />}

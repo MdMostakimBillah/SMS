@@ -29,7 +29,7 @@ import { useTeacherStore } from '@/store/teacherStore'
 import { useClassStore } from '@/store/classStore'
 import { useAuth } from '@/contexts/AuthContext'
 import { teachersApi } from '@/lib/api'
-import { isFemale, matchesGender, formatGender } from '@/lib/gender'
+import { matchesGender, formatGender } from '@/lib/gender'
 import { isLocalComputerMode } from '@/lib/storageMode'
 import { apiErrorMessage } from '@/lib/teacherMappers'
 import { flushPendingWrites } from '@/lib/storage'
@@ -233,9 +233,9 @@ export default function AllTeachersPage() {
 
   const statusBadge = (st: TeacherStatus) => {
     const m: Record<TeacherStatus, { b: string; c: string; l: string; lb: string }> = {
-      active: { b: 'var(--green-light)', c: 'var(--green)', l: 'Active', lb: 'সক্রিয়' },
-      inactive: { b: 'var(--red-light)', c: 'var(--red)', l: 'Inactive', lb: 'নিষ্ক্রিয়' },
-      'on-leave': { b: 'var(--amber-light)', c: 'var(--amber)', l: 'On Leave', lb: 'ছুটিতে' },
+      active: { b: 'var(--brand-light)', c: 'var(--brand)', l: 'Active', lb: 'সক্রিয়' },
+      inactive: { b: 'var(--bg-secondary)', c: 'var(--text-muted)', l: 'Inactive', lb: 'নিষ্ক্রিয়' },
+      'on-leave': { b: 'var(--bg-secondary)', c: 'var(--text-secondary)', l: 'On Leave', lb: 'ছুটিতে' },
     }
     const x = m[st]
     return (
@@ -428,13 +428,13 @@ ${photoHtml}
                   <div className="flex gap-[0.3125rem] mt-1.5 flex-wrap">
                     {[
                       { t: getDeptName(viewT.departmentId), c: 'var(--brand)', b: 'var(--brand-light)' },
-                      { t: viewT.designation, c: 'var(--teal)', b: 'var(--teal-light)' },
+                      { t: viewT.designation, c: 'var(--text-secondary)', b: 'var(--bg-secondary)' },
                       {
                         t: formatGender(viewT.gender, isBn, false),
-                        c: isFemale(viewT.gender) ? 'var(--purple)' : 'var(--teal)',
-                        b: isFemale(viewT.gender) ? 'var(--purple-light)' : 'var(--teal-light)',
+                        c: 'var(--text-secondary)',
+                        b: 'var(--bg-secondary)',
                       },
-                      { t: viewT.bloodGroup, c: 'var(--red)', b: 'var(--red-light)' },
+                      { t: viewT.bloodGroup, c: 'var(--text-secondary)', b: 'var(--bg-secondary)' },
                     ]
                       .filter((x) => x.t)
                       .map((x, i) => (
@@ -499,7 +499,7 @@ ${photoHtml}
             <div className="flex gap-2 justify-end flex-wrap px-[1.125rem] py-3 border-t border-[var(--border)]">
               <button
                 onClick={() => downloadSinglePDF(viewT)}
-                className="flex items-center gap-[0.3125rem] px-3.5 py-2 rounded-lg bg-[var(--red-light)] border border-[var(--red)] text-[var(--red)] text-[0.8125rem] font-medium cursor-pointer"
+                className="flex items-center gap-[0.3125rem] px-3.5 py-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] text-[0.8125rem] font-medium cursor-pointer"
               >
                 <FileText size={13} />
                 PDF
@@ -516,7 +516,7 @@ ${photoHtml}
                     navigate(nav(`/teachers/edit/${viewT.id}`))
                     setViewT(null)
                   }}
-                  className="flex items-center gap-[0.3125rem] px-3.5 py-2 rounded-lg bg-[var(--amber)] border-0 text-white text-[0.8125rem] font-medium cursor-pointer"
+                  className="flex items-center gap-[0.3125rem] px-3.5 py-2 rounded-lg bg-[var(--brand)] border-0 text-white text-[0.8125rem] font-medium cursor-pointer"
                 >
                   <Edit2 size={13} />
                   {isBn ? 'এডিট' : 'Edit'}
@@ -583,10 +583,10 @@ ${photoHtml}
             </h1>
             <div className="flex flex-wrap gap-1.5 mt-1.5">
               {[
-                { label: isBn ? 'মোট' : 'Total', value: stats.total, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
-                { label: isBn ? 'সক্রিয়' : 'Active', value: stats.active, bg: 'var(--green-light)', color: 'var(--green)' },
-                { label: isBn ? 'নিষ্ক্রিয়' : 'Inactive', value: stats.inactive, bg: 'var(--red-light)', color: 'var(--red)' },
-                { label: isBn ? 'ছুটিতে' : 'On Leave', value: stats.onLeave, bg: 'var(--amber-light)', color: 'var(--amber)' },
+                { label: isBn ? 'মোট' : 'Total', value: stats.total, bg: 'var(--brand-light)', color: 'var(--brand)' },
+                { label: isBn ? 'সক্রিয়' : 'Active', value: stats.active, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
+                { label: isBn ? 'নিষ্ক্রিয়' : 'Inactive', value: stats.inactive, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
+                { label: isBn ? 'ছুটিতে' : 'On Leave', value: stats.onLeave, bg: 'var(--bg-secondary)', color: 'var(--text-secondary)' },
               ].map((s) => (
                 <span
                   key={s.label}
@@ -602,7 +602,7 @@ ${photoHtml}
           {canCreate('teachers.add') && canWriteTeachers && (
             <button
               onClick={() => navigate(nav('/teachers/add'))}
-              className="flex items-center gap-[0.3125rem] px-3.5 py-2 rounded-[0.5625rem] bg-[var(--teal-light)] border border-[var(--teal)] text-[var(--teal)] text-[0.8125rem] cursor-pointer font-medium"
+              className="flex items-center gap-[0.3125rem] px-3.5 py-2 rounded-[0.5625rem] bg-[var(--brand-light)] border border-[var(--brand)] text-[var(--brand)] text-[0.8125rem] cursor-pointer font-medium"
             >
               <UserPlus size={14} />
               {isBn ? 'নতুন যোগ করুন' : 'Add Teacher'}
@@ -706,7 +706,7 @@ ${photoHtml}
             {hasFilter && (
               <button
                 onClick={clearFilters}
-                className="flex items-center gap-[0.3125rem] px-2.5 py-1 rounded-md bg-[var(--red-light)] border border-[var(--red)] text-[var(--red)] text-[0.6875rem] cursor-pointer mt-2"
+                className="flex items-center gap-[0.3125rem] px-2.5 py-1 rounded-md bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-secondary)] text-[0.6875rem] cursor-pointer mt-2"
               >
                 <X size={11} />
                 {isBn ? 'ফিল্টার সরান' : 'Clear Filters'}
@@ -784,10 +784,10 @@ ${photoHtml}
                       fontFamily: 'inherit',
                       textAlign: 'left',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--green-light)')}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--brand-light)')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
-                    <FileSpreadsheet size={14} style={{ color: 'var(--green)' }} />
+                    <FileSpreadsheet size={14} style={{ color: 'var(--brand)' }} />
                     {isBn ? 'এক্সেল ডাউনলোড' : 'Download Excel'}
                   </button>
                   <div style={{ height: '1px', background: 'var(--border)', margin: '0 0.5rem' }} />
@@ -810,10 +810,10 @@ ${photoHtml}
                       fontFamily: 'inherit',
                       textAlign: 'left',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--amber-light)')}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--brand-light)')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
-                    <FileJson size={14} style={{ color: 'var(--amber)' }} />
+                    <FileJson size={14} style={{ color: 'var(--brand)' }} />
                     {isBn ? 'JSON ব্যাকআপ (লোকাল পিসি)' : 'JSON Backup (Local PC)'}
                   </button>
                   <div style={{ height: '1px', background: 'var(--border)', margin: '0 0.5rem' }} />
@@ -836,10 +836,10 @@ ${photoHtml}
                       fontFamily: 'inherit',
                       textAlign: 'left',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--red-light)')}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--brand-light)')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
-                    <FileText size={14} style={{ color: 'var(--red)' }} />
+                    <FileText size={14} style={{ color: 'var(--brand)' }} />
                     {isBn ? 'পিডিএফ ডাউনলোড' : 'Download PDF'}
                   </button>
                 </div>
@@ -920,7 +920,7 @@ ${photoHtml}
                   <tr
                     key={t.id}
                     className="border-b border-[var(--border)] group"
-                    style={{ background: selected.includes(t.id) ? 'rgba(99,102,241,0.04)' : undefined }}
+                    style={{ background: selected.includes(t.id) ? 'var(--brand-light)' : undefined }}
                   >
                     <td className="p-2.5" style={sc('0')}>
                      <ModernCheckbox checked={selected.includes(t.id)} onChange={() => toggleOne(t.id)} color="brand" size="xs" />
@@ -958,14 +958,14 @@ ${photoHtml}
                       <span
                         className="text-[0.625rem] px-[0.375rem] py-[0.125rem] rounded-[0.3125rem] font-medium"
                         style={{
-                          background: isFemale(t.gender) ? 'var(--purple-light)' : 'var(--teal-light)',
-                          color: isFemale(t.gender) ? 'var(--purple)' : 'var(--teal)',
+                          background: 'var(--bg-secondary)',
+                          color: 'var(--text-secondary)',
                         }}
                       >
                         {formatGender(t.gender, isBn, false)}
                       </span>
                     </td>
-                    <td className="p-2 text-[0.6875rem] text-[var(--red)] font-medium">{t.bloodGroup || '—'}</td>
+                    <td className="p-2 text-[0.6875rem] text-[var(--text-secondary)] font-medium">{t.bloodGroup || '—'}</td>
                     <td className="p-2 text-[var(--text-secondary)] font-mono text-[0.6875rem]">{t.phone}</td>
                     <td className="p-2 text-[var(--text-secondary)] text-[0.6875rem]">{t.inTime || '—'}</td>
                     <td className="p-2 text-[var(--text-secondary)] text-[0.6875rem]">{t.outTime || '—'}</td>
@@ -985,7 +985,7 @@ ${photoHtml}
                           <button
                             onClick={() => navigate(nav(`/teachers/edit/${t.id}`))}
                             title="Edit"
-                            className="w-[1.625rem] h-[1.625rem] rounded-[0.375rem] bg-[var(--amber-light)] border-0 cursor-pointer flex items-center justify-center text-[var(--amber)]"
+                            className="w-[1.625rem] h-[1.625rem] rounded-[0.375rem] bg-[var(--bg-secondary)] border border-[var(--border)] cursor-pointer flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--brand)] hover:border-[var(--brand)]"
                           >
                             <Edit2 size={12} />
                           </button>
@@ -994,7 +994,7 @@ ${photoHtml}
                           <button
                             onClick={() => { setDelError(''); setDelConfirm(t.id) }}
                             title="Delete"
-                            className="w-[1.625rem] h-[1.625rem] rounded-[0.375rem] bg-[var(--red-light)] border-0 cursor-pointer flex items-center justify-center text-[var(--red)]"
+                            className="w-[1.625rem] h-[1.625rem] rounded-[0.375rem] bg-[var(--bg-secondary)] border border-[var(--border)] cursor-pointer flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--red-light)] hover:text-[var(--red)] hover:border-[var(--red)]"
                           >
                             <Trash2 size={12} />
                           </button>
@@ -1061,9 +1061,9 @@ ${photoHtml}
       )}
 
       {legacyTeachers.length > 0 && (
-        <div className="mt-3 bg-[var(--bg-primary)] border border-dashed border-[var(--amber)] rounded-[0.875rem] p-[0.875rem]">
+        <div className="mt-3 bg-[var(--bg-primary)] border border-dashed border-[var(--border-2)] rounded-[0.875rem] p-[0.875rem]">
           <div className="flex items-center gap-2 flex-wrap">
-            <AlertTriangle size={14} className="text-[var(--amber)]" />
+            <AlertTriangle size={14} className="text-[var(--text-secondary)]" />
             <span className="text-[0.8125rem] font-semibold text-[var(--text-primary)]">
               {isBn
                 ? `লোকাল রেকর্ড (সার্ভারে মাইগ্রেট করা হয়নি) — ${legacyTeachers.length} টি`
@@ -1078,7 +1078,7 @@ ${photoHtml}
           <ul className="flex flex-col gap-1">
             {legacyTeachers.slice(0, 100).map((t) => (
               <li key={t.id} className="flex items-center gap-2 text-[0.75rem] text-[var(--text-secondary)] flex-wrap">
-                <span className="font-mono text-[0.6875rem] text-[var(--amber)] bg-[var(--amber-light)] px-1.5 py-0.5 rounded">{t.id}</span>
+                <span className="font-mono text-[0.6875rem] text-[var(--brand)] bg-[var(--brand-light)] px-1.5 py-0.5 rounded">{t.id}</span>
                 <span className="font-medium text-[var(--text-primary)]">{isBn ? t.nameBn || t.nameEn : t.nameEn}</span>
                 <span>{t.phone || '—'}</span>
                 {statusBadge(t.status)}
