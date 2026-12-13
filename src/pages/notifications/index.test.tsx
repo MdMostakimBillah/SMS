@@ -306,9 +306,10 @@ describe('NotificationsPage', () => {
     // Click the notification card
     fireEvent.click(card!)
 
-    // Modal popup appears with action button rather than navigating immediately
-    expect(screen.getByText('Go to Page')).toBeTruthy()
-    expect(screen.getByText('/settings?panel=subscription-payment')).toBeTruthy()
+    // Modal popup appears with action link rather than navigating immediately
+    const goToPageBtn = screen.getByRole('button', { name: /go to page/i })
+    expect(goToPageBtn).toBeTruthy()
+    expect(goToPageBtn).toHaveAttribute('title', '/settings?panel=subscription-payment')
 
     // The notification is marked read
     expect(useNotificationStore.getState().notifications.find((n) => n.id === 'NTF-BILLING-LINK-TEST')?.read).toBe(true)
