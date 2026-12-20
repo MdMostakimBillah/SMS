@@ -33,7 +33,7 @@ import {
   syncUserToNeonAuth,
   upsertNeonVerification,
 } from '../lib/neonAuthSync.js'
-import { sendOtpEmail, sendOtpEmailDetailed, sendSecurityNotificationEmail } from '../lib/mailer.js'
+import { sendOtpEmailDetailed, sendSecurityNotificationEmail } from '../lib/mailer.js'
 import { timingSafeStringEqual } from '../lib/secretCrypto.js'
 import { RESERVED_LOGIN_PATHS, sealLoginPath, unsealLoginPath } from '../lib/loginPathCrypto.js'
 import { EnvIntegrityError, readEnvLoginPath, syncLoginPathToEnv } from '../lib/envLoginPathSync.js'
@@ -45,6 +45,7 @@ import {
   type EmployeeUserMeta,
 } from '../lib/employeeAuth.js'
 import { SCHOOL_AUTH_SELECT, asCleanString, doesUserBelongToInstitution } from '../lib/resolveSchool.js'
+import { ensureSuperAdmin, isDatabaseConnectivityError } from '../lib/ensureSuperAdmin.js'
 
 const NO_CONTROL_CHARS = /^[^\x00-\x1f\x7f]+$/
 const NO_NULL_BYTE = /^[^\x00]+$/
@@ -549,6 +550,14 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       const valid = timingSafeStringEqual(candidate, activePath)
       res.json({ valid })
     } catch (err) {
+      if (isDatabaseConnectivityError(err)) {
+        console.error('[auth] verify-login-path database unavailable:', err instanceof Error ? err.message : 'unknown')
+        return res.status(503).json({
+          valid: false,
+          error: 'Database is temporarily unavailable or waking up. Please try again shortly.',
+          code: 'DATABASE_UNAVAILABLE',
+        })
+      }
       console.error('[auth] verify-login-path error:', err instanceof Error ? err.message : 'unknown')
       res.status(500).json({ valid: false, error: 'Internal server error' })
     }
@@ -564,7 +573,25 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       const email = parsed.data.email.trim().toLowerCase()
       const requestedInstitution = asCleanString(parsed.data.institution)
 
-      const user = await findLoginUserWithEmployeeFallback(prisma, parsed.data.email, requestedInstitution)
+      let user = await findLoginUserWithEmployeeFallback(prisma, parsed.data.email, requestedInstitution)
+
+      // Lazy Super Admin recovery: if startup ran while Neon was sleeping/reset and zero
+      // super_admin users exist yet, bootstrap from env before password verification.
+      const envSuperAdminEmail = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase()
+      const envSuperAdminPass = (process.env.SUPER_ADMIN_PASSWORD || '').trim()
+      if (
+        !user &&
+        !requestedInstitution &&
+        envSuperAdminEmail &&
+        email === envSuperAdminEmail &&
+        envSuperAdminPass.length >= 12 &&
+        typeof prisma.user?.create === 'function'
+      ) {
+        const bootstrapped = await ensureSuperAdmin(prisma)
+        if (bootstrapped) {
+          user = await findLoginUserWithEmployeeFallback(prisma, parsed.data.email, requestedInstitution)
+        }
+      }
 
       // Always run a verification to avoid a timing side channel on account existence
       const passwordValid = await verify(user?.passwordHash ?? DUMMY_PASSWORD_HASH, parsed.data.password)
@@ -575,7 +602,6 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       }
 
       // If user is super_admin, verify email matches SUPER_ADMIN_EMAIL from .env if configured
-      const envSuperAdminEmail = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase()
       if (user.role === 'super_admin' && envSuperAdminEmail && user.email.toLowerCase() !== envSuperAdminEmail) {
         return res.status(401).json({ error: 'Invalid credentials' })
       }
@@ -862,6 +888,13 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({ error: 'Validation failed', details: err.errors })
+      }
+      if (isDatabaseConnectivityError(err)) {
+        console.error('[auth] login database unavailable:', err instanceof Error ? err.message : err)
+        return res.status(503).json({
+          error: 'Database is temporarily unavailable or waking up. Please try again in a few seconds.',
+          code: 'DATABASE_UNAVAILABLE',
+        })
       }
       console.error('[auth] login failed:', err instanceof Error ? err.message : err)
       res.status(500).json({ error: 'Internal server error' })
@@ -1213,14 +1246,33 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
           console.warn('[auth] neon_auth.verification send-verification-otp sync failed:', err)
         })
 
-        const emailSent = await sendOtpEmail(targetEmail, code, purpose).catch(() => false)
-        const isProd = process.env.NODE_ENV === 'production' && process.env.VITEST !== 'true'
+        const mailResult = await sendOtpEmailDetailed(targetEmail, code, purpose)
+        const emailSent = mailResult.sent
+        const isVitest = process.env.VITEST === 'true'
+        const isProd = process.env.NODE_ENV === 'production' && !isVitest
+        // Institution registration always requires actual email delivery outside automated tests
+        const requireEmailDelivery = isProd || (purpose === 'registration' && !isVitest)
 
-        if (isProd && !emailSent) {
+        if (requireEmailDelivery && !emailSent) {
           loginOtpStore.delete(storeKey)
           await deleteNeonVerification(storeKey).catch(() => {})
+          audit({
+            action: 'auth.verification_otp.sent',
+            actorId: req.userId,
+            actorRole: req.userRole,
+            outcome: 'failure',
+            detail: {
+              email: targetEmail,
+              purpose,
+              emailSent: false,
+              provider: 'neon_auth_verification',
+              ...(mailResult.error ? { emailError: mailResult.error } : {}),
+            },
+          })
           return res.status(503).json({
-            error: 'Failed to send verification email. Please verify SMTP settings or try again.',
+            error: mailResult.error
+              ? `Could not send verification email: ${mailResult.error}`
+              : 'Failed to send verification email. Please verify SMTP settings or try again.',
           })
         }
 
@@ -1228,15 +1280,22 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
           action: 'auth.verification_otp.sent',
           actorId: req.userId,
           actorRole: req.userRole,
-          outcome: 'success',
-          detail: { email: targetEmail, purpose, emailSent, provider: 'neon_auth_verification' },
+          outcome: emailSent ? 'success' : 'failure',
+          detail: {
+            email: targetEmail,
+            purpose,
+            emailSent,
+            provider: 'neon_auth_verification',
+            ...(mailResult.error ? { emailError: mailResult.error } : {}),
+          },
         })
 
-        const exposeDevOtp = !isProd && !emailSent
+        const exposeDevOtp = !requireEmailDelivery && !emailSent
         res.json({
           success: true,
           emailSent,
           message: emailSent ? 'Verification code sent to email' : 'Verification code generated',
+          ...(mailResult.error ? { emailError: mailResult.error } : {}),
           ...(exposeDevOtp ? { code, demoCode: code } : {}),
         })
       } catch (err) {
@@ -1984,19 +2043,39 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         console.warn('[auth] neon_auth.verification send-reset-otp fallback:', err)
       }
 
+      const mailResult = await sendOtpEmailDetailed(email, code, 'reset')
+      const emailSent = mailResult.sent
+      const isProd = process.env.NODE_ENV === 'production' && process.env.VITEST !== 'true'
+
       audit({
         action: 'auth.password_reset_otp.sent',
-        outcome: 'success',
-        detail: { email, isSuperAdmin },
+        outcome: emailSent ? 'success' : 'failure',
+        detail: {
+          email,
+          isSuperAdmin,
+          emailSent,
+          ...(mailResult.error ? { emailError: mailResult.error } : {}),
+        },
       })
 
-      const emailSent = await sendOtpEmail(email, code, 'reset').catch(() => false)
-      const exposeDevOtp = process.env.NODE_ENV !== 'production' && !emailSent
+      if (isProd && !emailSent) {
+        loginOtpStore.delete(`reset:${email}`)
+        await deleteNeonVerification(`reset:${email}`).catch(() => {})
+        return res.status(503).json({
+          error: mailResult.error
+            ? `Could not send verification email: ${mailResult.error}`
+            : 'Failed to send verification email. Please check SMTP configuration.',
+        })
+      }
+
+      const exposeDevOtp = !isProd && !emailSent
 
       res.json({
         success: true,
+        emailSent,
+        ...(mailResult.error ? { emailError: mailResult.error } : {}),
         ...(exposeDevOtp ? { code, demoCode: code } : {}),
-        message: 'Verification code generated',
+        message: emailSent ? 'Verification code sent to email' : 'Verification code generated',
       })
     } catch (err) {
       console.error('[auth] send-reset-otp failed:', err instanceof Error ? err.message : err)

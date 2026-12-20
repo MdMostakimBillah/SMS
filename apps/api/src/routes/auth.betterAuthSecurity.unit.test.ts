@@ -18,6 +18,8 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
   let prevPin: string | undefined
   let prevSuperEmail: string | undefined
 
+  let prevSuperPassword: string | undefined
+
   beforeAll(async () => {
     pwHash = await hash(PASSWORD, { algorithm: 2, memoryCost: 65536, timeCost: 3, parallelism: 1 })
   })
@@ -27,6 +29,7 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
     prevVitest = process.env.VITEST
     prevPin = process.env.SUPER_ADMIN_SECURITY_PIN
     prevSuperEmail = process.env.SUPER_ADMIN_EMAIL
+    prevSuperPassword = process.env.SUPER_ADMIN_PASSWORD
   })
 
   afterEach(() => {
@@ -34,6 +37,7 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
     process.env.VITEST = prevVitest
     process.env.SUPER_ADMIN_SECURITY_PIN = prevPin
     process.env.SUPER_ADMIN_EMAIL = prevSuperEmail
+    process.env.SUPER_ADMIN_PASSWORD = prevSuperPassword
   })
 
   function buildMocks() {
@@ -395,7 +399,19 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
       .send({ email: 'fresh-school@edutech.local', code, purpose: 'registration' })
     expect(replayVerify.status).toBe(400)
 
-    // production mode fails closed (503) if SMTP fails to deliver email
+    // non-test development mode also fails closed (503) for institution registration if email delivery fails
+    process.env.NODE_ENV = 'development'
+    process.env.VITEST = 'false'
+    const devFailRes = await request(app)
+      .post('/api/auth/send-verification-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'dev-school@edutech.local', purpose: 'registration' })
+    expect(devFailRes.status).toBe(503)
+    expect(devFailRes.body.code).toBeUndefined()
+    expect(devFailRes.body.demoCode).toBeUndefined()
+    expect(devFailRes.body.error).toMatch(/Could not send verification email/i)
+
+    // production mode fails closed (503) if SMTP fails to deliver email and surfaces delivery reason
     process.env.NODE_ENV = 'production'
     process.env.VITEST = 'false'
     const prodFailRes = await request(app)
@@ -403,6 +419,7 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
       .set('Origin', 'http://localhost:5173')
       .send({ email: 'prod-school@edutech.local', purpose: 'registration' })
     expect(prodFailRes.status).toBe(503)
+    expect(prodFailRes.body.error).toMatch(/Could not send verification email/i)
   })
 
   it('GET /api/auth/session returns 200 authenticated:false unauthenticated while GET /api/auth/me remains 401', async () => {
@@ -449,5 +466,83 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
       .send({ email: 'super@edutech.local', verificationToken: step1.body.verificationToken })
     expect(resendRes.status).toBe(503)
     expect(resendRes.body.error).toBeTruthy()
+  })
+
+  it('bootstraps missing super_admin lazily on login when DB has none and returns 503 when DB is unreachable', async () => {
+    process.env.SUPER_ADMIN_EMAIL = 'recovered-super@edutech.local'
+    process.env.SUPER_ADMIN_PASSWORD = PASSWORD
+
+    const emptyUsers = new Map<string, any>()
+    const schoolsList: any[] = []
+    const prismaRecoverMock = {
+      user: {
+        findUnique: async ({ where }: any) => emptyUsers.get(where?.email) ?? null,
+        findFirst: async ({ where }: any) => {
+          for (const u of emptyUsers.values()) {
+            if (where?.role && u.role !== where.role) continue
+            if (where?.email && u.email !== where.email) continue
+            return u
+          }
+          return null
+        },
+        create: async ({ data }: any) => {
+          const created = { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', ...data, school: null }
+          emptyUsers.set(created.email, created)
+          return created
+        },
+        update: async () => null,
+      },
+      teacher: { findFirst: async () => null },
+      school: {
+        findFirst: async () => schoolsList[0] ?? null,
+        create: async ({ data }: any) => {
+          const created = { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', ...data }
+          schoolsList.push(created)
+          return created
+        },
+      },
+      systemConfig: {
+        findUnique: async () => null,
+        upsert: async () => null,
+        deleteMany: async () => ({ count: 0 }),
+      },
+    } as unknown as PrismaClient
+
+    const recoverApp = express()
+    recoverApp.use(express.json())
+    recoverApp.use(cookieParser())
+    recoverApp.use('/api/auth', authRouter(prismaRecoverMock, JWT_SECRET, 'http://localhost:5173', null))
+
+    const recoverStep1 = await request(recoverApp)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'recovered-super@edutech.local', password: PASSWORD })
+    expect(recoverStep1.status).toBe(200)
+    expect(recoverStep1.body.requiresVerification).toBe(true)
+    expect(emptyUsers.has('recovered-super@edutech.local')).toBe(true)
+
+    const downPrisma = {
+      user: {
+        findUnique: async () => {
+          throw new Error("Can't reach database server at ep-test.neon.tech:5432")
+        },
+        findFirst: async () => {
+          throw new Error("Can't reach database server at ep-test.neon.tech:5432")
+        },
+      },
+      teacher: { findFirst: async () => null },
+    } as unknown as PrismaClient
+
+    const downApp = express()
+    downApp.use(express.json())
+    downApp.use(cookieParser())
+    downApp.use('/api/auth', authRouter(downPrisma, JWT_SECRET, 'http://localhost:5173', null))
+
+    const downRes = await request(downApp)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'recovered-super@edutech.local', password: PASSWORD })
+    expect(downRes.status).toBe(503)
+    expect(downRes.body.code).toBe('DATABASE_UNAVAILABLE')
   })
 })

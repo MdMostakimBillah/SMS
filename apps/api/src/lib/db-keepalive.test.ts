@@ -23,6 +23,28 @@ describe('DbKeepAlive', () => {
     vi.restoreAllMocks()
   })
 
+  it('defaults to disabled unless DB_KEEP_ALIVE is explicitly true outside test env', () => {
+    const prevNodeEnv = process.env.NODE_ENV
+    const prevKeepAlive = process.env.DB_KEEP_ALIVE
+    try {
+      process.env.NODE_ENV = 'production'
+      delete process.env.DB_KEEP_ALIVE
+      const defaultKA = new DbKeepAlive({ prisma: mockPrisma })
+      defaultKA.start()
+      expect(defaultKA.isRunning()).toBe(false)
+
+      process.env.DB_KEEP_ALIVE = 'true'
+      const optInKA = new DbKeepAlive({ prisma: mockPrisma })
+      optInKA.start()
+      expect(optInKA.isRunning()).toBe(true)
+      optInKA.stop()
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv
+      if (prevKeepAlive === undefined) delete process.env.DB_KEEP_ALIVE
+      else process.env.DB_KEEP_ALIVE = prevKeepAlive
+    }
+  })
+
   it('initializes with default options and starts/stops cleanly', () => {
     const keepAlive = new DbKeepAlive({
       prisma: mockPrisma,

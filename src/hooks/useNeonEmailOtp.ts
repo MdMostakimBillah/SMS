@@ -70,12 +70,19 @@ export function useNeonEmailOtp({ email, purpose, isBn = false, isSuperAdmin = f
           ? await authApi.sendResetOtp({ email: trimmed, isSuperAdmin })
           : await authApi.sendVerificationOtp({ email: trimmed, purpose })
 
+      const demo = res.demoCode || res.code || null
+      if (res.emailSent === false && !demo) {
+        setOtpSent(false)
+        setError(res.emailError || (isBn ? 'কোড পাঠানো সম্ভব হয়নি' : 'Failed to send verification code'))
+        return false
+      }
+
       setOtpSent(true)
       setIsVerified(false)
       setVerificationToken('')
       setEnteredOtpState('')
       setResendTimer(60)
-      setDemoCodeHint(res.demoCode || res.code || null)
+      setDemoCodeHint(demo)
       return true
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : null

@@ -316,7 +316,7 @@ export const authApi = {
     apiRequest<LoginAuthResponse>('/api/auth/login', {
       method: 'POST',
       body: { email, password, securityPin, verificationToken, ...(institution ? { institution } : {}) },
-      timeout: 25000,
+      timeout: 35000,
     }),
 
   setStaffPassword: (data: { staffId: string; password: string; name?: string; email?: string }) =>
@@ -341,17 +341,20 @@ export const authApi = {
     }),
 
   sendResetOtp: (data: { email: string; isSuperAdmin?: boolean }) =>
-    apiRequest<{ success: boolean; message: string; demoCode?: string; code?: string }>('/api/auth/send-reset-otp', {
+    apiRequest<{ success: boolean; emailSent?: boolean; emailError?: string; message: string; demoCode?: string; code?: string }>('/api/auth/send-reset-otp', {
       method: 'POST',
       body: data,
+      timeout: 25000,
     }),
 
   sendVerificationOtp: (data: { email: string; purpose: 'registration' | 'email_change' | 'password_change' }) =>
-    apiRequest<{ success: boolean; emailSent?: boolean; message: string; demoCode?: string; code?: string }>(
+    apiRequest<{ success: boolean; emailSent?: boolean; emailError?: string; message: string; demoCode?: string; code?: string }>(
       '/api/auth/send-verification-otp',
       {
         method: 'POST',
         body: data,
+        timeout: 25000,
+        useProviderCloud: data.purpose === 'registration',
       }
     ),
 
@@ -359,6 +362,7 @@ export const authApi = {
     apiRequest<{ success: boolean; verified: boolean; verificationToken: string }>('/api/auth/verify-otp', {
       method: 'POST',
       body: data,
+      useProviderCloud: data.purpose === 'registration',
     }),
 
 
@@ -445,7 +449,7 @@ export const authApi = {
     apiRequest<{ valid: boolean }>('/api/auth/verify-login-path', {
       method: 'POST',
       body: { path },
-      timeout: 25000,
+      timeout: 35000,
     }),
 
   getSuperAdminLoginPath: () =>
@@ -496,6 +500,7 @@ export const authApi = {
     return apiRequest<RegisterInstitutionResponse>('/api/auth/register-institution', {
       method: 'POST',
       body: payload,
+      useProviderCloud: true,
     })
   },
 
@@ -537,7 +542,9 @@ export const authApi = {
     const clean = slug.trim().toLowerCase()
     if (!clean || clean.length < 2) return false
     try {
-      const res = await apiRequest<{ available: boolean }>(`/api/schools/check-subdomain/${encodeURIComponent(clean)}`)
+      const res = await apiRequest<{ available: boolean }>(`/api/schools/check-subdomain/${encodeURIComponent(clean)}`, {
+        useProviderCloud: true,
+      })
       return !!res?.available
     } catch {
       try {

@@ -107,7 +107,6 @@ export default function InstitutionRegister() {
     isVerified: emailVerified,
     verificationToken,
     resendTimer,
-    demoCodeHint,
     error: emailError,
     setError: setEmailError,
     sendOtp: sendNeonOtp,
@@ -799,15 +798,6 @@ export default function InstitutionRegister() {
                         <p className="text-[0.75rem] text-[var(--text-muted)] text-center">
                           {isBn ? `${form.adminEmail}-এ ৬ ডিজিট কোড পাঠানো হয়েছে` : `A 6-digit code was sent to ${form.adminEmail}`}
                         </p>
-                        {demoCodeHint && (
-                          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[0.75rem] flex items-center justify-between">
-                            <span>{isBn ? 'ডেমো কোড:' : 'Demo code:'} <strong>{demoCodeHint}</strong></span>
-                            <button type="button" onClick={() => setEmailCodeInput(demoCodeHint)}
-                              className="px-2 py-0.5 rounded text-[0.6875rem] font-semibold bg-amber-500/20 border-none cursor-pointer">
-                              {isBn ? 'পূরণ' : 'Fill'}
-                            </button>
-                          </div>
-                        )}
                         <OtpInput length={6} value={emailCodeInput} onChange={setEmailCodeInput} isDark={isDark} />
                         {emailCodeInput.length < 6 && (
                           <p className="text-[0.75rem] text-[var(--text-muted)] text-center">

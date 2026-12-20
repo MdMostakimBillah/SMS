@@ -110,7 +110,6 @@ export default function CreateSchool() {
     isVerified: emailVerified,
     verificationToken,
     resendTimer,
-    demoCodeHint,
     error: emailError,
     sendOtp: sendNeonOtp,
     reset: resetEmailOtp,
@@ -487,15 +486,6 @@ export default function CreateSchool() {
                        <div>
                          <label className="block text-xs font-semibold text-[var(--text-primary)] mb-1">{isBn ? 'যাচাইকরণ কোড' : 'Verification Code'}</label>
                          <p className="text-[0.625rem] text-[var(--text-muted)] mb-2">{isBn ? `${form.adminEmail}-এ ৬-ডিজিট কোড পাঠানো হয়েছে` : `A 6-digit code was sent to ${form.adminEmail}`}</p>
-                         {demoCodeHint && (
-                           <div className="mb-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[0.6875rem] flex items-center justify-between">
-                             <span>{isBn ? 'ডেমো কোড:' : 'Demo code:'} <strong>{demoCodeHint}</strong></span>
-                             <button type="button" onClick={() => setEmailCodeInput(demoCodeHint)}
-                               className="px-2 py-0.5 rounded text-[0.625rem] font-semibold bg-amber-500/20 border-none cursor-pointer">
-                               {isBn ? 'পূরণ' : 'Fill'}
-                             </button>
-                           </div>
-                         )}
                          <OtpInput
                            length={6}
                            value={emailCodeInput}

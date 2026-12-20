@@ -63,9 +63,10 @@ export class DbKeepAlive {
 
     this.timeoutMs = options.timeoutMs ?? 10_000
 
+    // Opt-in only: keeping Neon awake 24/7 via DB_KEEP_ALIVE=true can exhaust Neon Free tier compute-hour quotas
     this.enabled =
       options.enabled ??
-      (process.env.DB_KEEP_ALIVE !== 'false' && process.env.NODE_ENV !== 'test')
+      (process.env.DB_KEEP_ALIVE === 'true' && process.env.NODE_ENV !== 'test')
 
     this.logVerbose =
       options.logVerbose ?? (process.env.DB_KEEP_ALIVE_VERBOSE === 'true')
