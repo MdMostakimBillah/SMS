@@ -23,26 +23,73 @@ describe('DbKeepAlive', () => {
     vi.restoreAllMocks()
   })
 
-  it('defaults to disabled unless DB_KEEP_ALIVE is explicitly true outside test env', () => {
+  it('defaults to office_hours mode outside test env and respects DB_KEEP_ALIVE overrides', () => {
     const prevNodeEnv = process.env.NODE_ENV
     const prevKeepAlive = process.env.DB_KEEP_ALIVE
     try {
       process.env.NODE_ENV = 'production'
       delete process.env.DB_KEEP_ALIVE
       const defaultKA = new DbKeepAlive({ prisma: mockPrisma })
+      expect(defaultKA.getMode()).toBe('office_hours')
       defaultKA.start()
-      expect(defaultKA.isRunning()).toBe(false)
+      expect(defaultKA.isRunning()).toBe(true)
+      defaultKA.stop()
+
+      process.env.DB_KEEP_ALIVE = 'false'
+      const offKA = new DbKeepAlive({ prisma: mockPrisma })
+      expect(offKA.getMode()).toBe('off')
+      offKA.start()
+      expect(offKA.isRunning()).toBe(false)
 
       process.env.DB_KEEP_ALIVE = 'true'
-      const optInKA = new DbKeepAlive({ prisma: mockPrisma })
-      optInKA.start()
-      expect(optInKA.isRunning()).toBe(true)
-      optInKA.stop()
+      const alwaysKA = new DbKeepAlive({ prisma: mockPrisma })
+      expect(alwaysKA.getMode()).toBe('always')
+      alwaysKA.start()
+      expect(alwaysKA.isRunning()).toBe(true)
+      alwaysKA.stop()
     } finally {
       process.env.NODE_ENV = prevNodeEnv
       if (prevKeepAlive === undefined) delete process.env.DB_KEEP_ALIVE
       else process.env.DB_KEEP_ALIVE = prevKeepAlive
     }
+  })
+
+  it('office_hours mode pings only during 08:00-18:00 Asia/Dhaka and allows sleep outside office hours', async () => {
+    const keepAlive = new DbKeepAlive({
+      prisma: mockPrisma,
+      mode: 'office_hours',
+      scheduleStartHour: 8,
+      scheduleEndHour: 18,
+      timeZone: 'Asia/Dhaka',
+      idleThresholdMs: 5_000,
+    })
+
+    // 08:05 Asia/Dhaka = 02:05 UTC (inside office hours)
+    const morningDhaka = new Date('2026-12-20T02:05:00.000Z')
+    vi.setSystemTime(morningDhaka)
+    keepAlive.recordActivity()
+    const afterIdleMorning = new Date(morningDhaka.getTime() + 6_000)
+    vi.setSystemTime(afterIdleMorning)
+    await keepAlive.tick(afterIdleMorning)
+    expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalledTimes(1)
+
+    // 17:59 Asia/Dhaka = 11:59 UTC (last minute of office hours -> pings)
+    const lateAfternoonDhaka = new Date('2026-12-20T11:59:00.000Z')
+    vi.setSystemTime(lateAfternoonDhaka)
+    await keepAlive.tick(lateAfternoonDhaka)
+    expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalledTimes(2)
+
+    // 18:01 Asia/Dhaka = 12:01 UTC (outside office hours -> no ping, Neon sleeps after 5m)
+    const eveningDhaka = new Date('2026-12-20T12:01:00.000Z')
+    vi.setSystemTime(eveningDhaka)
+    await keepAlive.tick(eveningDhaka)
+    expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalledTimes(2)
+
+    // 07:55 Asia/Dhaka = 01:55 UTC (before 8 AM -> no ping)
+    const preOpenDhaka = new Date('2026-12-21T01:55:00.000Z')
+    vi.setSystemTime(preOpenDhaka)
+    await keepAlive.tick(preOpenDhaka)
+    expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalledTimes(2)
   })
 
   it('initializes with default options and starts/stops cleanly', () => {
@@ -130,7 +177,7 @@ describe('DbKeepAlive', () => {
     expect(result.error).toContain('Connection reset by peer')
   })
 
-  it('middleware records activity on incoming request', () => {
+  it('middleware records API activity but ignores plain /health pings', () => {
     const keepAlive = new DbKeepAlive({ enabled: true })
     const initialTime = keepAlive.getLastActivity()
 
@@ -138,8 +185,14 @@ describe('DbKeepAlive', () => {
     const middleware = keepAlive.createActivityMiddleware()
     const next = vi.fn()
 
-    middleware({} as any, {} as any, next)
+    // Plain /health ping must NOT reset idle timer
+    middleware({ path: '/health', query: {} } as any, {} as any, next)
     expect(next).toHaveBeenCalledTimes(1)
+    expect(keepAlive.getLastActivity()).toBe(initialTime)
+
+    // Real DB-backed routes & /health?check=db DO reset idle timer
+    middleware({ path: '/api/students', query: {} } as any, {} as any, next)
+    expect(next).toHaveBeenCalledTimes(2)
     expect(keepAlive.getLastActivity()).toBeGreaterThan(initialTime)
   })
 })

@@ -2,6 +2,8 @@ import type { PrismaClient } from '@prisma/client'
 import type { Pool } from 'pg'
 import type { Request, Response, NextFunction } from 'express'
 
+export type DbKeepAliveMode = 'off' | 'always' | 'office_hours'
+
 export interface DbKeepAliveOptions {
   prisma?: PrismaClient
   pool?: Pool
@@ -22,10 +24,22 @@ export interface DbKeepAliveOptions {
    */
   timeoutMs?: number
   /**
-   * Whether keep-alive is active.
-   * Default: disabled (opt-in via DB_KEEP_ALIVE === 'true' outside test env) so Neon can auto-suspend when idle.
+   * Legacy boolean toggle: `true` enables `'always'` mode unless `mode` is provided; `false` forces `'off'`.
    */
   enabled?: boolean
+  /**
+   * Keep-alive schedule mode:
+   * - `'office_hours'` (default outside test): pings only during `[scheduleStartHour, scheduleEndHour)` in `timeZone`
+   * - `'always'`: pings 24/7
+   * - `'off'`: disabled (Neon sleeps after 5 minutes of inactivity)
+   */
+  mode?: DbKeepAliveMode
+  /** Inclusive start hour (0-23) for `'office_hours'` mode. Default: 8 (8:00 AM). */
+  scheduleStartHour?: number
+  /** Exclusive end hour (0-23) for `'office_hours'` mode. Default: 18 (6:00 PM). */
+  scheduleEndHour?: number
+  /** IANA timezone for `'office_hours'` mode. Default: `'Asia/Dhaka'`. */
+  timeZone?: string
   /**
    * Whether to log every heartbeat ping (default: false, logs only state changes & errors).
    */
@@ -38,6 +52,42 @@ export interface PingResult {
   error?: string
 }
 
+function parseHour(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n < 0 || n > 23) return fallback
+  return n
+}
+
+function resolveMode(options: DbKeepAliveOptions): DbKeepAliveMode {
+  if (options.mode) return options.mode
+  if (options.enabled === false) return 'off'
+  if (options.enabled === true) return 'always'
+  if (process.env.NODE_ENV === 'test') return 'off'
+
+  const raw = (process.env.DB_KEEP_ALIVE || '').trim().toLowerCase()
+  if (raw === 'false' || raw === 'off' || raw === '0') return 'off'
+  if (raw === 'true' || raw === 'always' || raw === '1') return 'always'
+  return 'office_hours'
+}
+
+export function getHourInTimeZone(date: Date, timeZone: string): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour: 'numeric',
+      hourCycle: 'h23',
+    }).formatToParts(date)
+    const hourVal = Number(parts.find((p) => p.type === 'hour')?.value)
+    if (Number.isFinite(hourVal)) {
+      return hourVal === 24 ? 0 : hourVal
+    }
+  } catch {
+    // Fallback to UTC hour if an invalid IANA timezone was configured
+  }
+  return date.getUTCHours()
+}
+
 export class DbKeepAlive {
   private timer: NodeJS.Timeout | null = null
   private lastActivityTimestamp = Date.now()
@@ -46,7 +96,11 @@ export class DbKeepAlive {
   private readonly intervalMs: number
   private readonly idleThresholdMs: number
   private readonly timeoutMs: number
+  private readonly mode: DbKeepAliveMode
   private readonly enabled: boolean
+  private readonly scheduleStartHour: number
+  private readonly scheduleEndHour: number
+  private readonly timeZone: string
   private readonly logVerbose: boolean
   private readonly prisma?: PrismaClient
   private readonly pool?: Pool
@@ -63,13 +117,32 @@ export class DbKeepAlive {
 
     this.timeoutMs = options.timeoutMs ?? 10_000
 
-    // Opt-in only: keeping Neon awake 24/7 via DB_KEEP_ALIVE=true can exhaust Neon Free tier compute-hour quotas
-    this.enabled =
-      options.enabled ??
-      (process.env.DB_KEEP_ALIVE === 'true' && process.env.NODE_ENV !== 'test')
+    this.mode = resolveMode(options)
+    this.enabled = this.mode !== 'off'
+
+    this.scheduleStartHour =
+      options.scheduleStartHour ?? parseHour(process.env.DB_KEEP_ALIVE_START_HOUR, 8)
+    this.scheduleEndHour =
+      options.scheduleEndHour ?? parseHour(process.env.DB_KEEP_ALIVE_END_HOUR, 18)
+    this.timeZone = (options.timeZone || process.env.DB_KEEP_ALIVE_TZ || 'Asia/Dhaka').trim() || 'Asia/Dhaka'
 
     this.logVerbose =
       options.logVerbose ?? (process.env.DB_KEEP_ALIVE_VERBOSE === 'true')
+  }
+
+  /**
+   * Returns true if keep-alive is permitted to keep the database warm at `now`.
+   */
+  public isWithinActiveWindow(now: Date = new Date()): boolean {
+    if (this.mode === 'off') return false
+    if (this.mode === 'always') return true
+
+    const hour = getHourInTimeZone(now, this.timeZone)
+    if (this.scheduleStartHour === this.scheduleEndHour) return true
+    if (this.scheduleStartHour < this.scheduleEndHour) {
+      return hour >= this.scheduleStartHour && hour < this.scheduleEndHour
+    }
+    return hour >= this.scheduleStartHour || hour < this.scheduleEndHour
   }
 
   /**
@@ -83,6 +156,10 @@ export class DbKeepAlive {
     return this.lastActivityTimestamp
   }
 
+  public getMode(): DbKeepAliveMode {
+    return this.mode
+  }
+
   public isRunning(): boolean {
     return this.timer !== null
   }
@@ -93,8 +170,13 @@ export class DbKeepAlive {
   public start(): void {
     if (!this.enabled || this.timer) return
 
+    const scheduleDesc =
+      this.mode === 'office_hours'
+        ? `, officeHours: ${String(this.scheduleStartHour).padStart(2, '0')}:00-${String(this.scheduleEndHour).padStart(2, '0')}:00 ${this.timeZone}`
+        : ', mode: always'
+
     console.log(
-      `[db-keepalive] Started Neon database keepalive (interval: ${Math.round(this.intervalMs / 1000)}s, idleThreshold: ${Math.round(this.idleThresholdMs / 1000)}s)`
+      `[db-keepalive] Started Neon database keepalive (interval: ${Math.round(this.intervalMs / 1000)}s, idleThreshold: ${Math.round(this.idleThresholdMs / 1000)}s${scheduleDesc})`
     )
 
     this.timer = setInterval(() => {
@@ -115,10 +197,18 @@ export class DbKeepAlive {
   }
 
   /**
-   * Periodic tick: if idle longer than threshold, executes heartbeat ping.
+   * Periodic tick: outside office hours lets Neon scale to zero after 5 min;
+   * inside office hours, pings if idle longer than `idleThresholdMs`.
    */
-  public async tick(): Promise<void> {
-    const idleMs = Date.now() - this.lastActivityTimestamp
+  public async tick(now: Date = new Date()): Promise<void> {
+    if (!this.isWithinActiveWindow(now)) {
+      if (this.logVerbose) {
+        console.log('[db-keepalive] Outside office hours — allowing Neon to auto-suspend.')
+      }
+      return
+    }
+
+    const idleMs = now.getTime() - this.lastActivityTimestamp
     if (idleMs < this.idleThresholdMs) {
       if (this.logVerbose) {
         console.log(`[db-keepalive] Skipping ping: active query handled ${Math.round(idleMs / 1000)}s ago.`)
@@ -188,11 +278,16 @@ export class DbKeepAlive {
   }
 
   /**
-   * Express middleware to automatically track API traffic and debounce keep-alive pings.
+   * Express middleware to automatically track database-backed API traffic
+   * (ignores lightweight `/health` pings that do not query PostgreSQL).
    */
   public createActivityMiddleware() {
-    return (_req: Request, _res: Response, next: NextFunction): void => {
-      this.recordActivity()
+    return (req: Request, _res: Response, next: NextFunction): void => {
+      const reqPath = req.path || ''
+      const isPlainHealth = reqPath === '/health' && req.query?.check !== 'db'
+      if (!isPlainHealth) {
+        this.recordActivity()
+      }
       next()
     }
   }
