@@ -23,7 +23,7 @@ export interface DbKeepAliveOptions {
   timeoutMs?: number
   /**
    * Whether keep-alive is active.
-   * Default: enabled unless DB_KEEP_ALIVE === 'false' or NODE_ENV === 'test'.
+   * Default: disabled (opt-in via DB_KEEP_ALIVE === 'true' outside test env) so Neon can auto-suspend when idle.
    */
   enabled?: boolean
   /**

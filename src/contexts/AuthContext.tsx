@@ -576,6 +576,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const id = setInterval(() => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      if (typeof document !== 'undefined' && document.hidden) return
       authApi
         .me()
         .then((res) => {

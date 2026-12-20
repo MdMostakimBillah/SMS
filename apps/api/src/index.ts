@@ -61,13 +61,10 @@ const server = app.listen(PORT, () => {
   console.log(`[API] Server running on http://localhost:${PORT}`)
 })
 
-// Hourly cleanup of expired sessions
-const sessionCleanup = setInterval(() => {
-  prisma.session
-    .deleteMany({ where: { expiresAt: { lt: new Date() } } })
-    .catch((err: unknown) => console.error('[API] session cleanup failed:', err instanceof Error ? err.message : err))
-}, 60 * 60 * 1000)
-sessionCleanup.unref()
+// One-time non-blocking cleanup of expired sessions at startup (no hourly timer, so Neon can scale to zero when idle)
+void prisma.session
+  .deleteMany({ where: { expiresAt: { lt: new Date() } } })
+  .catch((err: unknown) => console.error('[API] startup session cleanup failed:', err instanceof Error ? err.message : err))
 
 // Keep-alive self-ping: keeps free web hosting (e.g. Render) warm without querying Neon every 14 mins
 // (hitting /health instead of /health/db lets Neon auto-suspend when idle so Free tier compute hours are preserved).
@@ -96,7 +93,6 @@ async function shutdown(signal: string) {
     process.exit(1)
   }, 10000)
   force.unref()
-  clearInterval(sessionCleanup)
   server.close(async () => {
     try {
       await prisma.$disconnect()

@@ -321,10 +321,20 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
     message: { error: 'Too many login requests from this network, please try again shortly' },
   })
 
+  const SESSION_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000
+  let lastSessionCleanupAt = 0
+
   async function issueSession(res: Response, user: User): Promise<void> {
     const jti = randomUUID()
     const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000)
     await prisma.session.create({ data: { id: jti, userId: user.id, expiresAt } })
+
+    // Piggyback expired-session cleanup onto real login traffic (max once per 6h) so idle DB stays asleep
+    const now = Date.now()
+    if (now - lastSessionCleanupAt >= SESSION_CLEANUP_INTERVAL_MS && typeof prisma.session?.deleteMany === 'function') {
+      lastSessionCleanupAt = now
+      void prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => {})
+    }
 
     const token = jwt.sign(
       { jti, userId: user.id, schoolId: user.schoolId, role: user.role },

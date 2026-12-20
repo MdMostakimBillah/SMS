@@ -300,13 +300,15 @@ export default React.memo(function Topbar() {
     }
     window.addEventListener('edutech:new_notification', handleNewNotif)
 
-    // Periodic sync (every 25s) for background updates & local PC mode
+    // Periodic sync (every 25s) only while tab is visible so minimized tabs don't keep DB awake
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
       void syncFromServer()
     }, 25000)
 
     // Sync on tab focus or visibility change
     const onFocus = () => {
+      if (typeof document !== 'undefined' && document.hidden) return
       void syncFromServer()
     }
     window.addEventListener('focus', onFocus)
