@@ -110,6 +110,15 @@ function applyError(err: unknown, fallback: string, onLockoutState: (locked: boo
     onLockoutState(true, SERVER_LOCKOUT_DURATION)
     return err.message
   }
+  // Transient backend/DB outages (5xx) or aborted/network errors must not burn login attempts
+  if (
+    (err instanceof ApiError && err.status >= 500) ||
+    (err instanceof Error && (err.name === 'AbortError' || err instanceof TypeError))
+  ) {
+    return err instanceof ApiError
+      ? err.message
+      : 'Unable to reach server. Please check your connection and try again.'
+  }
   recordFailedAttempt()
   const attempts = getAttempts()
   if (attempts >= MAX_ATTEMPTS) {

@@ -74,10 +74,20 @@ if ('serviceWorker' in navigator) {
             reg.active?.postMessage({ type: 'SET_BRAND_COLOR', color: brandColor })
           })
 
-          // Warm Service Worker cache with loaded page bundles for offline execution
+          // Warm Service Worker cache with same-origin loaded page bundles for offline execution
           try {
             const assetElements = Array.from(document.querySelectorAll<HTMLScriptElement | HTMLLinkElement>('script[src], link[rel="stylesheet"]'))
-            const assetUrls = assetElements.map((el) => ('src' in el && el.src ? el.src : ('href' in el && el.href ? el.href : ''))).filter(Boolean)
+            const assetUrls = assetElements
+              .map((el) => ('src' in el && el.src ? el.src : ('href' in el && el.href ? el.href : '')))
+              .filter((raw) => {
+                if (!raw) return false
+                try {
+                  const u = new URL(raw, window.location.origin)
+                  return (u.protocol === 'http:' || u.protocol === 'https:') && u.origin === window.location.origin
+                } catch {
+                  return false
+                }
+              })
             if (assetUrls.length > 0) {
               reg.active?.postMessage({ type: 'CACHE_ASSETS', urls: assetUrls })
             }

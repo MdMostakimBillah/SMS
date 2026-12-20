@@ -1,4 +1,4 @@
-const CACHE_NAME = 'edutech-pwa-v8'
+const CACHE_NAME = 'edutech-pwa-v9'
 const PRECACHE_ASSETS = ['/', '/index.html', '/favicon.svg']
 
 let brandColor = '#6366f1'
@@ -80,14 +80,23 @@ self.addEventListener('message', (event) => {
     if (institution) institution.brandColor = data.color
   } else if (data.type === 'CACHE_ASSETS' && Array.isArray(data.urls)) {
     caches.open(CACHE_NAME).then((cache) => {
-      data.urls.forEach((url) => {
-        fetch(url)
+      data.urls.forEach((rawUrl) => {
+        let parsed
+        try {
+          parsed = new URL(rawUrl, self.location.origin)
+        } catch {
+          return
+        }
+        if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.origin !== self.location.origin) {
+          return
+        }
+        fetch(parsed.href)
           .then((res) => {
-            if (res.ok) cache.put(url, res)
+            if (res.ok) return cache.put(parsed.href, res).catch(() => {})
           })
           .catch(() => {})
       })
-    })
+    }).catch(() => {})
   }
 })
 
