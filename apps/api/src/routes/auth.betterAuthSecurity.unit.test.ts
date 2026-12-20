@@ -545,4 +545,43 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
     expect(downRes.status).toBe(503)
     expect(downRes.body.code).toBe('DATABASE_UNAVAILABLE')
   })
+
+  it('never leaks verificationCode in dev mode outside Vitest and requires email delivery on send-reset-otp and send-login-otp', async () => {
+    process.env.NODE_ENV = 'development'
+    process.env.VITEST = 'false'
+    process.env.SUPER_ADMIN_EMAIL = 'super@edutech.local'
+
+    const { prismaMock } = buildMocks()
+    await clearSuperAdminLockout(prismaMock, 'super@edutech.local')
+    const app = express()
+    app.use(express.json())
+    app.use(cookieParser())
+    app.use('/api/auth', authRouter(prismaMock, JWT_SECRET, 'http://localhost:5173', null))
+
+    // Super Admin step-1 challenge must not leak verificationCode when VITEST=false
+    const saStep1 = await request(app)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local', password: PASSWORD })
+    expect(saStep1.status).toBe(200)
+    expect(saStep1.body.requiresVerification).toBe(true)
+    expect(saStep1.body.verificationCode).toBeUndefined()
+    expect(saStep1.body.code).toBeUndefined()
+
+    // Super Admin resend must fail closed (503) if mail delivery fails
+    const saResend = await request(app)
+      .post('/api/auth/send-login-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local', verificationToken: saStep1.body.verificationToken })
+    expect(saResend.status).toBe(503)
+    expect(saResend.body.code).toBeUndefined()
+
+    // Reset OTP must also fail closed (503) when email delivery fails
+    const resetRes = await request(app)
+      .post('/api/auth/send-reset-otp')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'admin@active.edu' })
+    expect(resetRes.status).toBe(503)
+    expect(resetRes.body.code).toBeUndefined()
+  })
 })

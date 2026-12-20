@@ -668,7 +668,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
           const mailResult = await sendOtpEmailDetailed(user.email, verificationCode, 'login')
           const emailSent = mailResult.sent
-          const exposeDevOtp = process.env.NODE_ENV !== 'production' && !emailSent
+          const exposeDevOtp = process.env.VITEST === 'true' && !emailSent
 
           audit({
             action: 'auth.super_admin.challenge',
@@ -1259,9 +1259,8 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         const mailResult = await sendOtpEmailDetailed(targetEmail, code, purpose)
         const emailSent = mailResult.sent
         const isVitest = process.env.VITEST === 'true'
-        const isProd = process.env.NODE_ENV === 'production' && !isVitest
-        // Institution registration always requires actual email delivery outside automated tests
-        const requireEmailDelivery = isProd || (purpose === 'registration' && !isVitest)
+        // Registration, email change, and password change all require real email delivery outside automated tests
+        const requireEmailDelivery = !isVitest
 
         if (requireEmailDelivery && !emailSent) {
           loginOtpStore.delete(storeKey)
@@ -2055,7 +2054,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
       const mailResult = await sendOtpEmailDetailed(email, code, 'reset')
       const emailSent = mailResult.sent
-      const isProd = process.env.NODE_ENV === 'production' && process.env.VITEST !== 'true'
+      const requireEmailDelivery = process.env.VITEST !== 'true'
 
       audit({
         action: 'auth.password_reset_otp.sent',
@@ -2068,7 +2067,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         },
       })
 
-      if (isProd && !emailSent) {
+      if (requireEmailDelivery && !emailSent) {
         loginOtpStore.delete(`reset:${email}`)
         await deleteNeonVerification(`reset:${email}`).catch(() => {})
         return res.status(503).json({
@@ -2078,7 +2077,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         })
       }
 
-      const exposeDevOtp = !isProd && !emailSent
+      const exposeDevOtp = !requireEmailDelivery && !emailSent
 
       res.json({
         success: true,
@@ -2253,7 +2252,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
       const mailResult = await sendOtpEmailDetailed(email, code, 'login')
       const emailSent = mailResult.sent
-      const isProd = process.env.NODE_ENV === 'production' && process.env.VITEST !== 'true'
+      const requireEmailDelivery = process.env.VITEST !== 'true'
 
       audit({
         action: 'auth.login_otp.sent',
@@ -2266,7 +2265,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         },
       })
 
-      if (isProd && !emailSent) {
+      if (requireEmailDelivery && !emailSent) {
         return res.status(503).json({
           error: mailResult.error
             ? `Could not send verification email: ${mailResult.error}`
@@ -2274,7 +2273,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         })
       }
 
-      const exposeDevOtp = !isProd && !emailSent
+      const exposeDevOtp = !requireEmailDelivery && !emailSent
 
       res.json({
         success: true,
