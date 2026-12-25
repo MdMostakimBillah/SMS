@@ -26,15 +26,6 @@ export function getEnvSuperAdminEmail(): string {
   return process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL || String(viteEnv()?.VITE_SUPER_ADMIN_EMAIL || '')
 }
 
-export function getEnvEmailJsConfig(): { serviceId: string; templateId: string; publicKey: string } {
-  const v = viteEnv()
-  return {
-    serviceId: process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID || String(v?.VITE_EMAILJS_SERVICE_ID || ''),
-    templateId: process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID || String(v?.VITE_EMAILJS_TEMPLATE_ID || ''),
-    publicKey: process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY || String(v?.VITE_EMAILJS_PUBLIC_KEY || ''),
-  }
-}
-
 export function getEnvLicenseSecret(): string {
   return process.env.NEXT_PUBLIC_LICENSE_SECRET || String(viteEnv()?.VITE_LICENSE_SECRET || '')
 }

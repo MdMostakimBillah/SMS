@@ -32,10 +32,31 @@ const nextConfig: NextConfig = {
     '/health/**': ['./apps/api/dist/**/*', './apps/api/node_modules/**/*', './apps/api/prisma/**/*'],
   },
   async headers() {
+    const isDev = process.env.NODE_ENV !== 'production'
+    const scriptSrc = isDev
+      ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'"
+      : "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'"
+    const csp = [
+      "default-src 'self'",
+      scriptSrc,
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob: https:",
+      "connect-src 'self' https:",
+      "media-src 'self' blob: data: https:",
+      "frame-src 'self' blob: https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
+      "worker-src 'self' blob:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'self'",
+    ].join('; ')
+
     return [
       {
         source: '/(.*)',
         headers: [
+          { key: 'Content-Security-Policy', value: csp },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
@@ -64,12 +85,6 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_SUPER_ADMIN_EMAIL:
       process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL || process.env.VITE_SUPER_ADMIN_EMAIL || process.env.SUPER_ADMIN_EMAIL || '',
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || process.env.VITE_API_URL || '',
-    NEXT_PUBLIC_EMAILJS_SERVICE_ID:
-      process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID || process.env.VITE_EMAILJS_SERVICE_ID || '',
-    NEXT_PUBLIC_EMAILJS_TEMPLATE_ID:
-      process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID || process.env.VITE_EMAILJS_TEMPLATE_ID || '',
-    NEXT_PUBLIC_EMAILJS_PUBLIC_KEY:
-      process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY || process.env.VITE_EMAILJS_PUBLIC_KEY || '',
     NEXT_PUBLIC_LICENSE_SECRET:
       process.env.NEXT_PUBLIC_LICENSE_SECRET || process.env.VITE_LICENSE_SECRET || '',
     NEXT_PUBLIC_LICENSE_HEARTBEAT_URL:

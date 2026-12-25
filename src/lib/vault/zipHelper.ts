@@ -1,4 +1,3 @@
-import JSZip from 'jszip'
 import type { BackupBundle } from '../backup'
 import {
   type VfsDirectoryHandle,
@@ -58,6 +57,7 @@ export async function createBackupZip(
   bundle: BackupBundle,
   options?: CreateBackupZipOptions,
 ): Promise<Blob> {
+  const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
   const targetSlug = options?.slug || bundle.metadata?.slug
 
@@ -568,6 +568,7 @@ export async function createBackupZip(
  * (classes.json, teachers.json, students.json) if backup.json is not present.
  */
 export async function extractBackupFromZip(data: Blob | ArrayBuffer | Uint8Array): Promise<string> {
+  const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(data)
 
   // 1. Look for backup.json or manifest.json in root or subfolders

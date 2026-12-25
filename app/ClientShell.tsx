@@ -3,11 +3,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { TopLoadingBar } from '@/components/ui/TopLoadingBar'
-import { cleanupOrphanedBaseKeys } from '@/lib/storage'
-import { initPermanentConfig } from '@/lib/permanentConfig'
-import { vaultInit } from '@/lib/vault/vault'
-import { startAutoBackupScheduler } from '@/lib/vault/autoBackup'
-import { startLicenseHeartbeat } from '@/lib/licenseHeartbeat'
 import { getEnvMode, getEnvSentryDsn } from '@/lib/env'
 import App from '@/App'
 
@@ -17,11 +12,31 @@ function initClientServices() {
   if (initialized || typeof window === 'undefined') return
   initialized = true
 
-  cleanupOrphanedBaseKeys()
-  void initPermanentConfig()
-  void vaultInit()
-  startAutoBackupScheduler()
-  void startLicenseHeartbeat()
+  // Defer storage, vault, backup scheduler, and license heartbeat so first paint
+  // downloads only the route UI instead of JSZip + full Vault machinery.
+  const bootDeferredServices = () => {
+    void import('@/lib/storage')
+      .then(({ cleanupOrphanedBaseKeys }) => cleanupOrphanedBaseKeys())
+      .catch(() => {})
+    void import('@/lib/permanentConfig')
+      .then(({ initPermanentConfig }) => initPermanentConfig())
+      .catch(() => {})
+    void import('@/lib/vault/vault')
+      .then(({ vaultInit }) => vaultInit())
+      .catch(() => {})
+    void import('@/lib/vault/autoBackup')
+      .then(({ startAutoBackupScheduler }) => startAutoBackupScheduler())
+      .catch(() => {})
+    void import('@/lib/licenseHeartbeat')
+      .then(({ startLicenseHeartbeat }) => startLicenseHeartbeat())
+      .catch(() => {})
+  }
+
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(bootDeferredServices, { timeout: 1500 })
+  } else {
+    setTimeout(bootDeferredServices, 50)
+  }
 
   const sentryDsn = getEnvSentryDsn()
   if (sentryDsn) {

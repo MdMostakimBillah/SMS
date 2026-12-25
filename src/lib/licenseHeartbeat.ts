@@ -40,6 +40,7 @@ async function tick(): Promise<boolean> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ licenseKey: key.trim(), slug }),
+      signal: AbortSignal.timeout(10_000),
     })
     if (!res.ok) return false
     const data = (await res.json()) as HeartbeatResponse

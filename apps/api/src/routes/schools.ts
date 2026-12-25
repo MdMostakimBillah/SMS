@@ -1112,8 +1112,7 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
         return res.status(err.status).json({ error: err.message })
       }
       console.error('[schools] patch failed:', err instanceof Error ? err.stack || err.message : err)
-      const details = err instanceof Error ? err.message : undefined
-      res.status(500).json({ error: 'Failed to update institution', ...(details ? { details } : {}) })
+      res.status(500).json({ error: 'Failed to update institution' })
     }
   })
 
@@ -1249,8 +1248,7 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
       res.json({ success: true, id: schoolId, name: school.name })
     } catch (err) {
       console.error('[schools] delete failed:', err instanceof Error ? err.stack || err.message : err)
-      const details = err instanceof Error ? err.message : undefined
-      res.status(500).json({ error: 'Internal server error', ...(details ? { details } : {}) })
+      res.status(500).json({ error: 'Internal server error' })
     }
   })
 

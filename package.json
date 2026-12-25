@@ -18,11 +18,7 @@
     "list-media": "npm run list-media --prefix apps/api"
   },
   "dependencies": {
-    "@emailjs/browser": "^4.4.1",
-    "@hookform/resolvers": "^5.4.0",
-    "@iconify/react": "^6.0.2",
     "@sentry/react": "^10.69.0",
-    "@tanstack/react-query": "^5.100.14",
     "@tiptap/extension-image": "^3.26.0",
     "@tiptap/extension-placeholder": "^3.26.0",
     "@tiptap/extension-table": "^3.26.0",
@@ -47,9 +43,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "react-hook-form": "^7.76.1",
     "recharts": "^3.8.1",
-    "tailwind-merge": "^3.6.0",
     "zod": "^4.4.3",
     "zustand": "^5.0.13"
   },
