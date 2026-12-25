@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from '@/lib/router'
 import Topbar from './Topbar'
 import { AuthContext, type User } from '@/contexts/AuthContext'
 import { useAppStore } from '@/store/appStore'

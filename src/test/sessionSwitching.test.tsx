@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from '@/lib/router'
 import Sidebar from '@/components/layouts/Sidebar'
 import { SessionManagementPanel } from '@/pages/settings/panels/SessionManagement'
 import { useClassStore } from '@/store/classStore'

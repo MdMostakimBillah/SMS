@@ -39,8 +39,9 @@ export const auth = betterAuth({
   ...(authSecret ? { secret: authSecret } : {}),
   baseURL:
     process.env.BETTER_AUTH_URL ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined) ||
     (process.env.RENDER_EXTERNAL_URL ? `${process.env.RENDER_EXTERNAL_URL}` : undefined) ||
-    'http://localhost:3001',
+    `http://localhost:${process.env.PORT || 3000}`,
   basePath: '/api/auth',
   database: {
     dialect: new PostgresDialect({ pool: authPool }),
@@ -94,6 +95,10 @@ export const auth = betterAuth({
     'https://localhost',
     'https://smsappbd.vercel.app',
     ...(process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map((s) => s.trim()) : []),
+    ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL.trim()}`] : []),
+    ...(process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? [`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim()}`]
+      : []),
     ...(process.env.PUBLIC_API_URL ? [process.env.PUBLIC_API_URL.trim()] : []),
     ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL.trim()] : []),
   ],

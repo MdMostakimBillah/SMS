@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from '@/lib/router'
 import { gsap } from 'gsap'
 import { LogoTile } from '@/components/ui/LogoTile'
 import {

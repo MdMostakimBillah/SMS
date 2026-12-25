@@ -1,6 +1,6 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation } from '@/lib/router'
 import { gsap } from 'gsap'
 import { useBn } from '@/hooks/useBn'
 import { useAppStore } from '@/store/appStore'

@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from '@/lib/router'
 import { ShieldOff, ArrowLeft } from 'lucide-react'
 import { useBn } from '@/hooks/useBn'
 

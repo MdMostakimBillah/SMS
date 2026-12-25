@@ -16,6 +16,8 @@
  * local / browser-only institutions that never call a server.
  */
 
+import { getEnvLicenseSecret } from './env'
+
 export type LicensePlan = 'free' | 'basic' | 'pro' | 'enterprise'
 export type LicenseStatus = 'unlicensed' | 'valid' | 'grace' | 'expired'
 
@@ -169,10 +171,11 @@ export function hmacSha256(key: Uint8Array, message: Uint8Array): Uint8Array {
 // Secret
 // ---------------------------------------------------------------------------
 
-/** Signing secret. Set VITE_LICENSE_SECRET per deployment; never ship the fallback. */
+/** Signing secret. Set NEXT_PUBLIC_LICENSE_SECRET / VITE_LICENSE_SECRET per deployment; never ship the fallback. */
 export function licenseSecret(): string {
-  if (typeof import.meta.env !== 'undefined' && import.meta.env.VITE_LICENSE_SECRET) {
-    return import.meta.env.VITE_LICENSE_SECRET
+  const secret = getEnvLicenseSecret()
+  if (secret) {
+    return secret
   }
   return 'edutech-dev-secret-do-not-use-in-production'
 }

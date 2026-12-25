@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate } from '@/lib/router'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { RouteLoadingTracker } from '@/components/ui/RouteLoadingTracker'
 import { UpdateToast } from '@/components/ui/UpdateToast'

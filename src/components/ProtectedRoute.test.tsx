@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from '@/lib/router'
 import { getLoginRedirect, getInstitutionHome, RoleProtectedRoute, ViewingRoute } from './ProtectedRoute'
 import { LOGIN_ROUTE } from '@/lib/constants'
 

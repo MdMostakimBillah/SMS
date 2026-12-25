@@ -1,6 +1,7 @@
 import { getSlug } from './storage'
+import { getEnvApiUrl } from './env'
 
-export const API_BASE = import.meta.env.VITE_API_URL || ''
+export const API_BASE = getEnvApiUrl()
 
 /**
  * Resolves the base URL for API requests.

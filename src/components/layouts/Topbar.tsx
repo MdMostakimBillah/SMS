@@ -35,7 +35,7 @@ import { NotificationDetailModal } from '@/pages/notifications/modals/Notificati
 import { useAppStore } from '@/store/appStore'
 import { useBn } from '@/hooks/useBn'
 import { useWindowSize } from '@/hooks/useWindowSize'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation } from '@/lib/router'
 import { useAuth } from '@/contexts/AuthContext'
 import { ROLE_LABELS, type InstitutionRole } from '@/lib/navUtils'
 import { usePermissionStore } from '@/store/permissionStore'

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'edutech-pwa-v9'
-const PRECACHE_ASSETS = ['/', '/index.html', '/favicon.svg']
+const CACHE_NAME = 'edutech-pwa-v10'
+const PRECACHE_ASSETS = ['/', '/favicon.svg']
 
 let brandColor = '#6366f1'
 let institution = null // { name, brandName, slug, logo, brandColor }
@@ -106,8 +106,16 @@ self.addEventListener('fetch', (event) => {
   // Only handle same-origin requests
   if (url.origin !== self.location.origin) return
 
-  // Never cache or hijack backend API endpoints; local stores handle offline persistence
-  if (url.pathname.startsWith('/api/')) return
+  // Never cache or hijack backend API endpoints or version/health probes; local stores handle offline persistence
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/health' ||
+    url.pathname.startsWith('/health/') ||
+    url.pathname === '/version.txt' ||
+    url.pathname.startsWith('/_next/webpack-hmr')
+  ) {
+    return
+  }
 
   // Auto-detect institution from URL path if not set via message
   if (!institution) {
@@ -145,19 +153,19 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // 1. Navigation requests (HTML documents): Network-First, falling back to cached /index.html
+  // 1. Navigation requests (HTML documents): Network-First, falling back to cached shell
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
           if (networkResponse.ok && event.request.method === 'GET') {
             const cloneForRequest = networkResponse.clone()
-            const isIndex = url.pathname === '/' || url.pathname === '/index.html'
-            const cloneForIndex = isIndex ? null : networkResponse.clone()
+            const isRoot = url.pathname === '/' || url.pathname === '/index.html'
+            const cloneForRoot = isRoot ? null : networkResponse.clone()
             caches.open(CACHE_NAME).then((cache) => {
               cache.put(event.request, cloneForRequest).catch(() => {})
-              if (cloneForIndex) {
-                cache.put('/index.html', cloneForIndex).catch(() => {})
+              if (cloneForRoot) {
+                cache.put('/', cloneForRoot).catch(() => {})
               }
             }).catch(() => {})
           }
@@ -166,10 +174,10 @@ self.addEventListener('fetch', (event) => {
         .catch(async () => {
           const cachedRoute = await caches.match(event.request)
           if (cachedRoute) return cachedRoute
-          const cachedIndex = await caches.match('/index.html')
-          if (cachedIndex) return cachedIndex
           const cachedRoot = await caches.match('/')
-          return cachedRoot || new Response('Offline: EduTech Shell not cached yet.', { status: 503 })
+          if (cachedRoot) return cachedRoot
+          const cachedIndex = await caches.match('/index.html')
+          return cachedIndex || new Response('Offline: EduTech Shell not cached yet.', { status: 503 })
         })
     )
     return
@@ -177,6 +185,7 @@ self.addEventListener('fetch', (event) => {
 
   // 2. Static application assets: Cache-First with Stale-While-Revalidate
   const isStaticAsset =
+    url.pathname.startsWith('/_next/static/') ||
     url.pathname.startsWith('/assets/') ||
     url.pathname.endsWith('.js') ||
     url.pathname.endsWith('.css') ||

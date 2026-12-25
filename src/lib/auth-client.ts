@@ -1,9 +1,11 @@
 import { createAuthClient } from 'better-auth/react'
 import { organizationClient } from 'better-auth/client/plugins'
+import { getEnvApiUrl } from './env'
 
+const configuredApiUrl = getEnvApiUrl()
 const apiBase =
-  (typeof window !== 'undefined' && import.meta.env.VITE_API_URL)
-    ? import.meta.env.VITE_API_URL
+  (typeof window !== 'undefined' && configuredApiUrl)
+    ? configuredApiUrl
     : (typeof window !== 'undefined' ? window.location.origin : '')
 
 export const authClient = createAuthClient({

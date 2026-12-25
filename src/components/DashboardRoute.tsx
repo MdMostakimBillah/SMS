@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate } from '@/lib/router'
 import { useAuth } from '@/contexts/AuthContext'
 import { getDashboardPath } from '@/lib/navUtils'
 

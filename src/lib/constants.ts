@@ -1,8 +1,10 @@
+import { getEnvLoginPath } from './env'
+
 /**
  * Application-wide constants: dropdown options, grade scales, and default institution config.
  * All bilingual options use `{ value, labelEn, labelBn }` shape.
  */
-const rawLoginPath = (import.meta.env.VITE_LOGIN_PATH || '').trim()
+const rawLoginPath = getEnvLoginPath().trim()
 export const LOGIN_PATH = rawLoginPath ? `/${rawLoginPath.replace(/^\/+|\/+$/g, '')}` : ''
 
 /**

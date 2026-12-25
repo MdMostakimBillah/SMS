@@ -1,13 +1,13 @@
 import { create } from 'zustand'
+import { getAppVersion } from '@/lib/env'
 
 const CHECK_INTERVAL = 5 * 60 * 1000
 
 /**
- * Version baked into the bundle currently running. Read through `typeof` so a
- * host that never ran the Vite `define` step (unit tests, plain TS tooling)
- * degrades to "unknown" instead of throwing a ReferenceError.
+ * Version baked into the bundle currently running. Reads `__APP_VERSION__` (used
+ * in tests/Vite) or `NEXT_PUBLIC_APP_VERSION` (injected by Next.js build).
  */
-const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
+const APP_VERSION: string = getAppVersion()
 
 interface UpdateStore {
   isUpdateAvailable: boolean

@@ -1,4 +1,4 @@
-import { Navigate, Outlet } from 'react-router-dom'
+import { Navigate, Outlet } from '@/lib/router'
 import { useAuth } from '@/contexts/AuthContext'
 import { getDashboardPath } from '@/lib/navUtils'
 import { BrandLoadingScreen } from '@/components/ui/BrandLoadingScreen'

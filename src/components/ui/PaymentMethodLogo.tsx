@@ -16,6 +16,9 @@ export interface PaymentMethodLogoProps {
   variant?: 'card' | 'badge' | 'icon-only' | 'raw'
 }
 
+const assetSrc = (asset: string | { src: string }): string =>
+  typeof asset === 'string' ? asset : asset.src
+
 export const GATEWAY_ASSETS: Record<
   string,
   {
@@ -27,35 +30,35 @@ export const GATEWAY_ASSETS: Record<
   }
 > = {
   bkash: {
-    src: bkashLogo,
+    src: assetSrc(bkashLogo),
     name: 'bKash',
     nameBn: 'বিকাশ',
     color: '#D12053',
     bgLight: 'rgba(209, 32, 83, 0.08)',
   },
   nagad: {
-    src: nagadLogo,
+    src: assetSrc(nagadLogo),
     name: 'Nagad',
     nameBn: 'নগদ',
     color: '#F7941D',
     bgLight: 'rgba(247, 148, 29, 0.08)',
   },
   rocket: {
-    src: rocketLogo,
+    src: assetSrc(rocketLogo),
     name: 'Rocket',
     nameBn: 'রকেট',
     color: '#8C3494',
     bgLight: 'rgba(140, 52, 148, 0.08)',
   },
   upay: {
-    src: upayLogo,
+    src: assetSrc(upayLogo),
     name: 'Upay',
     nameBn: 'উপায়',
     color: '#005696',
     bgLight: 'rgba(0, 86, 150, 0.08)',
   },
   bank: {
-    src: bankLogo,
+    src: assetSrc(bankLogo),
     name: 'Bank Transfer',
     nameBn: 'ব্যাংক ট্রান্সফার',
     color: '#059669',

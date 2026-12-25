@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import * as faceapi from '@vladmandic/face-api'
 import { assessQuality, isQualityAcceptable, type QualityMetrics } from '@/lib/faceQuality'
 import { logAuditEvent } from '@/lib/faceAudit'
+import { getEnvBaseUrl } from '@/lib/env'
 
 export interface RegisteredFace {
   staffId: string
@@ -38,7 +39,7 @@ export interface FullDetectionResult {
   quality: QualityMetrics
 }
 
-const MODEL_URL = import.meta.env.BASE_URL + 'models'
+const MODEL_URL = getEnvBaseUrl() + 'models'
 const MATCH_THRESHOLD = 0.6
 const MULTI_ANGLE_COUNT = 5
 const QUALITY_MIN_SCORE = 50

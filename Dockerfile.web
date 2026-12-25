@@ -1,7 +1,6 @@
-# Frontend build for the Mode B self-host package.
-# Builds the Vite app with the license secret + heartbeat URL baked in, then
-# serves the static dist via nginx. Baked at build time (Vite inlines VITE_ vars),
-# so VITE_LICENSE_SECRET must be supplied as a build arg.
+# Unified Next.js full-stack build (frontend + integrated API routes).
+# Eliminates the separate backend server container requirement when running
+# in unified Next.js mode.
 
 FROM node:22-slim AS build
 WORKDIR /app
@@ -9,20 +8,38 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci
 
+COPY apps/api/package.json apps/api/package-lock.json* ./apps/api/
+RUN npm ci --prefix apps/api
+
 COPY . .
 
-ARG VITE_LOGIN_PATH=/login
-ARG VITE_LICENSE_SECRET=
-ARG VITE_LICENSE_HEARTBEAT_URL=/api/license/heartbeat
-ARG VITE_SENTRY_DSN=
-ENV VITE_LOGIN_PATH=${VITE_LOGIN_PATH} \
-    VITE_LICENSE_SECRET=${VITE_LICENSE_SECRET} \
-    VITE_LICENSE_HEARTBEAT_URL=${VITE_LICENSE_HEARTBEAT_URL} \
-    VITE_SENTRY_DSN=${VITE_SENTRY_DSN}
+RUN npm run db:generate --prefix apps/api
+
+ARG NEXT_PUBLIC_LOGIN_PATH=/login
+ARG NEXT_PUBLIC_LICENSE_SECRET=
+ARG NEXT_PUBLIC_LICENSE_HEARTBEAT_URL=/api/license/heartbeat
+ARG NEXT_PUBLIC_SENTRY_DSN=
+ENV NEXT_PUBLIC_LOGIN_PATH=${NEXT_PUBLIC_LOGIN_PATH} \
+    NEXT_PUBLIC_LICENSE_SECRET=${NEXT_PUBLIC_LICENSE_SECRET} \
+    NEXT_PUBLIC_LICENSE_HEARTBEAT_URL=${NEXT_PUBLIC_LICENSE_HEARTBEAT_URL} \
+    NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN}
 
 RUN npm run build
 
-FROM nginx:alpine
-COPY --from=build /app/dist /usr/share/nginx/html
-COPY nginx.selfhost.conf /etc/nginx/nginx.conf
-EXPOSE 80
+FROM node:22-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+
+COPY --from=build /app/package.json /app/package-lock.json* ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/.next ./.next
+COPY --from=build /app/public ./public
+COPY --from=build /app/next.config.ts ./next.config.ts
+COPY --from=build /app/apps/api/package.json ./apps/api/package.json
+COPY --from=build /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=build /app/apps/api/dist ./apps/api/dist
+COPY --from=build /app/apps/api/prisma ./apps/api/prisma
+
+EXPOSE 3000
+CMD ["npm", "run", "start"]

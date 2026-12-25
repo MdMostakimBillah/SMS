@@ -1,9 +1,9 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { UNSAFE_LocationContext, UNSAFE_NavigationContext } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useRouterAvailability } from '@/lib/router'
 
 /**
  * Syncs view/tab selection with a URL query parameter (`?view=` by default, with
- * `?tab=` fallback) when mounted inside React Router, and falls back to plain
+ * `?tab=` fallback) when mounted inside a router, and falls back to plain
  * local React state when rendered standalone in isolated tests.
  */
 export function useQueryView<T extends string>(
@@ -11,9 +11,10 @@ export function useQueryView<T extends string>(
   validValues: readonly T[],
   paramName = 'view'
 ): [T, (next: T) => void] {
-  const locationCtx = useContext(UNSAFE_LocationContext)
-  const navCtx = useContext(UNSAFE_NavigationContext)
-  const search = locationCtx?.location?.search ?? ''
+  const hasRouter = useRouterAvailability()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const search = hasRouter ? location.search : ''
 
   const validRef = useRef<readonly string[]>(validValues)
   validRef.current = validValues
@@ -50,11 +51,9 @@ export function useQueryView<T extends string>(
       if (!validRef.current.includes(next)) return
       setValue(next)
 
-      const loc = locationCtx?.location
-      const navigator = navCtx?.navigator
-      if (!loc || !navigator) return
+      if (!hasRouter) return
 
-      const params = new URLSearchParams(loc.search)
+      const params = new URLSearchParams(location.search)
       if (paramName === 'view') params.delete('tab')
       if (next === defaultValue) {
         params.delete(paramName)
@@ -63,18 +62,14 @@ export function useQueryView<T extends string>(
       }
       const nextQuery = params.toString()
       const nextSearch = nextQuery ? `?${nextQuery}` : ''
-      if (nextSearch === loc.search) return
+      if (nextSearch === location.search) return
       lastSearchRef.current = nextSearch
-      navigator.replace(
-        {
-          pathname: loc.pathname,
-          search: nextSearch,
-          hash: loc.hash,
-        },
-        loc.state
-      )
+      navigate(`${location.pathname}${nextSearch}${location.hash}`, {
+        replace: true,
+        state: location.state,
+      })
     },
-    [locationCtx, navCtx, paramName, defaultValue]
+    [hasRouter, location.pathname, location.search, location.hash, location.state, navigate, paramName, defaultValue]
   )
 
   return [value, setView]

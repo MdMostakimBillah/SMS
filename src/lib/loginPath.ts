@@ -1,4 +1,5 @@
 import { authApi, ApiError } from './api'
+import { getEnvLoginPath } from './env'
 
 /**
  * Runtime super-admin login path management.
@@ -28,7 +29,7 @@ export function getLoginSecret(): string {
       if (cleanStored) return cleanStored
     }
   } catch { /* ignore */ }
-  const envVal = import.meta.env.VITE_LOGIN_PATH || ''
+  const envVal = getEnvLoginPath()
   const cleanEnv = envVal.trim().replace(/^\/+|\/+$/g, '')
   return cleanEnv || DEFAULT_LOGIN_SECRET
 }
@@ -41,7 +42,7 @@ export function isValidLoginSecret(candidate?: string): boolean {
   if (!candidate) return false
   const active = getLoginSecret()
   const cleanCandidate = candidate.trim().replace(/^\/+|\/+$/g, '')
-  const envVal = (import.meta.env.VITE_LOGIN_PATH || '').trim().replace(/^\/+|\/+$/g, '')
+  const envVal = getEnvLoginPath().trim().replace(/^\/+|\/+$/g, '')
   if (active && cleanCandidate && active === cleanCandidate) return true
   if (envVal && cleanCandidate && envVal === cleanCandidate) return true
   return false

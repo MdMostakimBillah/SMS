@@ -1,3 +1,5 @@
+import { isDevMode } from './env'
+
 type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 interface LogEntry {
@@ -7,7 +9,7 @@ interface LogEntry {
   context?: Record<string, unknown>
 }
 
-const isDevelopment = import.meta.env.DEV
+const isDevelopment = isDevMode()
 const LOG_LEVELS: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 }
 const currentLevel = isDevelopment ? LOG_LEVELS.debug : LOG_LEVELS.info
 

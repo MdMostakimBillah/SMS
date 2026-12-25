@@ -53,9 +53,19 @@ export interface AppOptions {
   licenseSecret?: string
   /** Database keep-alive monitor to track active query traffic. */
   dbKeepAlive?: DbKeepAlive
+  /** Disable Express compression when mounted behind Next.js / Vercel edge compression. */
+  enableCompression?: boolean
 }
 
-export function createApp({ prisma, jwtSecret, corsOrigin, storage = null, licenseSecret = '', dbKeepAlive }: AppOptions): Express {
+export function createApp({
+  prisma,
+  jwtSecret,
+  corsOrigin,
+  storage = null,
+  licenseSecret = '',
+  dbKeepAlive,
+  enableCompression = true,
+}: AppOptions): Express {
   const app = express()
 
   const allowedOrigins = corsOrigin.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
@@ -79,7 +89,9 @@ export function createApp({ prisma, jwtSecret, corsOrigin, storage = null, licen
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     })
   )
-  app.use(compression())
+  if (enableCompression) {
+    app.use(compression())
+  }
   app.use(cors({ origin: corsDelegate, credentials: true }))
   app.use('/api/storage-requests', express.json({ limit: '50mb' }))
   app.use(express.json({ limit: '10mb' }))

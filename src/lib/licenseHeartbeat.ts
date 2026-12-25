@@ -11,6 +11,7 @@
  */
 
 import { useAppStore } from '@/store/appStore'
+import { getEnvLicenseHeartbeatUrl } from './env'
 
 const DEFAULT_INTERVAL_MS = 60 * 60 * 1000 // hourly
 
@@ -21,8 +22,7 @@ export interface HeartbeatResponse {
 }
 
 function heartbeatUrl(): string | null {
-  if (typeof import.meta.env === 'undefined') return null
-  const url = import.meta.env.VITE_LICENSE_HEARTBEAT_URL
+  const url = getEnvLicenseHeartbeatUrl()
   return url || null
 }
 
