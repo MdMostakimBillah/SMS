@@ -358,7 +358,12 @@ export const useAppStore = create<AppState>()(
       storage: createNamespacedStorage('edutech-settings', 'edutech-settings', { perUser: true }),
       version: 1,
       onRehydrateStorage: () => (state) => {
-        if (state?.theme) applyDocumentTheme(state.theme)
+        const hasActiveUser = Boolean(
+          (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('edutech_user_id')) ||
+            (typeof localStorage !== 'undefined' &&
+              (localStorage.getItem('edutech_user_id') || localStorage.getItem('edutech_offline_session')))
+        )
+        if (state?.theme && hasActiveUser) applyDocumentTheme(state.theme)
       },
       partialize: (state) => ({
         theme: state.theme,

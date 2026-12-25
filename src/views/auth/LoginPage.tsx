@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useParams, useLocation, Navigate } from '@/lib/router'
 import { LogIn, Eye, EyeOff, Mail, Lock, X, Clock } from 'lucide-react'
 import { BrandLogo } from '@/components/ui/BrandLogo'
-import { getGuestTheme, setGuestTheme } from '@/lib/guestTheme'
+import { useGuestTheme } from '@/lib/guestTheme'
 import { useAuth } from '@/contexts/AuthContext'
 import { getDashboardPath } from '@/lib/navUtils'
 import { isValidLoginSecret, setLoginSecret, clearLoginSecret, verifyLoginSecretStatus } from '@/lib/loginPath'
@@ -36,8 +36,7 @@ export default function LoginPage() {
   const [forgotModalOpen, setForgotModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [isBn] = useState(() => document.documentElement.dataset.lang === 'bn')
-  const [theme, setTheme] = useState<'light' | 'dark'>(getGuestTheme)
-  const isDark = theme === 'dark'
+  const { isDark, toggleTheme } = useGuestTheme()
 
   useEffect(() => {
     let active = true
@@ -150,12 +149,6 @@ export default function LoginPage() {
 
   if (!isAllowed) {
     return <Navigate to="/register" replace />
-  }
-
-  const toggleTheme = () => {
-    const next = isDark ? 'light' : 'dark'
-    setTheme(next)
-    setGuestTheme(next)
   }
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)

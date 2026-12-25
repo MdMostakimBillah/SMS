@@ -47,29 +47,31 @@ const PRE_PAINT_THEME_SCRIPT = `
         }
       }
     } catch (e) {}
-    var keys = [];
-    if (slug && userId) keys.push('edutech-settings_' + slug + '_' + userId);
-    if (userId) keys.push('edutech-settings_user_' + userId);
     if (!userId) {
-      if (slug) keys.push('edutech-settings_' + slug);
-      keys.push('edutech-settings');
-    }
-    for (var i = 0; i < keys.length; i++) {
-      try {
-        var raw = localStorage.getItem(keys[i]);
-        if (!raw) continue;
-        var parsed = JSON.parse(raw);
-        var t = (parsed && parsed.state && parsed.state.theme) || parsed.theme;
-        if (t === 'light' || t === 'dark' || t === 'system') { theme = t; break; }
-      } catch (e) {}
-    }
-    if (!theme && !userId) {
       try {
         var guestTheme = localStorage.getItem('edutech_guest_theme');
         if (guestTheme === 'light' || guestTheme === 'dark' || guestTheme === 'system') {
           theme = guestTheme;
         }
       } catch (e) {}
+    }
+    if (!theme) {
+      var keys = [];
+      if (slug && userId) keys.push('edutech-settings_' + slug + '_' + userId);
+      if (userId) keys.push('edutech-settings_user_' + userId);
+      if (!userId) {
+        if (slug) keys.push('edutech-settings_' + slug);
+        keys.push('edutech-settings');
+      }
+      for (var i = 0; i < keys.length; i++) {
+        try {
+          var raw = localStorage.getItem(keys[i]);
+          if (!raw) continue;
+          var parsed = JSON.parse(raw);
+          var t = (parsed && parsed.state && parsed.state.theme) || parsed.theme;
+          if (t === 'light' || t === 'dark' || t === 'system') { theme = t; break; }
+        } catch (e) {}
+      }
     }
     var dark;
     if (theme === 'dark') {

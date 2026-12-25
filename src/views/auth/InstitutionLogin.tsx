@@ -4,7 +4,7 @@ import { Mail, Lock, Eye, EyeOff, LogIn, X, Clock } from 'lucide-react'
 import { BrandLogo } from '@/components/ui/BrandLogo'
 import { useBn } from '@/hooks/useBn'
 import { useAppStore, applyDocumentTheme } from '@/store/appStore'
-import { getGuestTheme, setGuestTheme } from '@/lib/guestTheme'
+import { useGuestTheme } from '@/lib/guestTheme'
 import { AuthContext, doesLoginUserMatchSlug } from '@/contexts/AuthContext'
 import { authApi, ApiError, resolveMediaUrl } from '@/lib/api'
 import { BackgroundPaths } from '@/components/ui/BackgroundPaths'
@@ -210,8 +210,7 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
   const [forgotModalOpen, setForgotModalOpen] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [theme, setTheme] = useState<'light' | 'dark'>(getGuestTheme)
-  const isDark = theme === 'dark'
+  const { isDark, toggleTheme } = useGuestTheme()
   const [isLockedOut, setIsLockedOut] = useState(isCurrentlyLockedOut())
   const [lockoutRemaining, setLockoutRemaining] = useState(getLockoutRemaining())
   const lockoutTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -234,12 +233,6 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
       clearThemeColors()
     }
   }, [institution, effectiveSubdomain, isDark])
-
-  const toggleTheme = () => {
-    const next = isDark ? 'light' : 'dark'
-    setTheme(next)
-    setGuestTheme(next)
-  }
 
   // Lockout timer
   useEffect(() => {

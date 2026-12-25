@@ -14,7 +14,7 @@ import { useNeonEmailOtp } from '@/hooks/useNeonEmailOtp'
 import { compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUpload'
 import { loadInstitutionData } from '@/pages/auth/InstitutionLogin'
 import { setLocalStorageMode } from '@/lib/storageMode'
-import { getGuestTheme, setGuestTheme } from '@/lib/guestTheme'
+import { useGuestTheme } from '@/lib/guestTheme'
 import { BackgroundPaths } from '@/components/ui/BackgroundPaths'
 import { authApi, ApiError } from '@/lib/api'
 import { OtpInput } from '@/components/shared/OtpInput'
@@ -95,8 +95,7 @@ export default function InstitutionRegister() {
   const [step, setStep] = useState(0)
   const [form, setForm] = useState<RegForm>(defaultForm)
   const [showPassword, setShowPassword] = useState(false)
-  const [theme, setTheme] = useState<'light' | 'dark'>(getGuestTheme)
-  const isDark = theme === 'dark'
+  const { isDark, toggleTheme } = useGuestTheme()
 
   // Email verification via backend Neon verification + SMTP
   const {
@@ -180,12 +179,6 @@ export default function InstitutionRegister() {
       default: return true
     }
   }, [step, form, subdomainSlug, subdomainTaken, isCheckingSubdomain, emailVerified, isPasswordValid])
-
-  const toggleTheme = () => {
-    const next = isDark ? 'light' : 'dark'
-    setTheme(next)
-    setGuestTheme(next)
-  }
 
   // Instantly apply brand color to all CSS vars when changed
   useEffect(() => {
@@ -366,8 +359,8 @@ export default function InstitutionRegister() {
   if (!started) {
     return (
       <div className={`min-h-screen flex ${isDark ? 'bg-[#0a0a0f]' : 'bg-[#f0f2f8]'}`}>
-        <button onClick={toggleTheme}
-          className="fixed top-4 right-4 z-50 w-9 h-9 flex items-center justify-center cursor-pointer border-none transition-colors text-white/40 hover:text-white/70">
+        <button onClick={toggleTheme} aria-label={isBn ? 'থিম পরিবর্তন' : 'Toggle theme'}
+          className={`fixed top-4 right-4 z-50 w-9 h-9 flex items-center justify-center cursor-pointer border-none transition-colors ${isDark ? 'text-white/40 hover:text-white/70' : 'text-black/30 hover:text-black/60'}`}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             {isDark ? (
               <>
@@ -454,8 +447,8 @@ export default function InstitutionRegister() {
   /* ─── Wizard ─── */
   return (
     <div className={`min-h-screen flex ${isDark ? 'bg-[#0a0a0f]' : 'bg-[#f0f2f8]'}`}>
-      <button onClick={toggleTheme}
-        className="fixed top-4 right-4 z-50 w-9 h-9 flex items-center justify-center cursor-pointer border-none transition-colors text-white/40 hover:text-white/70">
+      <button onClick={toggleTheme} aria-label={isBn ? 'থিম পরিবর্তন' : 'Toggle theme'}
+        className={`fixed top-4 right-4 z-50 w-9 h-9 flex items-center justify-center cursor-pointer border-none transition-colors ${isDark ? 'text-white/40 hover:text-white/70' : 'text-black/30 hover:text-black/60'}`}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           {isDark ? (
             <>
