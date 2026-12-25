@@ -1,8 +1,18 @@
-import { betterAuth } from 'better-auth'
-import { organization } from 'better-auth/plugins'
+import fs from 'node:fs'
+import path from 'node:path'
+import dotenv from 'dotenv'
+import { betterAuth, type Auth, type BetterAuthOptions } from 'better-auth'
+import { emailOTP, organization } from 'better-auth/plugins'
 import { PostgresDialect } from 'kysely'
 import pg from 'pg'
 import { hash, verify } from '@node-rs/argon2'
+import { sendOtpEmailDetailed, type OtpEmailPurpose } from './mailer.js'
+
+for (const envFile of [path.resolve(process.cwd(), '.env'), path.resolve(process.cwd(), 'apps/api/.env')]) {
+  if (fs.existsSync(envFile)) {
+    dotenv.config({ path: envFile, override: false })
+  }
+}
 
 const { Pool } = pg
 
@@ -35,7 +45,7 @@ export const BETTER_AUTH_SESSION_COOKIES = [
   '__Secure-better-auth.session_token',
 ] as const
 
-export const auth = betterAuth({
+const authOptions: BetterAuthOptions = {
   ...(authSecret ? { secret: authSecret } : {}),
   baseURL:
     process.env.BETTER_AUTH_URL ||
@@ -81,6 +91,26 @@ export const auth = betterAuth({
     organization({
       allowUserToCreateOrganization: false,
     }),
+    emailOTP({
+      otpLength: 6,
+      expiresIn: 600,
+      changeEmail: {
+        enabled: true,
+      },
+      async sendVerificationOTP({ email, otp, type }) {
+        const purposeMap: Record<string, OtpEmailPurpose> = {
+          'sign-in': 'login',
+          'email-verification': 'registration',
+          'forget-password': 'reset',
+          'change-email': 'email_change',
+        }
+        const purpose = purposeMap[type] || 'login'
+        const result = await sendOtpEmailDetailed(email, otp, purpose)
+        if (!result.sent && process.env.VITEST !== 'true') {
+          throw new Error(result.error || 'Failed to send verification email')
+        }
+      },
+    }),
   ],
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days
@@ -102,4 +132,6 @@ export const auth = betterAuth({
     ...(process.env.PUBLIC_API_URL ? [process.env.PUBLIC_API_URL.trim()] : []),
     ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL.trim()] : []),
   ],
-})
+}
+
+export const auth: Auth<BetterAuthOptions> = betterAuth(authOptions)

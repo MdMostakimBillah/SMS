@@ -1,33 +1,46 @@
 import nodemailer, { type Transporter, type TransportOptions, type SendMailOptions } from 'nodemailer'
 
-const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim()
-const configuredPort = Number(process.env.SMTP_PORT) || 465
-const user = (process.env.SMTP_USER || process.env.GMAIL_USER || '').trim()
-const rawPass = (process.env.SMTP_PASS || process.env.GMAIL_PASS || process.env.GMAIL_APP_PASSWORD || '').trim()
-// Google displays App Passwords in 4-character groups separated by spaces (e.g. "abcd efgh ijkl mnop");
-// strip internal whitespace for Gmail / 16-char grouped passwords so copy-pasted env values authenticate reliably.
-const pass = host.includes('gmail') || /^[a-z]{4}(\s+[a-z]{4}){3}$/i.test(rawPass)
-  ? rawPass.replace(/\s+/g, '')
-  : rawPass
-const from = (process.env.SMTP_FROM || (user ? `EduTech SMS <${user}>` : 'EduTech Security <noreply@edutech.local>')).trim()
+interface ResolvedSmtpConfig {
+  host: string
+  configuredPort: number
+  alternatePort: number | null
+  user: string
+  pass: string
+  from: string
+  connectionTimeout: number
+}
 
-// Per-attempt budget. Two sequential attempts must stay under the 25s client fetch
-// timeout used by the login/verification requests, so each attempt gets ~10s.
-// Overridable via SMTP_TIMEOUT_MS for slow or rate-limited networks.
-const connectionTimeout = Number(process.env.SMTP_TIMEOUT_MS) || 10000
+function resolveSmtpConfig(): ResolvedSmtpConfig {
+  const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim()
+  const configuredPort = Number(process.env.SMTP_PORT) || 465
+  const user = (process.env.SMTP_USER || process.env.GMAIL_USER || '').trim()
+  const rawPass = (process.env.SMTP_PASS || process.env.GMAIL_PASS || process.env.GMAIL_APP_PASSWORD || '').trim()
+  // Google displays App Passwords in 4-character groups separated by spaces (e.g. "abcd efgh ijkl mnop");
+  // strip internal whitespace for Gmail / 16-char grouped passwords so copy-pasted env values authenticate reliably.
+  const pass = host.includes('gmail') || /^[a-z]{4}(\s+[a-z]{4}){3}$/i.test(rawPass)
+    ? rawPass.replace(/\s+/g, '')
+    : rawPass
+  const from = (process.env.SMTP_FROM || (user ? `EduTech SMS <${user}>` : 'EduTech Security <noreply@edutech.local>')).trim()
+  // Per-attempt budget. Two sequential attempts must stay under the 25s client fetch
+  // timeout used by the login/verification requests, so each attempt gets ~10s.
+  // Overridable via SMTP_TIMEOUT_MS for slow or rate-limited networks.
+  const connectionTimeout = Number(process.env.SMTP_TIMEOUT_MS) || 10000
+  const alternatePort = configuredPort === 465 ? 587 : configuredPort === 587 ? 465 : null
+  return { host, configuredPort, alternatePort, user, pass, from, connectionTimeout }
+}
 
-function buildTransporter(targetPort: number): Transporter {
+function buildTransporter(cfg: ResolvedSmtpConfig, targetPort: number): Transporter {
   return nodemailer.createTransport({
-    host,
+    host: cfg.host,
     port: targetPort,
     secure: targetPort === 465,
     ...(targetPort === 587 ? { requireTLS: true } : {}),
-    auth: { user, pass },
+    auth: { user: cfg.user, pass: cfg.pass },
     // Force IPv4: cloud hosts (e.g. Render) frequently blackhole outbound IPv6 causing 8s+ stalls on Gmail AAAA records.
     family: 4,
-    connectionTimeout,
-    greetingTimeout: connectionTimeout,
-    socketTimeout: Math.round(connectionTimeout * 1.5),
+    connectionTimeout: cfg.connectionTimeout,
+    greetingTimeout: cfg.connectionTimeout,
+    socketTimeout: Math.round(cfg.connectionTimeout * 1.5),
   } as TransportOptions)
 }
 
@@ -71,19 +84,38 @@ function isTransientSmtpError(err: unknown): boolean {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-let transporter: Transporter | null = null
-let fallbackTransporter: Transporter | null = null
-const alternatePort = configuredPort === 465 ? 587 : configuredPort === 587 ? 465 : null
+let cachedSmtpKey = ''
+let cachedTransporter: Transporter | null = null
+let cachedFallbackTransporter: Transporter | null = null
 
-if (user && pass) {
+function getSmtpTransporters(cfg: ResolvedSmtpConfig): {
+  transporter: Transporter | null
+  fallbackTransporter: Transporter | null
+} {
+  if (!cfg.user || !cfg.pass) {
+    cachedSmtpKey = ''
+    cachedTransporter = null
+    cachedFallbackTransporter = null
+    return { transporter: null, fallbackTransporter: null }
+  }
+  const key = `${cfg.host}|${cfg.configuredPort}|${cfg.user}|${cfg.pass}|${cfg.connectionTimeout}`
+  if (key === cachedSmtpKey && cachedTransporter) {
+    return { transporter: cachedTransporter, fallbackTransporter: cachedFallbackTransporter }
+  }
   try {
-    transporter = buildTransporter(configuredPort)
-    if (alternatePort && host.includes('gmail')) {
-      fallbackTransporter = buildTransporter(alternatePort)
-    }
+    cachedTransporter = buildTransporter(cfg, cfg.configuredPort)
+    cachedFallbackTransporter =
+      cfg.alternatePort && cfg.host.includes('gmail')
+        ? buildTransporter(cfg, cfg.alternatePort)
+        : null
+    cachedSmtpKey = key
   } catch (err) {
     console.warn('[mailer] Failed to initialize nodemailer transporter:', err)
+    cachedTransporter = null
+    cachedFallbackTransporter = null
+    cachedSmtpKey = ''
   }
+  return { transporter: cachedTransporter, fallbackTransporter: cachedFallbackTransporter }
 }
 
 export type EmailTransportType = 'webhook' | 'brevo' | 'resend' | 'smtp' | 'none'
@@ -103,7 +135,9 @@ export function getActiveEmailTransport(): EmailTransportType {
   if (cfg.webhookUrl) return 'webhook'
   if (cfg.brevoApiKey) return 'brevo'
   if (cfg.resendApiKey) return 'resend'
-  if (transporter && user && pass) return 'smtp'
+  const smtp = resolveSmtpConfig()
+  const { transporter } = getSmtpTransporters(smtp)
+  if (transporter && smtp.user && smtp.pass) return 'smtp'
   return 'none'
 }
 
@@ -127,12 +161,13 @@ export function getSmtpStatus(): {
   user: string | null
 } {
   const transport = getActiveEmailTransport()
+  const smtp = resolveSmtpConfig()
   return {
     configured: transport !== 'none',
     transport,
-    host: transport === 'smtp' ? host : `https (${transport})`,
-    port: transport === 'smtp' ? configuredPort : 443,
-    user: user ? user.replace(/^(..).*(@.*)$/, '$1***$2') : null,
+    host: transport === 'smtp' ? smtp.host : `https (${transport})`,
+    port: transport === 'smtp' ? smtp.configuredPort : 443,
+    user: smtp.user ? smtp.user.replace(/^(..).*(@.*)$/, '$1***$2') : null,
   }
 }
 
@@ -146,21 +181,23 @@ export async function verifySmtpConnection(): Promise<{
   if (transport === 'webhook' || transport === 'brevo' || transport === 'resend') {
     return { ok: true, transport, portUsed: 443 }
   }
+  const smtp = resolveSmtpConfig()
+  const { transporter, fallbackTransporter } = getSmtpTransporters(smtp)
   if (!transporter) {
     return { ok: false, error: 'No email transport configured (set BREVO_API_KEY, RESEND_API_KEY, EMAIL_WEBHOOK_URL, or SMTP_USER/SMTP_PASS)' }
   }
   try {
     await transporter.verify()
-    return { ok: true, transport: 'smtp', portUsed: configuredPort }
+    return { ok: true, transport: 'smtp', portUsed: smtp.configuredPort }
   } catch (primaryErr) {
     const primaryMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
-    if (fallbackTransporter && alternatePort) {
+    if (fallbackTransporter && smtp.alternatePort) {
       try {
         await fallbackTransporter.verify()
-        return { ok: true, transport: 'smtp', portUsed: alternatePort }
+        return { ok: true, transport: 'smtp', portUsed: smtp.alternatePort }
       } catch (fallbackErr) {
         const fbMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
-        return { ok: false, error: `${configuredPort}: ${primaryMsg} | ${alternatePort}: ${fbMsg}` }
+        return { ok: false, error: `${smtp.configuredPort}: ${primaryMsg} | ${smtp.alternatePort}: ${fbMsg}` }
       }
     }
     return { ok: false, error: primaryMsg }
@@ -237,13 +274,14 @@ async function postEmailJson(
   }
 }
 
-async function sendViaHttpsProvider(mail: SendMailOptions): Promise<{ sent: boolean; error?: string } | null> {
+async function sendViaHttpsProvider(mail: SendMailOptions, defaultFrom: string): Promise<{ sent: boolean; error?: string } | null> {
   const cfg = getHttpsProviderConfig()
   const toAddr = Array.isArray(mail.to) ? mail.to.map(String).join(', ') : String(mail.to || '')
   const subject = String(mail.subject || '')
   const text = String(mail.text || '')
   const html = String(mail.html || text)
-  const sender = parseSenderAddress(String(mail.from || from))
+  const effectiveFrom = String(mail.from || defaultFrom)
+  const sender = parseSenderAddress(effectiveFrom)
 
   if (cfg.webhookUrl) {
     return postEmailJson(
@@ -254,7 +292,7 @@ async function sendViaHttpsProvider(mail: SendMailOptions): Promise<{ sent: bool
         subject,
         text,
         html,
-        from: String(mail.from || from),
+        from: effectiveFrom,
         ...(cfg.webhookSecret ? { secret: cfg.webhookSecret } : {}),
       },
       'EMAIL_WEBHOOK'
@@ -277,7 +315,7 @@ async function sendViaHttpsProvider(mail: SendMailOptions): Promise<{ sent: bool
   }
 
   if (cfg.resendApiKey) {
-    const resendSender = cfg.resendFrom || (sender.email.endsWith('.local') ? 'EduTech SMS <onboarding@resend.dev>' : String(mail.from || from))
+    const resendSender = cfg.resendFrom || (sender.email.endsWith('.local') ? 'EduTech SMS <onboarding@resend.dev>' : effectiveFrom)
     return postEmailJson(
       'https://api.resend.com/emails',
       { Authorization: `Bearer ${cfg.resendApiKey}` },
@@ -296,8 +334,12 @@ async function sendViaHttpsProvider(mail: SendMailOptions): Promise<{ sent: bool
 }
 
 async function sendMailWithFallback(mail: SendMailOptions): Promise<{ sent: boolean; error?: string }> {
+  const smtp = resolveSmtpConfig()
+  const mailWithFrom: SendMailOptions = mail.from ? mail : { ...mail, from: smtp.from }
+  const { transporter, fallbackTransporter } = getSmtpTransporters(smtp)
+
   // Use HTTPS (port 443) API/webhook transport first if configured — Render Free tier blocks outbound SMTP 25/465/587.
-  const httpsAttempt = await sendViaHttpsProvider(mail)
+  const httpsAttempt = await sendViaHttpsProvider(mailWithFrom, smtp.from)
   if (httpsAttempt) {
     if (httpsAttempt.sent || !transporter) {
       return httpsAttempt
@@ -315,12 +357,12 @@ async function sendMailWithFallback(mail: SendMailOptions): Promise<{ sent: bool
   // Single-port providers get one retry on a freshly built transporter instead,
   // so a transient blip does not fail the whole verification challenge.
   const attempts: Array<{ port: number; send: () => Promise<unknown> }> = [
-    { port: configuredPort, send: () => transporter!.sendMail(mail) },
+    { port: smtp.configuredPort, send: () => transporter.sendMail(mailWithFrom) },
   ]
-  if (fallbackTransporter && alternatePort) {
-    attempts.push({ port: alternatePort, send: () => fallbackTransporter!.sendMail(mail) })
+  if (fallbackTransporter && smtp.alternatePort) {
+    attempts.push({ port: smtp.alternatePort, send: () => fallbackTransporter.sendMail(mailWithFrom) })
   } else {
-    attempts.push({ port: configuredPort, send: () => buildTransporter(configuredPort).sendMail(mail) })
+    attempts.push({ port: smtp.configuredPort, send: () => buildTransporter(smtp, smtp.configuredPort).sendMail(mailWithFrom) })
   }
 
   const errors: string[] = []
@@ -361,7 +403,6 @@ export async function sendOtpEmailDetailed(
   const copy = OTP_EMAIL_COPY[purpose] || OTP_EMAIL_COPY.login
   const safeCode = code.replace(/[<>&"]/g, '')
   return sendMailWithFallback({
-    from,
     to,
     subject: copy.subject,
     text: `${copy.heading} ${safeCode}. ${copy.footer}`,
@@ -403,7 +444,6 @@ export async function sendSecurityNotificationEmail(
   const footer = 'If you did not make this change, contact your administrator immediately.'
 
   const res = await sendMailWithFallback({
-    from,
     to,
     subject,
     text: `${heading} ${footer}`,

@@ -14,6 +14,10 @@ describe('mailer HTTPS (port 443) transports & sender parsing', () => {
     BREVO_API_KEY: process.env.BREVO_API_KEY,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     RESEND_FROM: process.env.RESEND_FROM,
+    SMTP_HOST: process.env.SMTP_HOST,
+    SMTP_PORT: process.env.SMTP_PORT,
+    SMTP_USER: process.env.SMTP_USER,
+    SMTP_PASS: process.env.SMTP_PASS,
   }
   const origFetch = globalThis.fetch
 
@@ -23,6 +27,10 @@ describe('mailer HTTPS (port 443) transports & sender parsing', () => {
     delete process.env.BREVO_API_KEY
     delete process.env.RESEND_API_KEY
     delete process.env.RESEND_FROM
+    delete process.env.SMTP_HOST
+    delete process.env.SMTP_PORT
+    delete process.env.SMTP_USER
+    delete process.env.SMTP_PASS
   })
 
   afterEach(() => {
@@ -99,5 +107,24 @@ describe('mailer HTTPS (port 443) transports & sender parsing', () => {
     expect(body.to).toBe('super@edutech.bd')
     expect(body.secret).toBe('sec-99')
     expect(body.text).toContain('778899')
+  })
+
+  it('picks up SMTP credentials loaded after module import (Next.js hydrateEnvFiles)', () => {
+    expect(getActiveEmailTransport()).toBe('none')
+    expect(getSmtpStatus().configured).toBe(false)
+
+    process.env.SMTP_HOST = 'smtp.gmail.com'
+    process.env.SMTP_PORT = '587'
+    process.env.SMTP_USER = 'security@edutech.bd'
+    process.env.SMTP_PASS = 'abcd efgh ijkl mnop'
+
+    expect(getActiveEmailTransport()).toBe('smtp')
+    expect(getSmtpStatus()).toMatchObject({
+      configured: true,
+      transport: 'smtp',
+      host: 'smtp.gmail.com',
+      port: 587,
+      user: 'se***@edutech.bd',
+    })
   })
 })

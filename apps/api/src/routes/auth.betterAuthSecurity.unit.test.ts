@@ -584,4 +584,37 @@ describe('Better Auth & Super Admin / Institution Authentication Hardening', () 
     expect(resetRes.status).toBe(503)
     expect(resetRes.body.code).toBeUndefined()
   })
+
+  it('ignores SUPER_ADMIN_SECURITY_PIN outside VITEST so every live Super Admin login requires mailed OTP', async () => {
+    process.env.NODE_ENV = 'production'
+    process.env.VITEST = 'false'
+    process.env.SUPER_ADMIN_EMAIL = 'super@edutech.local'
+    process.env.SUPER_ADMIN_SECURITY_PIN = '849201'
+
+    const { prismaMock } = buildMocks()
+    await clearSuperAdminLockout(prismaMock, 'super@edutech.local')
+    const app = express()
+    app.use(express.json())
+    app.use(cookieParser())
+    app.use('/api/auth', authRouter(prismaMock, JWT_SECRET, 'http://localhost:5173', null))
+
+    const step1 = await request(app)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ email: 'super@edutech.local', password: PASSWORD })
+    expect(step1.status).toBe(200)
+    expect(step1.body.requiresVerification).toBe(true)
+
+    const staticPinAttempt = await request(app)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({
+        email: 'super@edutech.local',
+        password: PASSWORD,
+        securityPin: '849201',
+        verificationToken: step1.body.verificationToken,
+      })
+    expect(staticPinAttempt.status).toBe(401)
+    expect(staticPinAttempt.body.code).toBe('INVALID_SECURITY_PIN')
+  })
 })

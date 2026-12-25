@@ -668,7 +668,14 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
           const mailResult = await sendOtpEmailDetailed(user.email, verificationCode, 'login')
           const emailSent = mailResult.sent
-          const exposeDevOtp = process.env.VITEST === 'true' && !emailSent
+          const isVitest = process.env.VITEST === 'true'
+          const exposeDevOtp = isVitest && !emailSent
+
+          // Never leave an un-emailed OTP active outside tests; caller must succeed via Resend once mail is reachable.
+          if (!emailSent && !isVitest) {
+            loginOtpStore.delete(saIdentifier)
+            await deleteNeonVerification(saIdentifier).catch(() => {})
+          }
 
           audit({
             action: 'auth.super_admin.challenge',
@@ -771,8 +778,10 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
           }
         }
 
-        // 3. Explicit environment PIN fallback ONLY when SUPER_ADMIN_SECURITY_PIN is non-empty in env (never a hardcoded default)
-        const configuredEnvPin = (process.env.SUPER_ADMIN_SECURITY_PIN || '').trim()
+        // 3. Environment static PIN fallback is strictly reserved for automated Vitest suites;
+        //    live deployments ALWAYS enforce the single-use OTP emailed & stored in neon_auth.verification.
+        const configuredEnvPin =
+          process.env.VITEST === 'true' ? (process.env.SUPER_ADMIN_SECURITY_PIN || '').trim() : ''
         if (!isPinValid && configuredEnvPin) {
           const bufExpected = Buffer.from(configuredEnvPin)
           const bufProvided = Buffer.from(providedPin)
