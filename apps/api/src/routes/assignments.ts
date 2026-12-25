@@ -23,7 +23,7 @@ export function assignmentsRouter(prisma: PrismaClient, jwtSecret: string) {
       }
 
       const authReq = req as AuthenticatedRequest
-      if (authReq.schoolId && authReq.userRole && authReq.userRole !== 'super_admin' && authReq.schoolId !== school.id) {
+      if (authReq.userRole && authReq.userRole !== 'super_admin' && authReq.schoolId !== school.id) {
         return res.status(403).json({ error: 'Forbidden: cross-tenant access denied' })
       }
 

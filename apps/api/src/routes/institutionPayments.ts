@@ -346,16 +346,33 @@ export function institutionPaymentsRouter(prisma: PrismaClient, jwtSecret: strin
         return res.status(400).json({ error: 'This Transaction ID (TrxID) has already been submitted' })
       }
 
+      const isSuper = req.userRole === 'super_admin'
+      if (!isSuper) {
+        if (!req.schoolId) {
+          return res.status(403).json({ error: 'No institution context associated with this account' })
+        }
+        if (schoolId && schoolId !== 'inst-current' && schoolId !== req.schoolId) {
+          return res.status(403).json({ error: 'Forbidden: cross-tenant payment submission denied' })
+        }
+      }
+
+      const authSchool = !isSuper && req.schoolId
+        ? await prisma.school.findUnique({
+            where: { id: req.schoolId },
+            select: { id: true, name: true, domain: true, eiin: true },
+          })
+        : null
+
       const method = (['bkash', 'nagad', 'rocket', 'upay', 'bank'].includes(paymentMethod)
         ? paymentMethod
         : 'bkash') as PaymentMethodType
 
       const newRecord: InstitutionPaymentRecord = {
         id: `PAY-${method.toUpperCase()}-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-        schoolId: schoolId || req.schoolId || 'unknown-school',
-        schoolName: schoolName || 'Institution',
-        schoolSlug: schoolSlug || req.query.slug || 'school',
-        eiin: eiin || undefined,
+        schoolId: isSuper ? (schoolId || req.schoolId || 'unknown-school') : (authSchool?.id || req.schoolId!),
+        schoolName: isSuper ? (schoolName || 'Institution') : (authSchool?.name || schoolName || 'Institution'),
+        schoolSlug: isSuper ? (schoolSlug || req.query.slug || 'school') : (authSchool?.domain || schoolSlug || req.query.slug || 'school'),
+        eiin: isSuper ? (eiin || undefined) : (authSchool?.eiin || eiin || undefined),
         packageName: packageName || 'Standard',
         packageId: packageId || undefined,
         amount: Number(amount) || 0,

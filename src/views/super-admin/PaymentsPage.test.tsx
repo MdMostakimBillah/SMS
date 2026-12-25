@@ -6,7 +6,7 @@ import { SubscriptionPaymentPanel } from '@/pages/settings/panels/SubscriptionPa
 import { useInstitutionPaymentStore, DEFAULT_GATEWAYS_CONFIG } from '@/store/institutionPaymentStore'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { AuthContext } from '@/contexts/AuthContext'
-import { institutionPaymentsApi } from '@/lib/api'
+import { institutionPaymentsApi, authApi } from '@/lib/api'
 
 const mockAuthAdmin = {
   user: {
@@ -250,6 +250,10 @@ describe('Institution Multi-Gateway Payment System', () => {
       success: true,
       payment: {} as any,
     })
+
+    vi.spyOn(authApi, 'updateSchool').mockResolvedValue({
+      success: true,
+    })
   })
 
   it('renders Super Admin PaymentsPage with multi-gateway metrics and transaction table', async () => {
@@ -385,6 +389,13 @@ describe('Institution Multi-Gateway Payment System', () => {
     })
 
     expect(screen.getByText(/Package updated successfully!/i)).toBeTruthy()
+    expect(authApi.updateSchool).toHaveBeenCalledWith(
+      'inst-daffodil',
+      expect.objectContaining({
+        plan: 'standard',
+        status: 'active',
+      })
+    )
   })
 
   it('allows an institution to view gateways and submit payment verification in SubscriptionPaymentPanel', async () => {

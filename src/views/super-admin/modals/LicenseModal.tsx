@@ -13,8 +13,6 @@ interface LicenseModalProps {
 }
 
 export function LicenseModal({ isOpen, onClose, inst, isBn, onSaved }: LicenseModalProps) {
-  if (!isOpen) return null
-
   const storePackages = useSuperAdminStore((s) => s.packages)
   const packages = (storePackages && storePackages.length > 0) ? storePackages : PACKAGES
 
@@ -30,6 +28,8 @@ export function LicenseModal({ isOpen, onClose, inst, isBn, onSaved }: LicenseMo
   const [saving, setSaving] = useState(false)
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  if (!isOpen) return null
 
   const handleAddDays = (days: number) => {
     const base = expiresAt ? new Date(expiresAt) : new Date()
@@ -68,7 +68,7 @@ export function LicenseModal({ isOpen, onClose, inst, isBn, onSaved }: LicenseMo
       onSaved({
         status,
         package: selectedPkg,
-        expiresAt,
+        expiresAt: payload.expiresAt,
         storageMode,
         serverUrl,
         folderName,

@@ -716,7 +716,7 @@ export function smsRouter(prisma: PrismaClient, jwtSecret: string, options?: Sms
         return res.status(404).json({ error: 'Institution not found' })
       }
 
-      if (req.userRole !== 'super_admin' && req.schoolId && req.schoolId !== school.id) {
+      if (req.userRole !== 'super_admin' && req.schoolId !== school.id) {
         return res.status(403).json({ error: 'Forbidden: cross-tenant access denied' })
       }
 
@@ -771,7 +771,7 @@ export function smsRouter(prisma: PrismaClient, jwtSecret: string, options?: Sms
     if (!school) {
       return res.status(404).json({ error: 'Institution not found' })
     }
-    if (req.userRole !== 'super_admin' && req.schoolId && req.schoolId !== school.id) {
+    if (req.userRole !== 'super_admin' && req.schoolId !== school.id) {
       return res.status(403).json({ error: 'Forbidden: cross-tenant access denied' })
     }
 

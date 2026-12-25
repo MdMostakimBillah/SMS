@@ -13,6 +13,8 @@ import { applyThemeColors, clearThemeColors } from '@/hooks/useThemeColors'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { useUserAccountStore } from '@/store/userAccountStore'
 import { useTeacherStore } from '@/store/teacherStore'
+import { useInstitutionPaymentStore } from '@/store/institutionPaymentStore'
+import { useSmsStore } from '@/store/smsStore'
 import { isLocalComputerMode, setLocalStorageMode, clearActiveStorageModeKeys } from '@/lib/storageMode'
 import {
   saveOfflineSession,
@@ -462,6 +464,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     clearUserId()
     clearSlug() // resets all institution stores via storage.ts listeners
+    useInstitutionPaymentStore.setState({ payments: [], serverSynced: false, error: null })
+    useSmsStore.setState({ institutionBalances: {}, dispatchLogs: [], purchases: [] })
+    try {
+      localStorage.removeItem('edutech_institution_payments')
+      localStorage.removeItem('edutech_sms_store')
+    } catch { /* ignore */ }
   }, [])
 
   /**

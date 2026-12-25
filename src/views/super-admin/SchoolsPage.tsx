@@ -454,9 +454,17 @@ export default function SchoolsPage({ isBn }: { isBn: boolean }) {
             const existing = currentInsts.find(
               (i) => i.id === item.id || i.slug === item.slug || i.subdomain === item.domain
             )
-            const pkgName = (item as any).package || 'Basic'
-            const pkg =
-              PACKAGES.find((p) => p.name.toLowerCase() === pkgName.toLowerCase()) || PACKAGES[0]
+            const storePackages = useSuperAdminStore.getState().packages
+            const availablePackages = storePackages && storePackages.length > 0 ? storePackages : PACKAGES
+            const pkgName = (item as any).package || (item as any).plan || 'Basic'
+            const basePkg =
+              availablePackages.find((p) => p.name.toLowerCase() === String(pkgName).toLowerCase()) ||
+              availablePackages[0]
+            const pkg = {
+              ...basePkg,
+              ...(typeof (item as any).maxStudents === 'number' ? { maxStudents: (item as any).maxStudents } : {}),
+              ...(typeof (item as any).maxTeachers === 'number' ? { maxTeachers: (item as any).maxTeachers } : {}),
+            }
             const sName = item.name || 'School'
             const sSlug = item.slug || item.domain || sName.toLowerCase().replace(/[^a-z0-9]/g, '-')
             return {

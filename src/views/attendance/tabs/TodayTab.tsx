@@ -22,6 +22,7 @@ import { usePermission } from '@/hooks/usePermission'
 import { useClassStore } from '@/store/classStore'
 import { useSmsStore } from '@/store/smsStore'
 import { sendTemplateSMS } from '@/store/messageStore'
+import { getSlug } from '@/lib/storage'
 import type { AttendanceStatus } from '@/store/teacherStore'
 import type { StatusFilter } from '../helpers'
 import { StatCard } from '@/components/shared/StatCard'
@@ -90,9 +91,18 @@ export const TodayTab = React.memo(function TodayTab({
 }: TodayTabProps) {
   const { canCreate } = usePermission()
   const institution = useClassStore((s) => s.institution)
+  const instSlug = getSlug() || undefined
+  const instId = (institution as { id?: string })?.id || instSlug || institution?.eiin || 'inst-default'
   const filterTabsRef = useRef<HTMLDivElement>(null)
   const filterTabRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const [sliderStyle, setSliderStyle] = useState({ left: '0px', width: '0px', background: 'var(--brand)' })
+
+  useEffect(() => {
+    const target = instSlug || ((institution as { id?: string })?.id ?? undefined)
+    if (target) {
+      void useSmsStore.getState().fetchInstitutionBalance(target)
+    }
+  }, [instSlug, institution])
 
   const handleSendAbsentSms = useCallback(() => {
     const absentStudentsWithPhones = todayFiltered
@@ -117,9 +127,12 @@ export const TodayTab = React.memo(function TodayTab({
       return
     }
 
-    const instId = (institution as any)?.id || institution?.eiin || 'inst-default'
     const instName = institution?.name || 'Institution'
-    const bal = useSmsStore.getState().getInstitutionBalance(instId)
+    const smsState = useSmsStore.getState()
+    const bal =
+      (instId && smsState.institutionBalances[instId]) ||
+      (instSlug && smsState.institutionBalances[instSlug]) ||
+      smsState.getInstitutionBalance(instId)
 
     if (bal.remaining < absentStudentsWithPhones.length) {
       alert(
@@ -154,7 +167,7 @@ export const TodayTab = React.memo(function TodayTab({
         ? `${absentStudentsWithPhones.length} টি অনুপস্থিতির এসএমএস সফলভাবে পাঠানো হয়েছে!`
         : `Absent alert sent to ${absentStudentsWithPhones.length} student guardian(s) successfully!`
     )
-  }, [todayFiltered, filteredStudents, isBn, institution, date])
+  }, [todayFiltered, filteredStudents, isBn, institution, instId, instSlug, date])
 
   useEffect(() => {
     const el = filterTabRefs.current[statusFilter]

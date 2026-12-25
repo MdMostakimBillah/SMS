@@ -7,6 +7,7 @@ import {
   useInstitutionPaymentStore,
 } from '@/store/institutionPaymentStore'
 import { useSuperAdminStore } from '@/store/superAdminStore'
+import { authApi } from '@/lib/api'
 import {
   GATEWAY_KEYS,
   QUICK_REJECT_REASONS,
@@ -240,7 +241,7 @@ export default function PaymentsPage({ isBn }: Props) {
   }, [institutions, packages])
 
   const handleDirectPackageChange = useCallback(
-    (e: React.FormEvent) => {
+    async (e: React.FormEvent) => {
       e.preventDefault()
       const inst = institutions.find((i) => i.id === pkgTargetSchoolId)
       if (!inst) return
@@ -250,9 +251,21 @@ export default function PaymentsPage({ isBn }: Props) {
           name: pkgSelectedName,
         }
       const nextExpiry = computeSubscriptionExpiry(inst.expiresAt, pkgMonthsToAdd)
+      const expiresIso = nextExpiry.toISOString()
+      try {
+        await authApi.updateSchool(inst.id, {
+          plan: matchedPkg.name.toLowerCase(),
+          maxStudents: matchedPkg.maxStudents,
+          maxTeachers: matchedPkg.maxTeachers,
+          expiresAt: expiresIso,
+          status: 'active',
+        })
+      } catch {
+        // Offline/test fallback: still update local state cleanly
+      }
       updateInstitution(inst.id, {
         package: matchedPkg,
-        expiresAt: nextExpiry.toISOString(),
+        expiresAt: expiresIso,
         status: 'active',
       })
       setPkgUpdateSuccess(true)
