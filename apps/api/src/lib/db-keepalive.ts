@@ -36,7 +36,7 @@ export interface DbKeepAliveOptions {
   mode?: DbKeepAliveMode
   /** Inclusive start hour (0-23) for `'office_hours'` mode. Default: 8 (8:00 AM). */
   scheduleStartHour?: number
-  /** Exclusive end hour (0-23) for `'office_hours'` mode. Default: 18 (6:00 PM). */
+  /** Exclusive end hour (0-23) for `'office_hours'` mode. Default: 16 (4:00 PM — 8h active window). */
   scheduleEndHour?: number
   /** IANA timezone for `'office_hours'` mode. Default: `'Asia/Dhaka'`. */
   timeZone?: string
@@ -123,7 +123,7 @@ export class DbKeepAlive {
     this.scheduleStartHour =
       options.scheduleStartHour ?? parseHour(process.env.DB_KEEP_ALIVE_START_HOUR, 8)
     this.scheduleEndHour =
-      options.scheduleEndHour ?? parseHour(process.env.DB_KEEP_ALIVE_END_HOUR, 18)
+      options.scheduleEndHour ?? parseHour(process.env.DB_KEEP_ALIVE_END_HOUR, 16)
     this.timeZone = (options.timeZone || process.env.DB_KEEP_ALIVE_TZ || 'Asia/Dhaka').trim() || 'Asia/Dhaka'
 
     this.logVerbose =
@@ -284,8 +284,8 @@ export class DbKeepAlive {
   public createActivityMiddleware() {
     return (req: Request, _res: Response, next: NextFunction): void => {
       const reqPath = req.path || ''
-      const isPlainHealth = reqPath === '/health' && req.query?.check !== 'db'
-      if (!isPlainHealth) {
+      const isHealthOnly = reqPath === '/health' && req.query?.check !== 'db'
+      if (!isHealthOnly) {
         this.recordActivity()
       }
       next()

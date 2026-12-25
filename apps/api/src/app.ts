@@ -138,6 +138,28 @@ export function createApp({
         })
       }
     }
+    if (req.query.check === 'office_hours') {
+      const withinWindow = dbKeepAlive?.isWithinActiveWindow() ?? false
+      if (!withinWindow || !dbKeepAlive) {
+        return res.json({
+          status: 'ok',
+          mode: dbKeepAlive?.getMode() ?? 'off',
+          activeWindow: false,
+          database: 'default_auto_suspend',
+          timestamp: new Date().toISOString(),
+        })
+      }
+      const result = await dbKeepAlive.ping()
+      return res.status(result.ok ? 200 : 503).json({
+        status: result.ok ? 'ok' : 'degraded',
+        mode: dbKeepAlive.getMode(),
+        activeWindow: true,
+        database: result.ok ? 'connected' : 'disconnected',
+        latencyMs: result.latencyMs,
+        ...(result.error ? { error: 'Database ping failed' } : {}),
+        timestamp: new Date().toISOString(),
+      })
+    }
     if (req.query.check === 'smtp') {
       const smtpStatus = getSmtpStatus()
       const verifyRes = await verifySmtpConnection()

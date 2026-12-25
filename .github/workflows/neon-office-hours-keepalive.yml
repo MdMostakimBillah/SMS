@@ -1,0 +1,22 @@
+name: Neon Office-Hours Keep-Alive (8h)
+on:
+  schedule:
+    # 02:00-09:59 UTC = 08:00-15:59 Asia/Dhaka (8 hours/day).
+    # Outside these 8 hours no pings are sent, so Neon uses its default 5m auto-suspend.
+    - cron: '*/4 2-9 * * *'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep Neon DB warm during 8h office hours
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://smsappbd.vercel.app' }}
+        run: |
+          BODY=$(curl -sS -w "\n%{http_code}" "${APP_URL%/}/health?check=office_hours")
+          echo "$BODY"
+          CODE=$(echo "$BODY" | tail -n1)
+          if [ "$CODE" -ne 200 ]; then
+            echo "::warning ::Neon office-hours keep-alive returned HTTP $CODE"
+          fi

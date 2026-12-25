@@ -54,17 +54,15 @@ describe('DbKeepAlive', () => {
     }
   })
 
-  it('office_hours mode pings only during 08:00-18:00 Asia/Dhaka and allows sleep outside office hours', async () => {
+  it('office_hours mode pings only during 08:00-16:00 Asia/Dhaka (8h) and allows default sleep outside office hours', async () => {
     const keepAlive = new DbKeepAlive({
       prisma: mockPrisma,
       mode: 'office_hours',
-      scheduleStartHour: 8,
-      scheduleEndHour: 18,
       timeZone: 'Asia/Dhaka',
       idleThresholdMs: 5_000,
     })
 
-    // 08:05 Asia/Dhaka = 02:05 UTC (inside office hours)
+    // 08:05 Asia/Dhaka = 02:05 UTC (inside 8h office hours)
     const morningDhaka = new Date('2026-12-20T02:05:00.000Z')
     vi.setSystemTime(morningDhaka)
     keepAlive.recordActivity()
@@ -73,14 +71,14 @@ describe('DbKeepAlive', () => {
     await keepAlive.tick(afterIdleMorning)
     expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalledTimes(1)
 
-    // 17:59 Asia/Dhaka = 11:59 UTC (last minute of office hours -> pings)
-    const lateAfternoonDhaka = new Date('2026-12-20T11:59:00.000Z')
+    // 15:59 Asia/Dhaka = 09:59 UTC (last minute of 8h office hours -> pings)
+    const lateAfternoonDhaka = new Date('2026-12-20T09:59:00.000Z')
     vi.setSystemTime(lateAfternoonDhaka)
     await keepAlive.tick(lateAfternoonDhaka)
     expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalledTimes(2)
 
-    // 18:01 Asia/Dhaka = 12:01 UTC (outside office hours -> no ping, Neon sleeps after 5m)
-    const eveningDhaka = new Date('2026-12-20T12:01:00.000Z')
+    // 16:01 Asia/Dhaka = 10:01 UTC (outside 8h office hours -> no ping, Neon sleeps after 5m)
+    const eveningDhaka = new Date('2026-12-20T10:01:00.000Z')
     vi.setSystemTime(eveningDhaka)
     await keepAlive.tick(eveningDhaka)
     expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalledTimes(2)
@@ -252,5 +250,40 @@ describe('Health and DB Watchdog Endpoints', () => {
     expect(res.body.status).toBe('degraded')
     expect(res.body.database).toBe('disconnected')
     expect(res.body.error).toBe('Database ping failed')
+  })
+
+  it('GET /health?check=office_hours pings DB inside 8h window and skips DB outside', async () => {
+    vi.useFakeTimers()
+    try {
+      const officeKeepAlive = new DbKeepAlive({
+        prisma: mockPrisma,
+        mode: 'office_hours',
+        timeZone: 'Asia/Dhaka',
+      })
+      const officeApp = createApp({
+        prisma: mockPrisma,
+        jwtSecret: '01234567890123456789012345678901',
+        corsOrigin: 'http://localhost:3000',
+        dbKeepAlive: officeKeepAlive,
+      })
+
+      // Inside 8h office hours (10:00 Asia/Dhaka = 04:00 UTC)
+      vi.setSystemTime(new Date('2026-12-20T04:00:00.000Z'))
+      const activeRes = await request(officeApp).get('/health?check=office_hours')
+      expect(activeRes.status).toBe(200)
+      expect(activeRes.body.activeWindow).toBe(true)
+      expect(activeRes.body.database).toBe('connected')
+      expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalledTimes(1)
+
+      // Outside 8h office hours (17:00 Asia/Dhaka = 11:00 UTC) -> DB not queried
+      vi.setSystemTime(new Date('2026-12-20T11:00:00.000Z'))
+      const offRes = await request(officeApp).get('/health?check=office_hours')
+      expect(offRes.status).toBe(200)
+      expect(offRes.body.activeWindow).toBe(false)
+      expect(offRes.body.database).toBe('default_auto_suspend')
+      expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
