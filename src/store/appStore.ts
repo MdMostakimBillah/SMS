@@ -358,12 +358,7 @@ export const useAppStore = create<AppState>()(
       storage: createNamespacedStorage('edutech-settings', 'edutech-settings', { perUser: true }),
       version: 1,
       onRehydrateStorage: () => (state) => {
-        const hasActiveUser = Boolean(
-          (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('edutech_user_id')) ||
-            (typeof localStorage !== 'undefined' &&
-              (localStorage.getItem('edutech_user_id') || localStorage.getItem('edutech_offline_session')))
-        )
-        if (state?.theme && hasActiveUser) applyDocumentTheme(state.theme)
+        if (state?.theme && hasActiveUserSession()) applyDocumentTheme(state.theme)
       },
       partialize: (state) => ({
         theme: state.theme,
@@ -427,8 +422,19 @@ function validateLicenseState(key: string): void {
   })
 }
 
+function hasActiveUserSession(): boolean {
+  try {
+    return Boolean(
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('edutech_user_id')) ||
+        (typeof localStorage !== 'undefined' &&
+          (localStorage.getItem('edutech_user_id') || localStorage.getItem('edutech_offline_session')))
+    )
+  } catch {
+    return false
+  }
+}
+
 export function applyDocumentTheme(theme: Theme): void {
-  if (typeof document === 'undefined') return
   const isDark =
     theme === 'dark' ||
     (theme === 'system' &&
@@ -550,7 +556,9 @@ registerStoreLoad(() => {
 
     applyPermanentConfigToStores()
   } catch { /* ignore */ }
-  applyDocumentTheme(useAppStore.getState().theme)
+  if (hasActiveUserSession()) {
+    applyDocumentTheme(useAppStore.getState().theme)
+  }
   notifyBookmarkContextLoaded()
 })
 

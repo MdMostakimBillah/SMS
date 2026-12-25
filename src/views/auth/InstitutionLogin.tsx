@@ -457,7 +457,7 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
   }
 
   return (
-    <div className={`min-h-screen flex ${isDark ? 'bg-[#0a0a0f]' : 'bg-[#f0f2f8]'}`}>
+    <div data-theme={isDark ? 'dark' : 'light'} className={`min-h-screen flex ${isDark ? 'bg-[#0a0a0f]' : 'bg-[#f0f2f8]'}`}>
       {/* Theme toggle */}
       <button
         onClick={toggleTheme}

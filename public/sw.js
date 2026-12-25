@@ -1,4 +1,4 @@
-const CACHE_NAME = 'edutech-pwa-v10'
+const CACHE_NAME = 'edutech-pwa-v11'
 const PRECACHE_ASSETS = ['/', '/favicon.svg']
 
 let brandColor = '#6366f1'

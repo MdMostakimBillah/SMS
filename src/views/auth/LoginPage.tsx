@@ -216,7 +216,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className={`min-h-screen flex ${isDark ? 'bg-[#0a0a0f]' : 'bg-[#f0f2f8]'}`}>
+    <div data-theme={isDark ? 'dark' : 'light'} className={`min-h-screen flex ${isDark ? 'bg-[#0a0a0f]' : 'bg-[#f0f2f8]'}`}>
       {/* Theme toggle */}
       <button onClick={toggleTheme} aria-label={isBn ? 'থিম পরিবর্তন' : 'Toggle theme'}
         className={`fixed top-4 right-4 z-50 w-9 h-9 flex items-center justify-center cursor-pointer border-none transition-colors ${isDark ? 'text-white/40 hover:text-white/70' : 'text-black/30 hover:text-black/60'}`}>

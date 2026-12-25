@@ -45,10 +45,13 @@ export function applyThemeColors(colors: ThemeColors) {
     document.head.appendChild(styleEl)
   }
 
+  const docTheme =
+    typeof document !== 'undefined' ? document.documentElement.getAttribute('data-theme') : null
   const theme = useAppStore.getState().theme
-  const isDark =
-    theme === 'dark' ||
-    (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const isDark = docTheme
+    ? docTheme === 'dark'
+    : theme === 'dark' ||
+      (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   const selector = isDark ? "[data-theme='dark']" : ":root, [data-theme='light']"
 
