@@ -64,7 +64,9 @@ export function backupRouter(prisma: PrismaClient, jwtSecret: string) {
         }
 
         // Verify bot token with getMe
-        const meRes = await fetch(`https://api.telegram.org/bot${botToken}/getMe`)
+        const meRes = await fetch(`https://api.telegram.org/bot${botToken}/getMe`, {
+          signal: AbortSignal.timeout(15_000),
+        })
         const meData = (await meRes.json()) as { ok: boolean; result?: { username: string; first_name: string }; description?: string }
 
         if (!meData.ok) {
@@ -88,6 +90,7 @@ export function backupRouter(prisma: PrismaClient, jwtSecret: string) {
             text: pingText,
             parse_mode: 'Markdown',
           }),
+          signal: AbortSignal.timeout(15_000),
         })
 
         const sendData = (await sendRes.json()) as { ok: boolean; description?: string }
@@ -370,6 +373,7 @@ export function backupRouter(prisma: PrismaClient, jwtSecret: string) {
         const telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, {
           method: 'POST',
           body: formData,
+          signal: AbortSignal.timeout(45_000),
         })
 
         const telegramData = (await telegramRes.json()) as { ok: boolean; description?: string }

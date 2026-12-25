@@ -151,10 +151,38 @@ export function validateProviderEndpointUrl(rawUrl: string): string | null {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error('SMS API endpoint must use HTTP or HTTPS')
   }
-  const host = parsed.hostname.toLowerCase()
-  // Reject cloud instance metadata SSRF targets
-  if (host === '169.254.169.254' || host === 'metadata.google.internal' || host === '0.0.0.0') {
+  if (parsed.username || parsed.password) {
+    throw new Error('SMS API endpoint must not include embedded credentials')
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  // Reject loopback, link-local / cloud metadata, internal DNS, and ULA SSRF targets
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '0.0.0.0' ||
+    host === '::1' ||
+    host === 'metadata.google.internal' ||
+    host.endsWith('.internal') ||
+    host.endsWith('.local') ||
+    /^127\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^fe80:/i.test(host) ||
+    /^f[cd][0-9a-f]{2}:/i.test(host) ||
+    /^::ffff:127\./i.test(host) ||
+    /^::ffff:169\.254\./i.test(host)
+  ) {
     throw new Error('Restricted endpoint host')
+  }
+  const allowPrivateLan = process.env.ALLOW_PRIVATE_ORIGINS === 'true'
+  if (!allowPrivateLan) {
+    if (
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
+    ) {
+      throw new Error('Restricted private network endpoint host')
+    }
   }
   return parsed.toString()
 }

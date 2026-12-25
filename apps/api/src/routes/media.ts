@@ -117,6 +117,26 @@ function runUpload(req: AuthenticatedRequest, res: Response): Promise<'ok' | 're
   })
 }
 
+function pipeStorageStream(stream: NodeJS.ReadableStream, req: Request, res: Response): void {
+  const cleanup = () => {
+    const s = stream as NodeJS.ReadableStream & { destroy?: () => void }
+    if (typeof s.destroy === 'function') s.destroy()
+  }
+  stream.on('error', () => {
+    cleanup()
+    if (!res.headersSent) {
+      res.status(502).json({ error: 'Failed to read media stream' })
+    } else if (!res.writableEnded) {
+      res.end()
+    }
+  })
+  res.on('close', () => {
+    if (!res.writableEnded) cleanup()
+  })
+  req.on('aborted', cleanup)
+  stream.pipe(res)
+}
+
 export function mediaRouter(prisma: PrismaClient, jwtSecret: string, storage: MediaStorage | null) {
   const router = Router()
   const auth = requireAuth(prisma, jwtSecret)
@@ -300,7 +320,7 @@ export function mediaRouter(prisma: PrismaClient, jwtSecret: string, storage: Me
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
       res.setHeader('X-Content-Type-Options', 'nosniff')
       res.setHeader('Content-Disposition', `inline; filename="${row.fileName.replace(/"/g, '')}"`)
-      stream.pipe(res)
+      pipeStorageStream(stream, req, res)
     } catch {
       if (!res.headersSent) res.status(500).json({ error: 'Internal server error' })
     }

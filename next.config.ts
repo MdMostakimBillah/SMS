@@ -18,13 +18,45 @@ const versionPath = path.resolve(process.cwd(), 'public/version.txt')
 const appVersion = fs.existsSync(versionPath) ? fs.readFileSync(versionPath, 'utf8').trim() : ''
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  compress: true,
   images: {
     unoptimized: true,
+  },
+  experimental: {
+    optimizePackageImports: ['lucide-react', 'recharts', 'date-fns'],
   },
   serverExternalPackages: ['@node-rs/argon2', '@prisma/client', 'prisma', 'nodemailer', 'multer'],
   outputFileTracingIncludes: {
     '/api/**': ['./apps/api/dist/**/*', './apps/api/node_modules/**/*', './apps/api/prisma/**/*'],
     '/health/**': ['./apps/api/dist/**/*', './apps/api/node_modules/**/*', './apps/api/prisma/**/*'],
+  },
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+        ],
+      },
+      {
+        source: '/models/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=2592000, stale-while-revalidate=86400' },
+        ],
+      },
+      {
+        source: '/(favicon.svg|icons.svg)',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
+        ],
+      },
+    ]
   },
   env: {
     NEXT_PUBLIC_APP_VERSION: appVersion,

@@ -28,6 +28,7 @@ export function LicenseModal({ isOpen, onClose, inst, isBn, onSaved }: LicenseMo
   const [saving, setSaving] = useState(false)
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [nowMs] = useState(() => Date.now())
 
   if (!isOpen) return null
 
@@ -217,13 +218,13 @@ export function LicenseModal({ isOpen, onClose, inst, isBn, onSaved }: LicenseMo
               </label>
               {expiresAt && (
                 <span className={`text-[0.6875rem] font-semibold px-2 py-0.5 rounded-full ${
-                  new Date(expiresAt).getTime() < Date.now()
+                  new Date(expiresAt).getTime() < nowMs
                     ? 'bg-red-500/10 text-red-500'
                     : 'bg-green-500/10 text-green-500'
                 }`}>
-                  {new Date(expiresAt).getTime() < Date.now()
+                  {new Date(expiresAt).getTime() < nowMs
                     ? (isBn ? 'মেয়াদ শেষ' : 'Expired')
-                    : `${Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))} ${isBn ? 'দিন বাকি' : 'days left'}`}
+                    : `${Math.ceil((new Date(expiresAt).getTime() - nowMs) / (1000 * 60 * 60 * 24))} ${isBn ? 'দিন বাকি' : 'days left'}`}
                 </span>
               )}
             </div>

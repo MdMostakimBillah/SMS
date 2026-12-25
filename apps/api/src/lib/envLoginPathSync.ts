@@ -231,8 +231,8 @@ function transformEnvContent(raw: string, cleanPath: string, keyToWrite: Allowed
   }
   for (let i = 0; i < beforeNonTarget.length; i++) {
     const isAdjustedLastLine = appendedToNoTrailingEol && i === beforeNonTarget.length - 1
-    const expectedLine = isAdjustedLastLine
-      ? beforeNonTarget[i].replace(/\u0000$/, `\u0000${dominantEol}`)
+    const expectedLine = isAdjustedLastLine && beforeNonTarget[i].endsWith('\0')
+      ? `${beforeNonTarget[i]}${dominantEol}`
       : beforeNonTarget[i]
     if (expectedLine !== afterNonTarget[i]) {
       throw new EnvIntegrityError('Pre-write integrity check failed: unrelated env entry altered')

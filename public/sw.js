@@ -1,4 +1,4 @@
-const CACHE_NAME = 'edutech-pwa-v11'
+const CACHE_NAME = 'edutech-pwa-v12'
 const PRECACHE_ASSETS = ['/', '/favicon.svg']
 
 let brandColor = '#6366f1'
@@ -101,6 +101,8 @@ self.addEventListener('message', (event) => {
 })
 
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return
+
   const url = new URL(event.request.url)
 
   // Only handle same-origin requests

@@ -69,17 +69,40 @@ function toWebHeaders(nodeRes: ServerResponse, extraHeaders?: Record<string, unk
   return out
 }
 
+/** Hard upper bound (52 MB) matching `/api/storage-requests` before buffering request bodies in memory. */
+export const MAX_BRIDGE_BODY_BYTES = 52 * 1024 * 1024
+
+export function resolveTrustedClientIp(headers: Headers): string {
+  const vercelIp = headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim()
+  if (vercelIp) return vercelIp
+  const cfIp = headers.get('cf-connecting-ip')?.trim()
+  if (cfIp) return cfIp
+  const realIp = headers.get('x-real-ip')?.trim()
+  if (realIp) return realIp
+  const forwardedFor = headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  return forwardedFor || '127.0.0.1'
+}
+
 /**
- * Bridges a Next.js App Router Web `Request` directly to the Express app in
- * `apps/api/dist/runtime.js` without spawning a separate HTTP server.
+ * Bridges a Next.js App Router Web `Request` directly to an Express handler
+ * without spawning a separate HTTP server.
  */
-export async function handleExpressRequest(request: Request): Promise<Response> {
-  const app = await loadExpressApp()
+export async function bridgeExpressRequest(
+  request: Request,
+  app: ExpressHandler
+): Promise<Response> {
   const url = new URL(request.url)
 
+  const declaredLen = Number(request.headers.get('content-length') || '0')
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_BRIDGE_BODY_BYTES) {
+    return new Response(JSON.stringify({ error: 'Request payload too large' }), {
+      status: 413,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+
   const socket = new Socket()
-  const forwardedFor = request.headers.get('x-forwarded-for')
-  const remoteIp = forwardedFor ? forwardedFor.split(',')[0].trim() : '127.0.0.1'
+  const remoteIp = resolveTrustedClientIp(request.headers)
   Object.defineProperty(socket, 'remoteAddress', { value: remoteIp, configurable: true })
   Object.defineProperty(socket, 'encrypted', { value: url.protocol === 'https:', configurable: true })
 
@@ -91,6 +114,12 @@ export async function handleExpressRequest(request: Request): Promise<Response> 
 
   if (request.body && nodeReq.method !== 'GET' && nodeReq.method !== 'HEAD') {
     const bodyBuf = Buffer.from(await request.arrayBuffer())
+    if (bodyBuf.byteLength > MAX_BRIDGE_BODY_BYTES) {
+      return new Response(JSON.stringify({ error: 'Request payload too large' }), {
+        status: 413,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
     if (!nodeReq.headers['content-length']) {
       nodeReq.headers['content-length'] = String(bodyBuf.byteLength)
     }
@@ -178,9 +207,9 @@ export async function handleExpressRequest(request: Request): Promise<Response> 
       encodingOrCb?: BufferEncoding | (() => void),
       cb?: () => void
     ) {
-      let chunk: unknown = undefined
-      let encoding: BufferEncoding | undefined = undefined
-      let callback: (() => void) | undefined = undefined
+      let chunk: unknown
+      let encoding: BufferEncoding | undefined
+      let callback: (() => void) | undefined
 
       if (typeof chunkOrCb === 'function') {
         callback = chunkOrCb as () => void
@@ -217,6 +246,12 @@ export async function handleExpressRequest(request: Request): Promise<Response> 
       }
     })
 
+    nodeRes.on('close', () => {
+      if (!settled) {
+        finishResponse()
+      }
+    })
+
     try {
       app(nodeReq, nodeRes)
     } catch (err) {
@@ -226,4 +261,9 @@ export async function handleExpressRequest(request: Request): Promise<Response> 
       }
     }
   })
+}
+
+export async function handleExpressRequest(request: Request): Promise<Response> {
+  const app = await loadExpressApp()
+  return bridgeExpressRequest(request, app)
 }

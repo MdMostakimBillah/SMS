@@ -129,7 +129,7 @@ export function createApp({
           latencyMs,
           timestamp: new Date().toISOString(),
         })
-      } catch (err) {
+      } catch {
         return res.status(503).json({
           status: 'degraded',
           database: 'disconnected',
@@ -189,7 +189,7 @@ export function createApp({
         latencyMs,
         timestamp: new Date().toISOString(),
       })
-    } catch (err) {
+    } catch {
       res.status(503).json({
         status: 'degraded',
         database: 'disconnected',

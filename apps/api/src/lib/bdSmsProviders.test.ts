@@ -72,8 +72,13 @@ describe('bdSmsProviders — BD Phone Normalization, Bangla Segmentation & Secre
     expect('password' in masked).toBe(false)
   })
 
-  it('blocks cloud metadata SSRF targets in endpoint validation', () => {
+  it('blocks cloud metadata, loopback, and private SSRF targets in endpoint validation', () => {
     expect(() => validateProviderEndpointUrl('http://169.254.169.254/latest')).toThrow()
+    expect(() => validateProviderEndpointUrl('http://127.0.0.1:8080/api')).toThrow()
+    expect(() => validateProviderEndpointUrl('http://localhost:3000/api')).toThrow()
+    expect(() => validateProviderEndpointUrl('http://[::1]:8080/api')).toThrow()
+    expect(() => validateProviderEndpointUrl('https://user:pass@bulksmsbd.net/api')).toThrow()
+    expect(() => validateProviderEndpointUrl('http://10.0.0.1/send')).toThrow()
     expect(() => validateProviderEndpointUrl('ftp://example.com/send')).toThrow()
     expect(validateProviderEndpointUrl('https://bulksmsbd.net/api/smsapi')).toBe('https://bulksmsbd.net/api/smsapi')
   })

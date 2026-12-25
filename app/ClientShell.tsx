@@ -1,7 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import * as Sentry from '@sentry/react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { TopLoadingBar } from '@/components/ui/TopLoadingBar'
 import { cleanupOrphanedBaseKeys } from '@/lib/storage'
@@ -26,17 +25,23 @@ function initClientServices() {
 
   const sentryDsn = getEnvSentryDsn()
   if (sentryDsn) {
-    Sentry.init({
-      dsn: sentryDsn,
-      environment: getEnvMode(),
-      integrations: [
-        Sentry.browserTracingIntegration(),
-        Sentry.replayIntegration({ maskAllText: true, blockAllMedia: true }),
-      ],
-      tracesSampleRate: 0.1,
-      replaysSessionSampleRate: 0,
-      replaysOnErrorSampleRate: 1.0,
-    })
+    void import('@sentry/react')
+      .then((Sentry) => {
+        Sentry.init({
+          dsn: sentryDsn,
+          environment: getEnvMode(),
+          integrations: [
+            Sentry.browserTracingIntegration(),
+            Sentry.replayIntegration({ maskAllText: true, blockAllMedia: true }),
+          ],
+          tracesSampleRate: 0.1,
+          replaysSessionSampleRate: 0,
+          replaysOnErrorSampleRate: 1.0,
+        })
+      })
+      .catch(() => {
+        // Ignore Sentry dynamic load failure
+      })
   }
 
   if ('serviceWorker' in navigator) {
@@ -106,12 +111,17 @@ function initClientServices() {
   }
 }
 
+const emptySubscribe = () => () => {}
+
 export default function ClientShell() {
-  const [mounted, setMounted] = useState(false)
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  )
 
   useEffect(() => {
     initClientServices()
-    setMounted(true)
   }, [])
 
   if (!mounted) {
@@ -145,11 +155,9 @@ export default function ClientShell() {
   }
 
   return (
-    <Sentry.ErrorBoundary fallback={<div />}>
-      <ErrorBoundary>
-        <TopLoadingBar />
-        <App />
-      </ErrorBoundary>
-    </Sentry.ErrorBoundary>
+    <ErrorBoundary>
+      <TopLoadingBar />
+      <App />
+    </ErrorBoundary>
   )
 }

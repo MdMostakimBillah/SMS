@@ -125,7 +125,7 @@ async function resolveSession(
 
     if (betterSession?.session && betterSession?.user) {
       const emailLower = betterSession.user.email.toLowerCase().trim()
-      let user = await prisma.user.findFirst({
+      const user = await prisma.user.findFirst({
         where: {
           OR: [
             { id: betterSession.user.id },
