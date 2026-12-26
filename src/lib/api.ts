@@ -938,6 +938,7 @@ export interface FeesResponse {
   waiverCategories?: any[]
   waiverEntries?: any[]
   studentWaivers?: any[]
+  onlinePaymentRequests?: any[]
 }
 
 export const feesApi = {
@@ -953,6 +954,7 @@ export const feesApi = {
     waiverCategories?: any[]
     waiverEntries?: any[]
     studentWaivers?: any[]
+    onlinePaymentRequests?: any[]
     schoolId?: string
   }) => {
     const fallbackSlug = typeof window !== 'undefined' ? (sessionStorage.getItem('edutech_inst_slug') || localStorage.getItem('edutech_inst_slug')) : undefined
@@ -971,6 +973,31 @@ export const feesApi = {
     return apiRequest<{ success: boolean; payment: any }>(`/api/fees/payments${q}`, {
       method: 'POST',
       body: payment,
+    })
+  },
+  createPaymentsBatch: (
+    payments: any[],
+    opts?: { schoolId?: string; preserveReceiptNo?: boolean }
+  ) => {
+    const fallbackSlug = typeof window !== 'undefined' ? (sessionStorage.getItem('edutech_inst_slug') || localStorage.getItem('edutech_inst_slug')) : undefined
+    const targetSlug = opts?.schoolId || fallbackSlug || undefined
+    return apiRequest<{ success: boolean; receiptNo?: string; payments: any[] }>('/api/fees/payments/batch', {
+      method: 'POST',
+      body: {
+        payments,
+        preserveReceiptNo: Boolean(opts?.preserveReceiptNo),
+        schoolId: targetSlug,
+      },
+    })
+  },
+  deletePaymentsBatch: (ids: string[], schoolId?: string) => {
+    const fallbackSlug = typeof window !== 'undefined' ? (sessionStorage.getItem('edutech_inst_slug') || localStorage.getItem('edutech_inst_slug')) : undefined
+    return apiRequest<{ success: boolean; deleted: number }>('/api/fees/payments/delete-batch', {
+      method: 'POST',
+      body: {
+        ids,
+        schoolId: schoolId || fallbackSlug || undefined,
+      },
     })
   },
 }
@@ -1326,6 +1353,46 @@ export const examsApi = {
       method: 'PUT',
       body,
     })
+  },
+  saveMarksBatch: (data: {
+    marks: any[]
+    entryStatus?: {
+      examId: string
+      classId: string
+      sectionId: string
+      subjectId: string
+      teacherId?: string
+      status: 'pending' | 'in-progress' | 'completed' | 'locked'
+      totalStudents: number
+      enteredCount: number
+      lockedAt?: string | null
+    }
+    schoolId?: string
+  }) => {
+    const fallbackSlug = typeof window !== 'undefined' ? (sessionStorage.getItem('edutech_inst_slug') || localStorage.getItem('edutech_inst_slug')) : undefined
+    return apiRequest<{ success: boolean; count: number; updatedMarks: any[]; serverTime: string }>(
+      '/api/exams/marks/batch',
+      {
+        method: 'POST',
+        body: {
+          ...data,
+          schoolId: data.schoolId || fallbackSlug || undefined,
+        },
+      }
+    )
+  },
+  saveAttendanceBatch: (data: { attendances: any[]; schoolId?: string }) => {
+    const fallbackSlug = typeof window !== 'undefined' ? (sessionStorage.getItem('edutech_inst_slug') || localStorage.getItem('edutech_inst_slug')) : undefined
+    return apiRequest<{ success: boolean; count: number; attendances: any[] }>(
+      '/api/exams/attendance/batch',
+      {
+        method: 'POST',
+        body: {
+          ...data,
+          schoolId: data.schoolId || fallbackSlug || undefined,
+        },
+      }
+    )
   },
 }
 
@@ -1689,6 +1756,16 @@ export const attendanceApi = {
     return apiRequest<{ success: boolean; attendance: Record<string, any> }>('/api/attendance', {
       method: 'PUT',
       body,
+    })
+  },
+  patchAttendanceBatch: (data: { attendance: Record<string, Record<string, any>>; schoolId?: string }) => {
+    const fallbackSlug = typeof window !== 'undefined' ? (sessionStorage.getItem('edutech_inst_slug') || localStorage.getItem('edutech_inst_slug')) : undefined
+    return apiRequest<{ success: boolean }>('/api/attendance/batch', {
+      method: 'PATCH',
+      body: {
+        ...data,
+        schoolId: data.schoolId || fallbackSlug || undefined,
+      },
     })
   },
   updateDevices: (data: {

@@ -203,28 +203,57 @@ export function studentRouter(prisma: PrismaClient, jwtSecret: string) {
           error: 'Institution is in Local Computer storage mode. Operational data must be stored locally on the PC, not on the server.',
         })
       }
-      const results = []
 
-      for (const item of parsed.data.students) {
-        const payload = extractStudentPayload(item, schoolId)
-        if (item.id) {
-          const existing = await prisma.student.findFirst({
-            where: { id: item.id, schoolId },
+      const items = parsed.data.students
+      const candidateIds = Array.from(new Set(items.map((item) => item.id).filter((id): id is string => Boolean(id))))
+
+      const existingRows = candidateIds.length > 0
+        ? await prisma.student.findMany({
+            where: { schoolId, id: { in: candidateIds } },
+            select: { id: true },
           })
-          if (existing) {
-            const updated = await prisma.student.update({
-              where: { id: item.id },
-              data: payload,
-            })
-            results.push(updated)
-            continue
+        : []
+      const existingIdSet = new Set(existingRows.map((r) => r.id))
+
+      const toCreate: Array<ReturnType<typeof extractStudentPayload>> = []
+      const toUpdate: Array<{ id: string; data: ReturnType<typeof extractStudentPayload> }> = []
+
+      for (const item of items) {
+        const payload = extractStudentPayload(item, schoolId)
+        if (item.id && existingIdSet.has(item.id)) {
+          toUpdate.push({ id: item.id, data: payload })
+        } else {
+          toCreate.push(payload)
+        }
+      }
+
+      const results = await prisma.$transaction(async (tx) => {
+        const out: any[] = []
+        if (toCreate.length > 0) {
+          if (typeof tx.student.createManyAndReturn === 'function') {
+            const created = await tx.student.createManyAndReturn({ data: toCreate })
+            out.push(...created)
+          } else {
+            await tx.student.createMany({ data: toCreate })
+            const createdIds = toCreate.map((c) => c.id).filter((id): id is string => Boolean(id))
+            if (createdIds.length > 0) {
+              const createdRows = await tx.student.findMany({ where: { schoolId, id: { in: createdIds } } })
+              out.push(...createdRows)
+            } else {
+              out.push(...toCreate)
+            }
           }
         }
-        const created = await prisma.student.create({
-          data: payload,
-        })
-        results.push(created)
-      }
+        const CHUNK = 50
+        for (let i = 0; i < toUpdate.length; i += CHUNK) {
+          const slice = toUpdate.slice(i, i + CHUNK)
+          const updated = await Promise.all(
+            slice.map((u) => tx.student.update({ where: { id: u.id }, data: u.data }))
+          )
+          out.push(...updated)
+        }
+        return out
+      })
 
       audit({
         action: 'student.bulk_save',

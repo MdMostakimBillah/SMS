@@ -56,7 +56,7 @@ export const PaymentsTab = React.memo(function PaymentsTab({ onViewReceipt: _onV
   const institution = useClassStore((s) => s.institution)
   const payments = useFeeStore((s) => s.payments)
   const structures = useFeeStore((s) => s.structures)
-  const deletePayment = useFeeStore((s) => s.deletePayment)
+  const deletePaymentsBatch = useFeeStore((s) => s.deletePaymentsBatch)
   const storeProducts = useStoreStore((s) => s.products)
   const storeCategories = useStoreStore((s) => s.categories)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -1023,7 +1023,7 @@ export const PaymentsTab = React.memo(function PaymentsTab({ onViewReceipt: _onV
               <button
                 type="button"
                 onClick={() => {
-                  batchToDelete.payments.forEach((p) => deletePayment(p.id))
+                  void deletePaymentsBatch(batchToDelete.payments.map((p) => p.id))
                   setBatchToDelete(null)
                 }}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[0.75rem] font-bold transition-all duration-150 active:scale-95 cursor-pointer flex items-center gap-1.5 shadow-xs"

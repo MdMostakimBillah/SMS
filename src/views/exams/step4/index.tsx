@@ -275,18 +275,27 @@ export default function Step4Results() {
   }, [sessionStudentMarks])
 
   // Tabulation data
-  const tabulationData = useMemo(() => {
-    if (!selectedExamId || !selectedClassId || !selectedSectionId) return []
+  const subjectById = useMemo(() => {
+    const map = new Map<string, (typeof subjects)[number]>()
+    for (const s of subjects) map.set(s.id, s)
+    return map
+  }, [subjects])
+
+  const classExamSubjects = useMemo(() => {
+    if (!selectedExamId || !selectedClassId) return []
     const allExamSubjects = sessionSubjectMarkConfigs.filter((s) => s.examId === selectedExamId && s.classId === selectedClassId)
-    // Filter by section's subjectIds if available (group-based sections like Humanity, Science, Commerce)
-    const examSubjects = sectionSubjectIds
+    return sectionSubjectIds
       ? allExamSubjects.filter((s) => sectionSubjectIds.includes(s.subjectId))
       : allExamSubjects
+  }, [selectedExamId, selectedClassId, sessionSubjectMarkConfigs, sectionSubjectIds])
+
+  const tabulationData = useMemo(() => {
+    if (!selectedExamId || !selectedClassId || !selectedSectionId) return []
     return classStudents
       .map((student) => {
-        const subjectMarks = examSubjects.map((sc) => {
+        const subjectMarks = classExamSubjects.map((sc) => {
           const mark = marksMap.get(`${selectedExamId}|${student.id}|${sc.subjectId}|${selectedClassId}|${selectedSectionId}`)
-          const subject = subjects.find((s) => s.id === sc.subjectId)
+          const subject = subjectById.get(sc.subjectId)
           return {
             subjectId: sc.subjectId,
             subjectName: isBn ? subject?.nameBn : subject?.name,
@@ -321,7 +330,7 @@ export default function Step4Results() {
         return { student, subjectMarks, totalObtained, totalFull, percentage, passedAll, gpa }
       })
       .sort((a, b) => (a.student.roll || '').localeCompare(b.student.roll || ''))
-  }, [selectedExamId, selectedClassId, selectedSectionId, sectionSubjectIds, classStudents, sessionSubjectMarkConfigs, marksMap, subjects, isBn])
+  }, [selectedExamId, selectedClassId, selectedSectionId, classStudents, classExamSubjects, marksMap, subjectById, isBn])
 
   // Position check
   const positionCheck = useMemo(() => {
@@ -348,14 +357,15 @@ export default function Step4Results() {
       ? students
           .filter((s) => s.status === 'approved' && s.active !== false && s.class === selectedClassId)
           .map((student) => {
-            const subjectMarks = (sessionSubjectMarkConfigs.filter((s) => s.examId === selectedExamId && s.classId === selectedClassId))
-              .filter((sc) => !sectionSubjectIds || sectionSubjectIds.includes(sc.subjectId))
-              .map((sc) => {
-                const mark = marksMap.get(`${selectedExamId}|${student.id}|${sc.subjectId}|${selectedClassId}|${student.section}`)
-                return { obtained: mark?.totalMarks || 0, fullMarks: sc.fullMarks, passMarks: sc.passMarks, passed: (mark?.totalMarks || 0) >= sc.passMarks }
-              })
-            const totalObtained = subjectMarks.reduce((a, b) => a + b.obtained, 0)
-            return { studentId: student.id, section: student.section, totalObtained, passedAll: subjectMarks.every((s) => s.passed) }
+            let totalObtained = 0
+            let passedAll = true
+            for (const sc of classExamSubjects) {
+              const mark = marksMap.get(`${selectedExamId}|${student.id}|${sc.subjectId}|${selectedClassId}|${student.section}`)
+              const obtained = mark?.totalMarks || 0
+              totalObtained += obtained
+              if (obtained < sc.passMarks) passedAll = false
+            }
+            return { studentId: student.id, section: student.section, totalObtained, passedAll }
           })
           .sort((a, b) => b.totalObtained - a.totalObtained)
       : []

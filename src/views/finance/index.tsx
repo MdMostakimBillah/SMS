@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useSearchParams } from '@/lib/router'
 import {
   Layers,
@@ -193,7 +193,7 @@ export default function FeeManagementPage() {
   const bn = useBn()
   const { user } = useAuth()
   const { isMobile, isTablet } = useWindowSize()
-  const { feeCategories: categories, structures, payments, addStructure, updateStructure, addPayment, bulkAddStructures, generateWaivers } = useFeeStore()
+  const { feeCategories: categories, structures, payments, waiverEntries, studentWaivers, addStructure, updateStructure, addPayment, bulkAddStructures, generateWaivers, getCollectionSummary } = useFeeStore()
   const { scopedStudents: students } = useClassTeacherScope()
   const { classes, institution } = useClassStore()
   const { feeCardsOrder, setFeeCardsOrder, trackVisit } = useAppStore()
@@ -251,9 +251,12 @@ export default function FeeManagementPage() {
     canRead('finance.fees.reports') ||
     canRead('finance.fees.inactive')
 
-  const { totalCollected, totalPending, totalOverdue, totalWaived } = useFeeStore.getState().getCollectionSummary(students)
+  const { totalCollected, totalPending, totalOverdue, totalWaived } = useMemo(
+    () => getCollectionSummary(students),
+    [getCollectionSummary, students, structures, payments, waiverEntries, studentWaivers]
+  )
 
-  const statusOnlySummary = (() => {
+  const statusOnlySummary = useMemo(() => {
     if (hasMonetaryAccess) return { totalStudents: 0, categoryCount: 0, paidCount: 0, dueCount: 0 }
     const activeSt = students.filter((s) => (!s.status || s.status === 'approved') && s.active !== false)
     const waivers = generateWaivers(activeSt)
@@ -273,7 +276,7 @@ export default function FeeManagementPage() {
       paidCount: rows.filter((r) => r.overall === 'paid').length,
       dueCount: rows.filter((r) => r.overall === 'due').length,
     }
-  })()
+  }, [hasMonetaryAccess, students, generateWaivers, categories, structures, payments, classes, institution?.currentSession])
 
   const defaultCardIds = STATIC_OPTIONS.map((o) => o.id)
 

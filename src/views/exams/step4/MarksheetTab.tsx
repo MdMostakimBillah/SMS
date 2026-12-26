@@ -10,6 +10,7 @@ import { useClassStore, buildClassNameMap } from '@/store/classStore'
 import { getGradeLetter, getGradeColor } from '@/lib/grades'
 import { buildExamResultSmsContext } from '@/lib/examResultSms'
 import { SendStudentMessageModal } from '@/pages/students/all/modals/SendStudentMessageModal'
+import { PaginationControls } from '@/components/shared/PaginationControls'
 
 const gradeScale = [
   { letter: 'A+', range: '80–100' },
@@ -165,11 +166,34 @@ export const MarksheetTab = React.memo(function MarksheetTab({
 
   const [qrMap, setQrMap] = useState<Record<string, string>>({})
   const qrCancelledRef = useRef(false)
+  const [page, setPage] = useState(1)
+  const [perPage, setPerPage] = useState(10)
+
+  useEffect(() => {
+    setPage(1)
+    setQrMap({})
+  }, [enrichedData, className, sectionName, examName, examSession])
+
+  const totalPages = Math.max(1, Math.ceil(enrichedData.length / perPage))
+  const safePage = Math.min(page, totalPages)
+  const paginatedData = useMemo(
+    () => enrichedData.slice((safePage - 1) * perPage, safePage * perPage),
+    [enrichedData, safePage, perPage]
+  )
+
+  const studentById = useMemo(() => {
+    const map = new Map<string, (typeof allStudents)[number]>()
+    for (const st of allStudents) map.set(st.id, st)
+    return map
+  }, [allStudents])
 
   useEffect(() => {
     qrCancelledRef.current = false
+    const pending = paginatedData.filter((s) => !qrMap[s.student.id])
+    if (pending.length === 0) return
+
     Promise.all(
-      enrichedData.map(async (s) => {
+      pending.map(async (s) => {
         const grade = s.passedAll ? getGradeLetter(s.percentage) : 'F'
         const payload = [
           `Name: ${s.student.nameEn}`,
@@ -189,13 +213,15 @@ export const MarksheetTab = React.memo(function MarksheetTab({
       })
     ).then((results) => {
       if (!qrCancelledRef.current) {
-        const map: Record<string, string> = {}
-        results.forEach((r) => { map[r.id] = r.url })
-        setQrMap(map)
+        setQrMap((prev) => {
+          const next = { ...prev }
+          results.forEach((r) => { next[r.id] = r.url })
+          return next
+        })
       }
     })
     return () => { qrCancelledRef.current = true }
-  }, [enrichedData, className, sectionName, examName, examSession])
+  }, [paginatedData, qrMap, className, sectionName, examName, examSession])
 
   const handlePdfDownload = (html: string, filename: string) => {
     downloadHTML(filename, html)
@@ -223,11 +249,11 @@ export const MarksheetTab = React.memo(function MarksheetTab({
         )}
       </div>
 
-      {/* Student Marksheets */}
-      {enrichedData.map((student) => {
+      {/* Student Marksheets (paginated for instant rendering) */}
+      {paginatedData.map((student) => {
         const sGrade = student.passedAll ? getGradeLetter(student.percentage) : 'F'
         const sGradeColor = getGradeColor(sGrade)
-        const admission = allStudents.find((a) => a.id === student.student.id)
+        const admission = studentById.get(student.student.id)
         const showSub = options.showSubExams && hasSubExams
 
         return (
@@ -386,6 +412,17 @@ export const MarksheetTab = React.memo(function MarksheetTab({
           </div>
         )
       })}
+
+      <PaginationControls
+        page={safePage}
+        setPage={setPage}
+        perPage={perPage}
+        setPerPage={setPerPage}
+        total={enrichedData.length}
+        totalPages={totalPages}
+        isBn={isBn}
+        perPageOptions={[10, 20, 50]}
+      />
 
       {/* PDF Modal */}
       {showPdfModal && (

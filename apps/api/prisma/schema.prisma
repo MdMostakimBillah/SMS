@@ -85,7 +85,12 @@ model School {
   smsAllocations        SmsAllocation[]
   smsDispatchLogs       SmsDispatchLog[]
   storageSwitchRequests StorageSwitchRequest[]
+  examMarks             ExamMark[]
+  examAttendances       ExamAttendanceRecord[]
+  feePayments           FeePaymentRecord[]
+  schoolCounter         SchoolCounter?
 
+  @@index([status])
   @@map("schools")
 }
 
@@ -268,6 +273,7 @@ model Student {
   @@index([schoolId])
   @@index([schoolId, class, section])
   @@index([schoolId, academicYear])
+  @@index([schoolId, status, active])
   @@map("students")
 }
 
@@ -281,6 +287,7 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
   @@map("sessions")
 }
 
@@ -448,4 +455,85 @@ model StorageSwitchRequest {
   @@index([schoolId, status])
   @@index([status, createdAt])
   @@map("storage_switch_requests")
+}
+
+model ExamMark {
+  id              String   @id @default(uuid())
+  schoolId        String   @map("school_id")
+  examId          String   @map("exam_id")
+  studentId       String   @map("student_id")
+  subjectId       String   @map("subject_id")
+  classId         String   @map("class_id")
+  sectionId       String   @map("section_id")
+  subExamMarks    String   @default("{}") @map("sub_exam_marks")
+  totalMarks      Float    @default(0) @map("total_marks")
+  grade           String   @default("F")
+  enteredAt       String   @default("") @map("entered_at")
+  updatedAt       String   @default("") @map("updated_at")
+  serverUpdatedAt DateTime @updatedAt @map("server_updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, examId, studentId, subjectId])
+  @@index([schoolId, examId, classId, sectionId])
+  @@index([schoolId, serverUpdatedAt])
+  @@map("exam_marks")
+}
+
+model ExamAttendanceRecord {
+  id              String   @id @default(uuid())
+  schoolId        String   @map("school_id")
+  examId          String   @map("exam_id")
+  studentId       String   @map("student_id")
+  classId         String   @map("class_id")
+  sectionId       String   @map("section_id")
+  date            String
+  shift           String
+  status          String   @default("present")
+  scannedBy       String   @default("") @map("scanned_by")
+  scannedAt       String   @default("") @map("scanned_at")
+  serverUpdatedAt DateTime @updatedAt @map("server_updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, examId, studentId, date, shift])
+  @@index([schoolId, examId, date])
+  @@map("exam_attendances")
+}
+
+model FeePaymentRecord {
+  id              String   @id
+  schoolId        String   @map("school_id")
+  studentId       String   @map("student_id")
+  feeStructureId  String   @default("") @map("fee_structure_id")
+  amount          Float    @default(0)
+  discount        Float    @default(0)
+  paidAt          String   @map("paid_at")
+  method          String   @default("cash")
+  reference       String   @default("")
+  note            String   @default("")
+  collectedBy     String   @default("") @map("collected_by")
+  batchId         String?  @map("batch_id")
+  forMonth        String?  @map("for_month")
+  receiptNo       String?  @map("receipt_no")
+  createdAt       String   @default("") @map("created_at")
+  serverCreatedAt DateTime @default(now()) @map("server_created_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, paidAt])
+  @@index([schoolId, studentId])
+  @@index([schoolId, batchId])
+  @@index([schoolId, receiptNo])
+  @@map("fee_payments")
+}
+
+model SchoolCounter {
+  schoolId      String   @id @map("school_id")
+  feeReceiptSeq Int      @default(0) @map("fee_receipt_seq")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@map("school_counters")
 }

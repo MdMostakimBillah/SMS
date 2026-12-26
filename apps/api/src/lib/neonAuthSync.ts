@@ -166,15 +166,33 @@ export async function syncUserToNeonAuth(
   }
 }
 
+const NEON_FULL_SYNC_KEY = 'neon_auth_full_sync_at'
+const NEON_FULL_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000
+
 /**
  * Idempotent startup reconciliation: mirrors public schools & users into `neon_auth`.
+ * Throttled via `system_config` to at most once every 24h (unless `force` or
+ * `NEON_AUTH_STARTUP_SYNC=true`) so cold starts stay sub-second with 1,000+ schools.
  */
 export async function syncAllAccountsToNeonAuth(
   prisma: PrismaClient,
-  pool: Pool = authPool
+  pool: Pool = authPool,
+  opts?: { force?: boolean }
 ): Promise<void> {
   if (!process.env.DATABASE_URL) return
   try {
+    const forceSync = Boolean(opts?.force) || process.env.NEON_AUTH_STARTUP_SYNC === 'true'
+    if (!forceSync) {
+      const marker = await prisma.systemConfig?.findUnique?.({
+        where: { key: NEON_FULL_SYNC_KEY },
+        select: { value: true },
+      }).catch(() => null)
+      const lastSyncMs = Number(marker?.value || 0)
+      if (lastSyncMs > 0 && Date.now() - lastSyncMs < NEON_FULL_SYNC_INTERVAL_MS) {
+        return
+      }
+    }
+
     const schools = await prisma.school.findMany({
       select: { id: true, name: true, domain: true, logo: true, createdAt: true },
     })
@@ -200,6 +218,11 @@ export async function syncAllAccountsToNeonAuth(
     for (const u of users) {
       await syncUserToNeonAuth(u, pool)
     }
+    await prisma.systemConfig?.upsert?.({
+      where: { key: NEON_FULL_SYNC_KEY },
+      create: { key: NEON_FULL_SYNC_KEY, value: String(Date.now()) },
+      update: { value: String(Date.now()) },
+    }).catch(() => {})
     console.log(`[neon-auth] Synchronized ${schools.length} institutions and ${users.length} accounts with neon_auth.`)
   } catch (err) {
     console.warn('[neon-auth] Background sync skipped:', err instanceof Error ? err.message : err)

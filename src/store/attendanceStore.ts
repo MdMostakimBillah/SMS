@@ -36,6 +36,31 @@ function pruneAttendance(attendance: Record<string, Record<string, DayAttendance
 }
 
 let syncTimeout: ReturnType<typeof setTimeout> | null = null
+let attPatchTimer: ReturnType<typeof setTimeout> | null = null
+const dirtyAttendanceDates = new Set<string>()
+
+function queueAttendanceDeltaSync(get: () => AttendanceState, date: string) {
+  useTeacherStore.setState({ attendance: get().attendance })
+  if (isLocalComputerMode()) return
+  dirtyAttendanceDates.add(date)
+  if (attPatchTimer) clearTimeout(attPatchTimer)
+  attPatchTimer = setTimeout(async () => {
+    attPatchTimer = null
+    const dates = Array.from(dirtyAttendanceDates)
+    if (dates.length === 0) return
+    const state = get()
+    const delta: Record<string, Record<string, DayAttendance>> = {}
+    for (const d of dates) {
+      if (state.attendance[d]) delta[d] = state.attendance[d]
+    }
+    try {
+      await attendanceApi.patchAttendanceBatch({ attendance: delta })
+      for (const d of dates) dirtyAttendanceDates.delete(d)
+    } catch {
+      // Retain dirty dates for retry
+    }
+  }, 400)
+}
 
 function queueServerSync(get: () => AttendanceState) {
   // Immediately mirror attendance to teacherStore for backwards-compatibility and instant UI reactivity
@@ -49,18 +74,14 @@ function queueServerSync(get: () => AttendanceState) {
   syncTimeout = setTimeout(async () => {
     try {
       const state = get()
-      // Update both attendance and devices
-      await Promise.allSettled([
-        attendanceApi.updateAttendance({ attendance: state.attendance }),
-        attendanceApi.updateDevices({
-          devices: state.devices,
-          rfidEntries: state.rfidEntries,
-          fpEntries: state.fpEntries,
-          faceEntries: state.faceEntries,
-          mobileDevices: state.mobileDevices,
-          deviceLogs: state.deviceLogs,
-        }),
-      ])
+      await attendanceApi.updateDevices({
+        devices: state.devices,
+        rfidEntries: state.rfidEntries,
+        fpEntries: state.fpEntries,
+        faceEntries: state.faceEntries,
+        mobileDevices: state.mobileDevices,
+        deviceLogs: state.deviceLogs,
+      })
     } catch (err) {
       console.warn('[attendanceStore] Server sync failed (will retry):', err)
     }
@@ -249,7 +270,7 @@ export const useAttendanceStore = create<AttendanceState>()(
           })
           return { attendance: updatedAttendance }
         })
-        queueServerSync(get)
+        queueAttendanceDeltaSync(get, date)
       },
 
       markBulkAttendance: (date, records) => {
@@ -276,7 +297,7 @@ export const useAttendanceStore = create<AttendanceState>()(
           })
           return { attendance: updatedAttendance }
         })
-        queueServerSync(get)
+        queueAttendanceDeltaSync(get, date)
       },
 
       markAllPresent: (date, personIds, type = 'in') => {
@@ -301,7 +322,7 @@ export const useAttendanceStore = create<AttendanceState>()(
           })
           return { attendance: updatedAttendance }
         })
-        queueServerSync(get)
+        queueAttendanceDeltaSync(get, date)
       },
 
       recordPunch: async ({ personId, date, time, type, method = 'punch', deviceId = 'LOCAL' }) => {

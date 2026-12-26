@@ -209,7 +209,9 @@ export default function AppLayout() {
       const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
       applyThemeColors(isDark ? generateDarkColors(brand) : generateLightColors(brand))
       useClassStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})
-      useFeeStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})
+      if (user.role !== 'teacher' && user.role !== 'student') {
+        useFeeStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})
+      }
       useNotificationStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})
       useTeacherStore.getState().syncFromServer(user.school.id || targetSlug).catch(() => {})
       usePermissionStore.getState().syncFromServer(targetSlug || user.school.id).catch(() => {})

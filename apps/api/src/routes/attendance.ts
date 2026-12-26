@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client'
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.js'
 import { requireRole } from '../middleware/rbac.js'
 import { resolveTargetSchool } from '../lib/resolveSchool.js'
+import { lockSchoolRowForUpdate, parseJsonSafe, resolveMutableTargetSchool } from '../lib/examFeeRecords.js'
 
 export function attendanceRouter(prisma: PrismaClient, jwtSecret: string) {
   const router = Router()
@@ -80,42 +81,18 @@ export function attendanceRouter(prisma: PrismaClient, jwtSecret: string) {
 
   /**
    * PUT /api/attendance
-   * Save attendance records for the institution.
+   * Save attendance records for the institution with row-level lock inside a transaction.
    */
   router.put('/', requireAuth(prisma, jwtSecret), requireRole('school_admin', 'super_admin', 'teacher', 'hr_admin'), async (req: AuthenticatedRequest, res: Response) => {
     try {
-      let targetSchoolId = req.schoolId
-      if (req.userRole === 'super_admin') {
-        targetSchoolId = (req.query.schoolId as string) || req.body.schoolId || (req.query.slug as string) || req.schoolId
-      } else {
-        const requestedTarget = (req.query.schoolId as string) || req.body.schoolId || (req.query.slug as string)
-        if (requestedTarget) {
-          targetSchoolId = requestedTarget
-        }
-      }
-
-      if (!targetSchoolId) {
-        return res.status(400).json({ error: 'School ID required' })
-      }
-
-      const school = await prisma.school.findFirst({
-        where: {
-          OR: [{ id: targetSchoolId }, { domain: targetSchoolId }],
-        },
-        select: {
-          id: true,
-          storageMode: true,
-          attendanceData: true,
-        },
+      const resolved = await resolveMutableTargetSchool(prisma, req, {
+        id: true,
+        storageMode: true,
       })
-
-      if (!school) {
-        return res.status(404).json({ error: 'Institution not found' })
+      if (resolved.errorStatus) {
+        return res.status(resolved.errorStatus).json({ error: resolved.errorMessage })
       }
-
-      if (req.userRole !== 'super_admin' && req.schoolId !== school.id) {
-        return res.status(403).json({ error: 'Forbidden' })
-      }
+      const school = resolved.school!
 
       if (school.storageMode === 'local_computer') {
         return res.json({
@@ -129,11 +106,14 @@ export function attendanceRouter(prisma: PrismaClient, jwtSecret: string) {
         ? req.body.attendance
         : {}
 
-      await prisma.school.update({
-        where: { id: school.id },
-        data: {
-          attendanceData: JSON.stringify(incomingAttendance),
-        } as any,
+      await prisma.$transaction(async (tx) => {
+        await lockSchoolRowForUpdate(tx, school.id)
+        await tx.school.update({
+          where: { id: school.id },
+          data: {
+            attendanceData: JSON.stringify(incomingAttendance),
+          } as any,
+        })
       })
 
       res.json({
@@ -142,6 +122,55 @@ export function attendanceRouter(prisma: PrismaClient, jwtSecret: string) {
       })
     } catch (err) {
       console.error('[attendance] PUT failed:', err instanceof Error ? err.message : err)
+      res.status(500).json({ error: 'Internal server error' })
+    }
+  })
+
+  /**
+   * PATCH /api/attendance/batch
+   * Merge attendance records by date & personId inside a row-locked transaction so concurrent users
+   * marking different classes/dates do not overwrite one another.
+   */
+  router.patch('/batch', requireAuth(prisma, jwtSecret), requireRole('school_admin', 'super_admin', 'teacher', 'hr_admin'), async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const resolved = await resolveMutableTargetSchool(prisma, req, {
+        id: true,
+        storageMode: true,
+      })
+      if (resolved.errorStatus) {
+        return res.status(resolved.errorStatus).json({ error: resolved.errorMessage })
+      }
+      const school = resolved.school!
+
+      if (school.storageMode === 'local_computer') {
+        return res.json({ success: true, message: 'Local computer storage: Attendance stored locally on PC.' })
+      }
+
+      const delta = req.body?.attendance && typeof req.body.attendance === 'object' ? req.body.attendance : {}
+
+      await prisma.$transaction(async (tx) => {
+        await lockSchoolRowForUpdate(tx, school.id)
+        const fresh = await tx.school.findUnique({
+          where: { id: school.id },
+          select: { attendanceData: true },
+        })
+        const current = parseJsonSafe<Record<string, Record<string, any>>>(fresh?.attendanceData, {})
+        for (const [dateKey, dayMap] of Object.entries(delta)) {
+          if (!dayMap || typeof dayMap !== 'object') continue
+          current[dateKey] = {
+            ...(current[dateKey] || {}),
+            ...(dayMap as Record<string, any>),
+          }
+        }
+        await tx.school.update({
+          where: { id: school.id },
+          data: { attendanceData: JSON.stringify(current) } as any,
+        })
+      })
+
+      res.json({ success: true })
+    } catch (err) {
+      console.error('[attendance/batch] PATCH failed:', err instanceof Error ? err.message : err)
       res.status(500).json({ error: 'Internal server error' })
     }
   })
@@ -349,12 +378,30 @@ export function attendanceRouter(prisma: PrismaClient, jwtSecret: string) {
       }
 
       if (school.storageMode !== 'local_computer') {
-        await prisma.school.update({
-          where: { id: school.id },
-          data: {
-            attendanceData: JSON.stringify(updatedAttendance),
-            devicesData: JSON.stringify(updatedDevicesState),
-          } as any,
+        await prisma.$transaction(async (tx) => {
+          await lockSchoolRowForUpdate(tx, school.id)
+          const fresh = await tx.school.findUnique({
+            where: { id: school.id },
+            select: { attendanceData: true, devicesData: true },
+          })
+          const freshAtt = parseJsonSafe<Record<string, any>>(fresh?.attendanceData, {})
+          const freshDev = parseJsonSafe<Record<string, any>>(fresh?.devicesData, {})
+          const freshDay = freshAtt[date] || {}
+          const freshPerson = freshDay[personId] || { status: 'present', punches: [] }
+          const nextPunches = [...(freshPerson.punches || []), { time, type, method, deviceId }]
+          freshAtt[date] = {
+            ...freshDay,
+            [personId]: { status: 'present', punches: nextPunches },
+          }
+          const freshLogs = Array.isArray(freshDev.deviceLogs) ? freshDev.deviceLogs : []
+          freshDev.deviceLogs = [newLog, ...freshLogs].slice(0, 500)
+          await tx.school.update({
+            where: { id: school.id },
+            data: {
+              attendanceData: JSON.stringify(freshAtt),
+              devicesData: JSON.stringify(freshDev),
+            } as any,
+          })
         })
       }
 

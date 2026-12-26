@@ -354,7 +354,7 @@ export function createNamespacedStorage<T>(base: string, fallback?: string, opts
       const slug = getSlug()
       const key = resolveKey(slug)
       const pending = pendingWrites.get(key)
-      if (pending) return JSON.parse(pending.value) as StorageValue<T>
+      if (pending) return pending.raw as StorageValue<T>
       try {
         const raw = localStorage.getItem(key)
         if (raw) return JSON.parse(raw) as StorageValue<T>
@@ -380,12 +380,13 @@ export function createNamespacedStorage<T>(base: string, fallback?: string, opts
         return
       }
       if (!isWriteAllowed()) return
+      const json = JSON.stringify(value)
       try {
-        localStorage.setItem(key, JSON.stringify(value))
-        notifyVaultWrite(key, JSON.stringify(value))
+        localStorage.setItem(key, json)
       } catch {
-        // Quota exceeded — drop the write rather than breaking the UI.
+        // Quota exceeded — drop localStorage mirror rather than breaking UI or Vault.
       }
+      notifyVaultWrite(key, json)
     },
     removeItem: (_name: string): void => {
       if (isResettingStores) return
@@ -402,24 +403,28 @@ export function createNamespacedStorage<T>(base: string, fallback?: string, opts
 }
 
 const WRITE_DEBOUNCE_MS = 300
-const pendingWrites = new Map<string, { timer: ReturnType<typeof setTimeout>; value: string }>()
+const pendingWrites = new Map<string, { timer: ReturnType<typeof setTimeout>; raw: unknown }>()
+
+function commitSerializedWrite(key: string, raw: unknown): void {
+  if (isResettingStores || !isWriteAllowed()) return
+  const json = JSON.stringify(raw)
+  try {
+    localStorage.setItem(key, json)
+  } catch {
+    // Quota exceeded — drop localStorage mirror rather than breaking UI or Vault.
+  }
+  notifyVaultWrite(key, json)
+}
 
 function scheduleWrite(key: string, value: unknown): void {
   if (isResettingStores) return
-  const json = JSON.stringify(value)
   const existing = pendingWrites.get(key)
   if (existing) clearTimeout(existing.timer)
   const timer = setTimeout(() => {
     pendingWrites.delete(key)
-    if (isResettingStores || !isWriteAllowed()) return
-    try {
-      localStorage.setItem(key, json)
-      notifyVaultWrite(key, json)
-    } catch {
-      // Quota exceeded — drop the write rather than breaking the UI.
-    }
+    commitSerializedWrite(key, value)
   }, WRITE_DEBOUNCE_MS)
-  pendingWrites.set(key, { timer, value: json })
+  pendingWrites.set(key, { timer, raw: value })
 }
 
 function cancelWrite(key: string): void {
@@ -433,13 +438,7 @@ function cancelWrite(key: string): void {
 export function flushPendingWrites(): void {
   pendingWrites.forEach((entry, key) => {
     clearTimeout(entry.timer)
-    if (!isWriteAllowed()) return
-    try {
-      localStorage.setItem(key, entry.value)
-      notifyVaultWrite(key, entry.value)
-    } catch {
-      // Quota exceeded — drop the write.
-    }
+    commitSerializedWrite(key, entry.raw)
   })
   pendingWrites.clear()
 }

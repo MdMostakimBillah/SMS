@@ -68,8 +68,29 @@ export const useAdmissionStore = create<AdmissionState>()(
 
         syncPromise = (async () => {
           try {
-            const res = await studentsApi.list({ pageSize: 1000 })
-            const serverStudents = (res.students || []).map(serverStudentToStudent)
+            const pageSize = 1000
+            const firstPage = await studentsApi.list({ page: 1, pageSize })
+            const allRecords = [...(firstPage.students || [])]
+            const totalPages = Math.max(1, Number(firstPage.totalPages || 1))
+
+            // Fetch remaining pages in small concurrent chunks so schools with >1,000 students load completely
+            for (let p = 2; p <= totalPages; p += 4) {
+              const batch: Promise<Awaited<ReturnType<typeof studentsApi.list>>>[] = []
+              for (let k = p; k < p + 4 && k <= totalPages; k++) {
+                batch.push(studentsApi.list({ page: k, pageSize }))
+              }
+              const pages = await Promise.all(batch)
+              for (const pg of pages) {
+                if (Array.isArray(pg.students)) allRecords.push(...pg.students)
+              }
+            }
+
+            const dedupMap = new Map<string, StudentAdmission>()
+            for (const raw of allRecords) {
+              const mapped = serverStudentToStudent(raw)
+              dedupMap.set(mapped.id, mapped)
+            }
+            const serverStudents = Array.from(dedupMap.values())
 
             // In cloud mode, server is authoritative
             set({

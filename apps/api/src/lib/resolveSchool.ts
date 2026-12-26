@@ -83,10 +83,13 @@ export function doesUserBelongToInstitution(
   return schoolDomain === cleanInst || schoolId === cleanInst
 }
 
+const SLUG_ID_CACHE_TTL_MS = 15_000
+const slugToIdCache = new Map<string, { id: string; cachedUntil: number }>()
+
 /**
  * Shared institution lookup helper.
  * Unifies resolution by query params (schoolId / slug / domain), authenticated request context,
- * or session token. Avoids redundant duplicate database queries across route handlers.
+ * or session token. Caches `slug -> primary key id` briefly in production so lookups hit PK index scans.
  */
 export async function resolveTargetSchool<T extends Prisma.SchoolSelect | undefined = undefined>(
   prisma: PrismaClient,
@@ -101,7 +104,20 @@ export async function resolveTargetSchool<T extends Prisma.SchoolSelect | undefi
   const targetIdentifier = querySchoolId || querySlug
 
   if (targetIdentifier) {
+    const cacheEnabled = process.env.VITEST !== 'true' && process.env.NODE_ENV !== 'test'
     const lowerTarget = targetIdentifier.toLowerCase()
+    if (cacheEnabled) {
+      const hit = slugToIdCache.get(lowerTarget)
+      if (hit && hit.cachedUntil > Date.now()) {
+        const byPk = await prisma.school.findUnique({
+          where: { id: hit.id },
+          ...(select ? { select } : {}),
+        })
+        if (byPk) return byPk
+        slugToIdCache.delete(lowerTarget)
+      }
+    }
+
     const school = await prisma.school.findFirst({
       where: {
         OR: [
@@ -112,7 +128,19 @@ export async function resolveTargetSchool<T extends Prisma.SchoolSelect | undefi
       },
       ...(select ? { select } : {}),
     })
-    if (school) return school
+    if (school) {
+      if (cacheEnabled && typeof (school as { id?: unknown }).id === 'string') {
+        if (slugToIdCache.size >= 5000) {
+          const oldest = slugToIdCache.keys().next().value
+          if (oldest !== undefined) slugToIdCache.delete(oldest)
+        }
+        slugToIdCache.set(lowerTarget, {
+          id: (school as { id: string }).id,
+          cachedUntil: Date.now() + SLUG_ID_CACHE_TTL_MS,
+        })
+      }
+      return school
+    }
   }
 
   if (authReq.schoolId) {

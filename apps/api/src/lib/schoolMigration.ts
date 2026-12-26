@@ -3,6 +3,18 @@ import type { PrismaClient } from '@prisma/client'
 import type { MediaStorage } from '../storage.js'
 import { audit } from '../audit.js'
 import { uploadBase64Media } from './media-helper.js'
+import {
+  fetchNormalizedExamAndFeeData,
+  mergeExamAttendanceLists,
+  mergeFeePaymentLists,
+  mergeMarkLists,
+  upsertExamAttendancesBatch,
+  upsertExamMarksBatch,
+  upsertFeePaymentsBatch,
+  type ExamAttendancePayload,
+  type ExamMarkPayload,
+  type FeePaymentPayload,
+} from './examFeeRecords.js'
 
 export interface SchoolCloudSummary {
   students: number
@@ -189,7 +201,7 @@ export async function exportFullSchoolCloudBundle(
     throw new Error('Institution not found')
   }
 
-  const [teachers, students, departments, subjects, designations, notices, noticeCategories, mediaRows] =
+  const [teachers, students, departments, subjects, designations, notices, noticeCategories, mediaRows, normalizedData] =
     await Promise.all([
       prisma.teacher.findMany({ where: { schoolId } }),
       prisma.student.findMany({ where: { schoolId } }),
@@ -199,6 +211,7 @@ export async function exportFullSchoolCloudBundle(
       prisma.notice.findMany({ where: { schoolId }, orderBy: [{ pinned: 'desc' }, { publishedAt: 'desc' }] }),
       prisma.noticeCategory.findMany({ where: { schoolId } }),
       prisma.mediaObject.findMany({ where: { schoolId, deletedAt: null } }),
+      fetchNormalizedExamAndFeeData(prisma, schoolId),
     ])
 
   const mediaMap = new Map(
@@ -327,14 +340,40 @@ export async function exportFullSchoolCloudBundle(
       },
       version: 4,
     },
-    'edutech-fees': { state: safeParseJson(school.feesData, {}), version: 1 },
+    'edutech-fees': {
+      state: (() => {
+        const parsedFees = safeParseJson<Record<string, any>>(school.feesData, {})
+        const mergedPayments = mergeFeePaymentLists(
+          Array.isArray(parsedFees.payments) ? (parsedFees.payments as FeePaymentPayload[]) : [],
+          normalizedData.payments
+        )
+        return { ...parsedFees, payments: mergedPayments }
+      })(),
+      version: 1,
+    },
     'edutech-store': { state: safeParseJson(school.storeData, {}), version: 1 },
     'edutech-transport': { state: safeParseJson(school.transportData, {}), version: 1 },
     'edutech-hostel': { state: safeParseJson(school.hostelData, {}), version: 1 },
     'edutech-others-income': { state: safeParseJson(school.othersIncomeData, {}), version: 1 },
     'edutech-expenses': { state: safeParseJson(school.expensesData, {}), version: 1 },
     'edutech-hr': { state: safeParseJson(school.hrData, {}), version: 1 },
-    'edutech-exams': { state: safeParseJson(school.examsData, {}), version: 1 },
+    'edutech-exams': {
+      state: (() => {
+        const parsedExams = safeParseJson<Record<string, any>>(school.examsData, {})
+        return {
+          ...parsedExams,
+          studentMarks: mergeMarkLists(
+            Array.isArray(parsedExams.studentMarks) ? (parsedExams.studentMarks as ExamMarkPayload[]) : [],
+            normalizedData.marks
+          ),
+          attendances: mergeExamAttendanceLists(
+            Array.isArray(parsedExams.attendances) ? (parsedExams.attendances as ExamAttendancePayload[]) : [],
+            normalizedData.attendances
+          ),
+        }
+      })(),
+      version: 1,
+    },
     'edutech-syllabus': { state: safeParseJson(school.syllabusData, {}), version: 1 },
     'edutech-assignments': { state: safeParseJson(school.assignmentsData, {}), version: 1 },
     'edutech-online': {
@@ -784,6 +823,20 @@ export async function importSnapshotToCloud(
         ? { byUser: mergedByUser, updatedAt: mergedLatestTs || Date.now() }
         : (bookmarksState || {})
 
+    const importedPayments = Array.isArray(feesState.payments) ? (feesState.payments as FeePaymentPayload[]) : []
+    const importedMarks = Array.isArray(examsState.studentMarks) ? (examsState.studentMarks as ExamMarkPayload[]) : []
+    const importedExamAtts = Array.isArray(examsState.attendances) ? (examsState.attendances as ExamAttendancePayload[]) : []
+
+    if (importedPayments.length > 0) {
+      await upsertFeePaymentsBatch(tx, schoolId, importedPayments)
+    }
+    if (importedMarks.length > 0) {
+      await upsertExamMarksBatch(tx, schoolId, importedMarks)
+    }
+    if (importedExamAtts.length > 0) {
+      await upsertExamAttendancesBatch(tx, schoolId, importedExamAtts)
+    }
+
     await tx.school.update({
       where: { id: schoolId },
       data: {
@@ -864,6 +917,10 @@ export async function purgeSchoolCloudData(
     await tx.subject.deleteMany({ where: { schoolId } })
     await tx.department.deleteMany({ where: { schoolId } })
     await tx.designation.deleteMany({ where: { schoolId } })
+    await (tx as unknown as { examMark?: PrismaClient['examMark'] }).examMark?.deleteMany?.({ where: { schoolId } })
+    await (tx as unknown as { examAttendanceRecord?: PrismaClient['examAttendanceRecord'] }).examAttendanceRecord?.deleteMany?.({ where: { schoolId } })
+    await (tx as unknown as { feePaymentRecord?: PrismaClient['feePaymentRecord'] }).feePaymentRecord?.deleteMany?.({ where: { schoolId } })
+    await (tx as unknown as { schoolCounter?: PrismaClient['schoolCounter'] }).schoolCounter?.deleteMany?.({ where: { schoolId } })
 
     const currentSchool = await tx.school.findUnique({
       where: { id: schoolId },

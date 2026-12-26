@@ -221,7 +221,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
   const { canCreate, canDelete, canPrint } = usePermission()
   const students = useSessionStudents()
   const { classes, institution } = useClassStore()
-  const { structures, payments, generateWaivers, addPayment, deletePayment } = useFeeStore()
+  const { structures, payments, generateWaivers, addPaymentsBatch, deletePaymentsBatch } = useFeeStore()
   const waivers = useMemo(() => generateWaivers(students), [generateWaivers, structures, payments, students])
   const storeProducts = useStoreStore((s) => s.products)
   const storeCategories = useStoreStore((s) => s.categories)
@@ -463,6 +463,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
     const batchId = `batch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     const rn = getNextReceiptNo(payments)
     const receiptFees: ReceiptData['fees'] = []
+    const paymentsToCreate: FeePayment[] = []
     let totalDiscount = 0
     const shopSaleItems: { productId: string; productName: string; productNameBn: string; qty: number; unitPrice: number }[] = []
     for (const row of checkedRows) {
@@ -482,7 +483,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
         }
       }
       const payment: FeePayment = { id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, studentId: selectedStudent.id, feeStructureId: row.structureId, amount: edit.receive, discount: edit.discount, paidAt: receivedDate, method: 'cash', reference: '', note: paymentNote, collectedBy: getAuditUser(user), createdAt: new Date().toISOString(), batchId, forMonth, receiptNo: rn }
-      addPayment(payment)
+      paymentsToCreate.push(payment)
       // Handle shop product sales — deduct stock
       if (row.key.startsWith('shop-')) {
         const lastDash = row.key.lastIndexOf('-')
@@ -579,6 +580,11 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
       paymentMethod: 'cash',
       comment: checkedRows.map((r) => { const e = getRowEdit(r.key); return e.remarks }).filter(Boolean).join(', ') || undefined,
     })
+    void addPaymentsBatch(paymentsToCreate).then((res) => {
+      if (res?.receiptNo && res.receiptNo !== rn) {
+        setReceiptData((prev) => (prev && prev.receiptNo === rn ? { ...prev, receiptNo: res.receiptNo } : prev))
+      }
+    })
     setShowSuccess(true)
     const receivedKeys = new Set(checkedRows.map((r) => r.key))
     setExtraRows((prev) => prev.filter((r) => !receivedKeys.has(r.key)))
@@ -631,7 +637,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
         })
       }
     }
-  }, [selectedStudent, displayRows, getRowEdit, receivedDate, addPayment, addSale, storeProducts, storeCategoryMap, fSession, sendSms, templates, bn, institution, user, instId])
+  }, [selectedStudent, displayRows, getRowEdit, receivedDate, payments, addPaymentsBatch, addSale, storeProducts, storeCategoryMap, fSession, sendSms, templates, bn, institution, user, instId])
 
   const collectFeeOverrideMap = useMemo<Record<string, StudentFeeDueSummary> | undefined>(() => {
     if (!selectedStudent) return undefined
@@ -958,12 +964,10 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
   const handleDeletePayment = useCallback((batchId: string) => {
     const batch = studentPayments.find((b) => b.batchId === batchId)
     if (batch) {
-      for (const p of batch.payments) {
-        deletePayment(p.id)
-      }
+      void deletePaymentsBatch(batch.payments.map((p) => p.id))
     }
     setFindDueTrigger((t) => t + 1)
-  }, [deletePayment, studentPayments])
+  }, [deletePaymentsBatch, studentPayments])
 
   return (
     <div className="space-y-4">

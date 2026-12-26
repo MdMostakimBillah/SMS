@@ -1,4 +1,5 @@
 import express, { type Express, type Request, type Response, type NextFunction } from 'express'
+import crypto from 'node:crypto'
 import cors from 'cors'
 import helmet from 'helmet'
 import compression from 'compression'
@@ -101,7 +102,18 @@ export function createApp({
   app.use(
     rateLimit({
       windowMs: 60 * 1000,
-      limit: Number(process.env.RATE_LIMIT_GLOBAL_PER_MIN || 2000),
+      limit: Number(process.env.RATE_LIMIT_GLOBAL_PER_MIN || 6000),
+      keyGenerator: (req) => {
+        const cookies = (req as Request & { cookies?: Record<string, string> }).cookies
+        const sid =
+          cookies?.edutech_sid ||
+          cookies?.['__Secure-better-auth.session_token'] ||
+          cookies?.['better-auth.session_token']
+        if (sid) {
+          return `sess:${crypto.createHash('sha256').update(sid).digest('hex').slice(0, 16)}`
+        }
+        return `ip:${req.ip || 'unknown'}`
+      },
       standardHeaders: true,
       legacyHeaders: false,
       message: { error: 'Too many requests, please try again later' },

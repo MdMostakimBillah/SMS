@@ -244,7 +244,9 @@ interface FeeState {
   bulkAddStructures: (structures: FeeStructure[]) => void
 
   addPayment: (p: FeePayment) => void
+  addPaymentsBatch: (payments: FeePayment[]) => Promise<{ receiptNo: string; payments: FeePayment[] }>
   deletePayment: (id: string) => void
+  deletePaymentsBatch: (ids: string[]) => Promise<void>
 
   addWaiverCategory: (c: WaiverCategory) => void
   updateWaiverCategory: (id: string, data: Partial<WaiverCategory>) => void
@@ -291,28 +293,43 @@ function computeWaiverAmount(entry: WaiverEntry, feeAmount: number): number {
 }
 
 let serverSyncTimer: any = null
+let feeSyncPromise: Promise<void> | null = null
+let lastFeeSyncAt = 0
+const FEE_SYNC_MIN_INTERVAL_MS = 2000
+
+/**
+ * Syncs structural fee configurations, categories, waivers, and online payment requests
+ * without overwriting the high-concurrency `payments` ledger.
+ */
 function queueServerSync(get: () => FeeState) {
   try {
     if (isLocalComputerMode()) return
     const state = get()
-    // Guard: Never push empty fees to the database during startup or unhydrated state
-    if (!state.serverSynced && state.structures.length === 0 && state.payments.length === 0) {
+    if (!state.serverSynced && state.structures.length === 0 && state.feeCategories.length === 0) {
       return
     }
     if (serverSyncTimer) clearTimeout(serverSyncTimer)
     serverSyncTimer = setTimeout(async () => {
       try {
         const s = get()
-        if (s.structures.length === 0 && s.payments.length === 0 && !isRecentExplicitDelete()) {
+        if (
+          s.structures.length === 0 &&
+          s.feeCategories.length === 0 &&
+          s.waiverCategories.length === 0 &&
+          s.waiverEntries.length === 0 &&
+          s.studentWaivers.length === 0 &&
+          (s.onlinePaymentRequests || []).length === 0 &&
+          !isRecentExplicitDelete()
+        ) {
           return
         }
         await feesApi.update({
           structures: s.structures,
-          payments: s.payments,
           feeCategories: s.feeCategories,
           waiverCategories: s.waiverCategories,
           waiverEntries: s.waiverEntries,
           studentWaivers: s.studentWaivers,
+          onlinePaymentRequests: s.onlinePaymentRequests,
         })
       } catch {
         // Warning only
@@ -383,12 +400,18 @@ export const useFeeStore = create<FeeState>()(
 
       deleteStructure: (id) => {
         markExplicitUserDelete()
+        const deletedPaymentIds = get()
+          .payments.filter((p) => p.feeStructureId === id)
+          .map((p) => p.id)
         set((state) => ({
           structures: state.structures.filter((s) => s.id !== id),
           payments: state.payments.filter((p) => p.feeStructureId !== id),
           waiverEntries: state.waiverEntries.filter((e) => e.feeStructureId !== id),
         }))
         onStateMutated(get)
+        if (deletedPaymentIds.length > 0 && !isLocalComputerMode()) {
+          void feesApi.deletePaymentsBatch(deletedPaymentIds).catch(() => {})
+        }
       },
 
       toggleStructureActive: (id) => {
@@ -403,18 +426,69 @@ export const useFeeStore = create<FeeState>()(
         onStateMutated(get)
       },
 
+      addPaymentsBatch: async (items) => {
+        if (!items || items.length === 0) {
+          return { receiptNo: getNextReceiptNo(get().payments), payments: [] }
+        }
+        const fallbackReceiptNo = items[0].receiptNo || getNextReceiptNo(get().payments)
+        const prepared = items.map((p) => ({
+          ...p,
+          receiptNo: p.receiptNo || fallbackReceiptNo,
+        }))
+
+        set((state) => ({ payments: [...state.payments, ...prepared] }))
+
+        if (isLocalComputerMode()) {
+          return { receiptNo: fallbackReceiptNo, payments: prepared }
+        }
+
+        try {
+          const res = await feesApi.createPaymentsBatch(prepared)
+          const serverReceiptNo = res?.receiptNo || fallbackReceiptNo
+          const serverPayments = Array.isArray(res?.payments) && res.payments.length > 0 ? res.payments : null
+          if (serverPayments || serverReceiptNo !== fallbackReceiptNo) {
+            const byId = new Map<string, FeePayment>((serverPayments || []).map((sp) => [sp.id, sp]))
+            const sentIds = new Set(prepared.map((p) => p.id))
+            set((state) => ({
+              payments: state.payments.map((p) => {
+                const updated = byId.get(p.id)
+                if (updated) return updated
+                if (sentIds.has(p.id)) return { ...p, receiptNo: serverReceiptNo }
+                return p
+              }),
+            }))
+          }
+          return {
+            receiptNo: serverReceiptNo,
+            payments: serverPayments || prepared.map((p) => ({ ...p, receiptNo: serverReceiptNo })),
+          }
+        } catch {
+          return { receiptNo: fallbackReceiptNo, payments: prepared }
+        }
+      },
+
       addPayment: (p) => {
-        const receiptNo = p.receiptNo || getNextReceiptNo(get().payments)
-        set((state) => ({ payments: [...state.payments, { ...p, receiptNo }] }))
-        onStateMutated(get)
+        void get().addPaymentsBatch([p])
+      },
+
+      deletePaymentsBatch: async (ids) => {
+        if (!ids || ids.length === 0) return
+        markExplicitUserDelete()
+        const idSet = new Set(ids)
+        set((state) => ({
+          payments: state.payments.filter((p) => !idSet.has(p.id)),
+        }))
+        if (!isLocalComputerMode()) {
+          try {
+            await feesApi.deletePaymentsBatch(ids)
+          } catch {
+            // Warning only
+          }
+        }
       },
 
       deletePayment: (id) => {
-        markExplicitUserDelete()
-        set((state) => ({
-          payments: state.payments.filter((p) => p.id !== id),
-        }))
-        onStateMutated(get)
+        void get().deletePaymentsBatch([id])
       },
 
       addOnlinePaymentRequest: (req) => {
@@ -456,6 +530,9 @@ export const useFeeStore = create<FeeState>()(
           payments: [...s.payments, payment],
         }))
         onStateMutated(get)
+        if (!isLocalComputerMode()) {
+          void feesApi.createPaymentsBatch([payment]).catch(() => {})
+        }
 
         // Update child portal fee in localStorage if present
         try {
@@ -667,49 +744,65 @@ export const useFeeStore = create<FeeState>()(
           set({ serverSynced: true, syncing: false })
           return
         }
+        if (feeSyncPromise) return feeSyncPromise
+        const current = get()
+        if (current.serverSynced && Date.now() - lastFeeSyncAt < FEE_SYNC_MIN_INTERVAL_MS) return
         set({ syncing: true, syncError: null })
-        try {
-          const res = await feesApi.get(slugOrId)
-          if (res) {
-            const hasStructures = Array.isArray(res.structures) && res.structures.length > 0
-            const hasPayments = Array.isArray(res.payments) && res.payments.length > 0
-            const hasCategories = Array.isArray(res.feeCategories) && res.feeCategories.length > 0
-            const hasWaivers = (Array.isArray(res.waiverEntries) && res.waiverEntries.length > 0) || (Array.isArray(res.studentWaivers) && res.studentWaivers.length > 0)
-            const state = get()
 
-            if (hasStructures || hasPayments || hasCategories || hasWaivers) {
-              set({
-                structures: res.structures || [],
-                payments: res.payments || [],
-                feeCategories: res.feeCategories || [],
-                waiverCategories: res.waiverCategories || [],
-                waiverEntries: res.waiverEntries || [],
-                studentWaivers: res.studentWaivers || [],
-                serverSynced: true,
-                syncing: false,
-                syncError: null,
-              })
-            } else if (state.structures.length > 0 || state.payments.length > 0) {
-              await feesApi.update({
-                structures: state.structures,
-                payments: state.payments,
-                feeCategories: state.feeCategories,
-                waiverCategories: state.waiverCategories,
-                waiverEntries: state.waiverEntries,
-                studentWaivers: state.studentWaivers,
-                schoolId: slugOrId,
-              })
-              set({ serverSynced: true, syncing: false, syncError: null })
+        feeSyncPromise = (async () => {
+          try {
+            const res = await feesApi.get(slugOrId)
+            if (res) {
+              const hasStructures = Array.isArray(res.structures) && res.structures.length > 0
+              const hasPayments = Array.isArray(res.payments) && res.payments.length > 0
+              const hasCategories = Array.isArray(res.feeCategories) && res.feeCategories.length > 0
+              const hasWaivers =
+                (Array.isArray(res.waiverEntries) && res.waiverEntries.length > 0) ||
+                (Array.isArray(res.studentWaivers) && res.studentWaivers.length > 0)
+              const hasOnlineReqs = Array.isArray(res.onlinePaymentRequests) && res.onlinePaymentRequests.length > 0
+              const state = get()
+
+              if (hasStructures || hasPayments || hasCategories || hasWaivers || hasOnlineReqs) {
+                set({
+                  structures: res.structures || [],
+                  payments: res.payments || [],
+                  feeCategories: res.feeCategories || [],
+                  waiverCategories: res.waiverCategories || [],
+                  waiverEntries: res.waiverEntries || [],
+                  studentWaivers: res.studentWaivers || [],
+                  ...(res.onlinePaymentRequests !== undefined ? { onlinePaymentRequests: res.onlinePaymentRequests } : {}),
+                  serverSynced: true,
+                  syncing: false,
+                  syncError: null,
+                })
+              } else if (state.structures.length > 0 || state.payments.length > 0) {
+                await feesApi.update({
+                  structures: state.structures,
+                  payments: state.payments,
+                  feeCategories: state.feeCategories,
+                  waiverCategories: state.waiverCategories,
+                  waiverEntries: state.waiverEntries,
+                  studentWaivers: state.studentWaivers,
+                  onlinePaymentRequests: state.onlinePaymentRequests,
+                  schoolId: slugOrId,
+                })
+                set({ serverSynced: true, syncing: false, syncError: null })
+              } else {
+                set({ serverSynced: true, syncing: false, syncError: null })
+              }
+              lastFeeSyncAt = Date.now()
             } else {
               set({ serverSynced: true, syncing: false, syncError: null })
             }
-          } else {
-            set({ serverSynced: true, syncing: false, syncError: null })
+          } catch (err: any) {
+            console.warn('[feeStore] syncFromServer failed:', err)
+            set({ syncing: false, syncError: err?.message || 'Failed to sync fees' })
+          } finally {
+            feeSyncPromise = null
           }
-        } catch (err: any) {
-          console.warn('[feeStore] syncFromServer failed:', err)
-          set({ syncing: false, syncError: err?.message || 'Failed to sync fees' })
-        }
+        })()
+
+        return feeSyncPromise
       },
 
       syncToServer: async () => {
@@ -724,6 +817,7 @@ export const useFeeStore = create<FeeState>()(
             waiverCategories: state.waiverCategories,
             waiverEntries: state.waiverEntries,
             studentWaivers: state.studentWaivers,
+            onlinePaymentRequests: state.onlinePaymentRequests,
           })
           set({ serverSynced: true, syncing: false, syncError: null })
         } catch (err: any) {
@@ -735,15 +829,19 @@ export const useFeeStore = create<FeeState>()(
       generateWaivers: (students?) => {
         const { waiverEntries, structures, studentWaivers } = get()
         const result: FeeWaiver[] = []
+        const structureById = new Map<string, FeeStructure>()
+        for (const s of structures) {
+          structureById.set(s.id, s)
+        }
+        const year = new Date().getFullYear()
+
         for (const entry of waiverEntries) {
-          const structure = structures.find((s) => s.id === entry.feeStructureId)
+          const structure = structureById.get(entry.feeStructureId)
           if (!structure) continue
           const perPeriod = computeWaiverAmount(entry, structure.amount)
           if (perPeriod <= 0) continue
           if (structure.type === 'monthly') {
             for (const m of entry.months) {
-              const now = new Date()
-              const year = now.getFullYear()
               const monthKey = `${year}-${String(m + 1).padStart(2, '0')}`
               result.push({
                 id: `WVR-${entry.id}-${m}`,
@@ -771,19 +869,16 @@ export const useFeeStore = create<FeeState>()(
           }
         }
 
-        if (students && students.length > 0) {
-          const activeSW = studentWaivers.filter((w) => w.isActive)
-          for (const sw of activeSW) {
-            const student = students.find((s) => s.id === sw.studentId)
-            if (!student) continue
-            const structure = structures.find((s) => s.id === sw.feeStructureId)
+        if (students && students.length > 0 && studentWaivers.length > 0) {
+          const studentSet = new Set<string>(students.map((st) => st.id))
+          for (const sw of studentWaivers) {
+            if (!sw.isActive || !studentSet.has(sw.studentId)) continue
+            const structure = structureById.get(sw.feeStructureId)
             if (!structure) continue
             const perPeriod = sw.mode === 'percent' ? Math.round(structure.amount * sw.value / 100) : Math.min(sw.value, structure.amount)
             if (perPeriod <= 0) continue
             if (structure.type === 'monthly') {
               for (let m = 0; m < 12; m++) {
-                const now = new Date()
-                const year = now.getFullYear()
                 const monthKey = `${year}-${String(m + 1).padStart(2, '0')}`
                 result.push({
                   id: `SWVR-${sw.id}-${structure.id}-${m}`,
@@ -820,32 +915,43 @@ export const useFeeStore = create<FeeState>()(
         const waivers = generateWaivers(students)
         const dues: FeeDue[] = []
 
-        const activeStructures = structures.filter((s) => {
-          if (!s.isActive) return false
-          if (classId && s.class !== classId) return false
-          if (sectionId && s.section && s.section !== sectionId) return false
-          return true
-        })
+        const structuresByClass = new Map<string, FeeStructure[]>()
+        let hasActiveStructure = false
+        for (const s of structures) {
+          if (!s.isActive) continue
+          if (classId && s.class !== classId) continue
+          if (sectionId && s.section && s.section !== sectionId) continue
+          hasActiveStructure = true
+          const arr = structuresByClass.get(s.class)
+          if (arr) arr.push(s)
+          else structuresByClass.set(s.class, [s])
+        }
 
-        if (activeStructures.length === 0) return dues
+        if (!hasActiveStructure) return dues
 
-        const filteredStudents = students.filter((s) => {
-          if (onlyInactive) return s.active === false
-          return s.active !== false
-        })
+        const paidByStudentFee = new Map<string, number>()
+        for (const p of payments) {
+          const key = `${p.studentId}|${p.feeStructureId}`
+          paidByStudentFee.set(key, (paidByStudentFee.get(key) || 0) + p.amount)
+        }
 
-        for (const student of filteredStudents) {
-          const studentStructures = activeStructures.filter(
-            (s) => s.class === student.class && (!s.section || s.section === student.section) && (!s.studentId || s.studentId === student.id)
-          )
+        const waivedByStudentFee = new Map<string, number>()
+        for (const w of waivers) {
+          const key = `${w.studentId}|${w.feeStructureId}`
+          waivedByStudentFee.set(key, (waivedByStudentFee.get(key) || 0) + w.amount)
+        }
 
-          for (const fee of studentStructures) {
-            const paid = payments
-              .filter((p) => p.studentId === student.id && p.feeStructureId === fee.id)
-              .reduce((sum, p) => sum + p.amount, 0)
-            const waived = waivers
-              .filter((w) => w.studentId === student.id && w.feeStructureId === fee.id)
-              .reduce((sum, w) => sum + w.amount, 0)
+        for (const student of students) {
+          if (onlyInactive ? student.active !== false : student.active === false) continue
+          const classStructures = structuresByClass.get(student.class)
+          if (!classStructures) continue
+
+          for (const fee of classStructures) {
+            if (fee.section && fee.section !== student.section) continue
+            if (fee.studentId && fee.studentId !== student.id) continue
+            const key = `${student.id}|${fee.id}`
+            const paid = paidByStudentFee.get(key) || 0
+            const waived = waivedByStudentFee.get(key) || 0
             const due = fee.amount - paid - waived
 
             if (due > 0) {
@@ -889,17 +995,27 @@ export const useFeeStore = create<FeeState>()(
         const now = new Date()
         const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]
 
-        const totalCollected = payments.reduce((sum, p) => sum + p.amount, 0)
-        const totalWaived = waivers.reduce((sum, w) => sum + w.amount, 0)
-        const collectedThisMonth = payments.filter((p) => p.paidAt >= monthStart).reduce((sum, p) => sum + p.amount, 0)
+        let totalCollected = 0
+        let collectedThisMonth = 0
+        const paidByStruct = new Map<string, number>()
+        for (const p of payments) {
+          totalCollected += p.amount
+          if (p.paidAt >= monthStart) collectedThisMonth += p.amount
+          paidByStruct.set(p.feeStructureId, (paidByStruct.get(p.feeStructureId) || 0) + p.amount)
+        }
+
+        let totalWaived = 0
+        const waivedByStruct = new Map<string, number>()
+        for (const w of waivers) {
+          totalWaived += w.amount
+          waivedByStruct.set(w.feeStructureId, (waivedByStruct.get(w.feeStructureId) || 0) + w.amount)
+        }
 
         let totalPending = 0
         for (const s of structures) {
           if (!s.isActive) continue
-          const structPayments = payments.filter((p) => p.feeStructureId === s.id)
-          const structWaivers = waivers.filter((w) => w.feeStructureId === s.id)
-          const totalPaid = structPayments.reduce((sum, p) => sum + p.amount, 0)
-          const totalWaivedForStruct = structWaivers.reduce((sum, w) => sum + w.amount, 0)
+          const totalPaid = paidByStruct.get(s.id) || 0
+          const totalWaivedForStruct = waivedByStruct.get(s.id) || 0
           const remaining = s.amount - totalPaid - totalWaivedForStruct
           if (remaining > 0) {
             totalPending += remaining
@@ -921,22 +1037,43 @@ export const useFeeStore = create<FeeState>()(
         const waivers = generateWaivers(students)
         const classMap = new Map<string, { totalDue: number; totalPaid: number; studentCount: Set<string> }>()
 
+        const structuresByClass = new Map<string, FeeStructure[]>()
+        for (const s of structures) {
+          if (!s.isActive) continue
+          const arr = structuresByClass.get(s.class)
+          if (arr) arr.push(s)
+          else structuresByClass.set(s.class, [s])
+        }
+
+        const paidByStudentFee = new Map<string, number>()
+        for (const p of payments) {
+          const k = `${p.studentId}|${p.feeStructureId}`
+          paidByStudentFee.set(k, (paidByStudentFee.get(k) || 0) + p.amount)
+        }
+
+        const waivedByStudentFee = new Map<string, number>()
+        for (const w of waivers) {
+          const k = `${w.studentId}|${w.feeStructureId}`
+          waivedByStudentFee.set(k, (waivedByStudentFee.get(k) || 0) + w.amount)
+        }
+
         for (const student of students) {
           if (student.active === false) continue
-          const studentStructures = structures.filter(
-            (s) => s.isActive && s.class === student.class && (!s.section || s.section === student.section) && (!s.studentId || s.studentId === student.id)
-          )
+          const classStructures = structuresByClass.get(student.class)
+          if (!classStructures) continue
 
-          for (const fee of studentStructures) {
+          for (const fee of classStructures) {
+            if (fee.section && fee.section !== student.section) continue
+            if (fee.studentId && fee.studentId !== student.id) continue
             const key = `${student.class}__${student.section || ''}`
-            if (!classMap.has(key)) {
-              classMap.set(key, { totalDue: 0, totalPaid: 0, studentCount: new Set() })
+            let entry = classMap.get(key)
+            if (!entry) {
+              entry = { totalDue: 0, totalPaid: 0, studentCount: new Set() }
+              classMap.set(key, entry)
             }
-            const entry = classMap.get(key)!
             entry.studentCount.add(student.id)
-            const paid = payments.filter((p) => p.studentId === student.id && p.feeStructureId === fee.id).reduce((sum, p) => sum + p.amount, 0)
-            const waived = waivers.filter((w) => w.studentId === student.id && w.feeStructureId === fee.id).reduce((sum, w) => sum + w.amount, 0)
-            entry.totalPaid += paid + waived
+            const sfKey = `${student.id}|${fee.id}`
+            entry.totalPaid += (paidByStudentFee.get(sfKey) || 0) + (waivedByStudentFee.get(sfKey) || 0)
             entry.totalDue += fee.amount
           }
         }

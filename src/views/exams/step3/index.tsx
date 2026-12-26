@@ -13,16 +13,7 @@ import { useSessionStudents } from '@/store/admissionStore'
 import { useExamStore } from '@/store/examStore'
 import type { SubjectMarkConfig } from '@/store/examStore'
 import { sectionCls, sectionTitleCls, inputCls } from '@/lib/styles'
-
-const GRADE_COLORS: Record<string, string> = {
-  'A+': 'bg-[#10b981] text-white',
-  A: 'bg-[#34d399] text-white',
-  'A-': 'bg-[#6ee7b7] text-[#065f46]',
-  B: 'bg-[#60a5fa] text-white',
-  C: 'bg-[#fbbf24] text-[#78350f]',
-  D: 'bg-[#f97316] text-white',
-  F: 'bg-[#ef4444] text-white',
-}
+import { MarksEntryRow } from './MarksEntryRow'
 
 type SubTab = 'structure' | 'entry' | 'publish'
 
@@ -189,6 +180,7 @@ export default function Step3Evaluation() {
 
   const prevInputsRef = useRef<Record<string, Record<string, number>>>({})
   const prevContextRef = useRef('')
+  const dirtyStudentIdsRef = useRef<Set<string>>(new Set())
   const isMountedRef = useRef(true)
   const savingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -204,6 +196,7 @@ export default function Step3Evaluation() {
     if (!selectedExamId || !entryClassId || !entrySectionId || !entrySubjectId) {
       prevContextRef.current = ''
       prevInputsRef.current = {}
+      dirtyStudentIdsRef.current.clear()
       setMarkInputs({})
       setMarkErrors({})
       return
@@ -211,17 +204,21 @@ export default function Step3Evaluation() {
     const currentContext = `${selectedExamId}|${entryClassId}|${entrySectionId}|${entrySubjectId}`
     if (prevContextRef.current === currentContext) return
     prevContextRef.current = currentContext
+    dirtyStudentIdsRef.current.clear()
+    const markByStudent = new Map<string, Record<string, number>>()
+    for (const m of sessionStudentMarks) {
+      if (
+        m.examId === selectedExamId &&
+        m.subjectId === entrySubjectId &&
+        m.classId === entryClassId &&
+        m.sectionId === entrySectionId
+      ) {
+        markByStudent.set(m.studentId, m.subExamMarks || {})
+      }
+    }
     const inputs: Record<string, Record<string, number>> = {}
     classStudents.forEach((s) => {
-      const existing = sessionStudentMarks.find(
-        (m) =>
-          m.examId === selectedExamId &&
-          m.studentId === s.id &&
-          m.subjectId === entrySubjectId &&
-          m.classId === entryClassId &&
-          m.sectionId === entrySectionId
-      )
-      inputs[s.id] = existing?.subExamMarks || {}
+      inputs[s.id] = markByStudent.get(s.id) || {}
     })
     prevInputsRef.current = inputs
     setMarkInputs(inputs)
@@ -230,6 +227,7 @@ export default function Step3Evaluation() {
   }, [selectedExamId, entryClassId, entrySectionId, entrySubjectId])
 
   const handleMarkChange = useCallback((studentId: string, subExamId: string, value: string, maxMarks: number, totalFullMarks: number, otherSubExamSum: number) => {
+    dirtyStudentIdsRef.current.add(studentId)
     const digits = value.replace(/\D/g, '')
     if (digits === '') {
       setMarkInputs((prev) => ({ ...prev, [studentId]: { ...(prev[studentId] || {}), [subExamId]: 0 } }))
@@ -252,27 +250,33 @@ export default function Step3Evaluation() {
 
   const flushMarksSave = useCallback(() => {
     if (!selectedExamId || !entryClassId || !entrySectionId || !entrySubjectId || !entrySubjectConfig) return
+    const dirtyIds = Array.from(dirtyStudentIdsRef.current)
+    if (dirtyIds.length === 0) return
+
     const validSubIds = new Set(entrySubjectConfig.subExams.map((se) => se.id))
-    const marksToSave = classStudents
-      .map((s) => {
-        const raw = markInputs[s.id] || {}
+    const nowIso = new Date().toISOString()
+    const marksToSave = dirtyIds
+      .map((sid) => {
+        const raw = markInputs[sid] || {}
         const filtered: Record<string, number> = {}
         for (const [k, v] of Object.entries(raw)) {
           if (validSubIds.has(k)) filtered[k] = v
         }
         return {
           examId: selectedExamId,
-          studentId: s.id,
+          studentId: sid,
           subjectId: entrySubjectId,
           classId: entryClassId,
           sectionId: entrySectionId,
           subExamMarks: filtered,
           totalMarks: Object.values(filtered).reduce((a, b) => a + b, 0),
-          enteredAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          enteredAt: nowIso,
+          updatedAt: nowIso,
         }
       })
       .filter((m) => Object.keys(m.subExamMarks).length > 0)
+
+    dirtyStudentIdsRef.current.clear()
 
     if (marksToSave.length > 0) {
       saveBulkStudentMarks(marksToSave)
@@ -285,7 +289,7 @@ export default function Step3Evaluation() {
         }
       }, 500)
     }
-  }, [selectedExamId, entryClassId, entrySectionId, entrySubjectId, entrySubjectConfig, classStudents, markInputs, saveBulkStudentMarks])
+  }, [selectedExamId, entryClassId, entrySectionId, entrySubjectId, entrySubjectConfig, markInputs, saveBulkStudentMarks])
 
   // Keyboard shortcut Ctrl+S / Cmd+S for saving marks
   useEffect(() => {
@@ -955,85 +959,21 @@ export default function Step3Evaluation() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredStudents.map((student, idx) => {
-                        const marks = markInputs[student.id] || {}
-                        const total = Object.values(marks).reduce((a, b) => a + b, 0)
-                        const pct = entrySubjectConfig.fullMarks > 0 ? (total / entrySubjectConfig.fullMarks) * 100 : 0
-                        const failedSubExam = entrySubjectConfig.subExams.some((se) => {
-                          const obtained = marks[se.id] || 0
-                          return obtained > 0 && obtained < se.passMarks
-                        })
-                        const failedSubExamNames = entrySubjectConfig.subExams
-                          .filter((se) => {
-                            const obtained = marks[se.id] || 0
-                            return obtained > 0 && obtained < se.passMarks
-                          })
-                          .map((se) => isBn ? se.nameBn : se.name)
-                        let grade = 'F'
-                        if (!failedSubExam) {
-                          if (pct >= 80) grade = 'A+'
-                          else if (pct >= 70) grade = 'A'
-                          else if (pct >= 60) grade = 'A-'
-                          else if (pct >= 50) grade = 'B'
-                          else if (pct >= 40) grade = 'C'
-                          else if (pct >= 33) grade = 'D'
-                        }
-                        return (
-                          <tr key={student.id} className="border-b border-[var(--border)] hover:bg-[var(--bg-secondary)] transition-colors">
-                            <td className="py-2 px-2 text-[0.6875rem] text-[var(--text-muted)]">{idx + 1}</td>
-                            <td className="py-2 px-2 overflow-hidden">
-                              <div className="text-[0.6875rem] font-medium text-[var(--text-primary)] truncate">
-                                {isBn ? student.nameBn || student.nameEn : student.nameEn}
-                              </div>
-                              <div className="text-[0.5625rem] text-[var(--text-muted)] truncate">{student.id}</div>
-                            </td>
-                            <td className="py-2 px-2 text-[0.6875rem] text-[var(--text-secondary)]">{student.roll || '—'}</td>
-                            {entrySubjectConfig.subExams.map((se) => {
-                              const maxForSub = se.fullMarks
-                              const otherSum = entrySubjectConfig.subExams.filter((o) => o.id !== se.id).reduce((s, o) => s + (marks[o.id] || 0), 0)
-                              const hasError = markErrors[student.id]?.[se.id] || false
-                              return (
-                                <td key={se.id} className="py-2 px-2 text-center">
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    max={maxForSub}
-                                    value={marks[se.id] || ''}
-                                    onChange={(e) => handleMarkChange(student.id, se.id, e.target.value, maxForSub, entrySubjectConfig.fullMarks, otherSum)}
-                                    disabled={isEntrySubjectLocked}
-                                    className={`w-full h-7 px-1 rounded border bg-[var(--bg-primary)] text-[var(--text-primary)] text-[0.6875rem] text-center outline-none transition-all ${isEntrySubjectLocked ? 'opacity-50 cursor-not-allowed border-[var(--border)]' : hasError ? 'border-[var(--red)] bg-[var(--red-light)]' : 'border-[var(--border)] focus:border-[var(--brand)]'}`}
-                                    placeholder={`${maxForSub}/${se.passMarks}`}
-                                  />
-                                </td>
-                              )
-                            })}
-                            <td className="py-2 px-2 text-center">
-                              <span
-                                className={`text-[0.75rem] font-bold ${total > entrySubjectConfig.fullMarks ? 'text-[var(--red)]' : !failedSubExam && total >= entrySubjectConfig.passMarks ? 'text-[var(--green)]' : 'text-[var(--red)]'}`}
-                              >
-                                {Math.min(total, entrySubjectConfig.fullMarks)}
-                                {total > entrySubjectConfig.fullMarks && (
-                                  <span className="text-[0.5rem] ml-0.5">⚠</span>
-                                )}
-                              </span>
-                            </td>
-                            <td className="py-2 px-2 text-center">
-                              <div className="flex flex-col items-center gap-0.5">
-                                <span
-                                  className={`text-[0.625rem] py-[0.125rem] px-[0.3125rem] rounded font-medium ${GRADE_COLORS[grade] || 'bg-[var(--bg-secondary)] text-[var(--text-muted)]'}`}
-                                >
-                                  {grade}
-                                </span>
-                                {failedSubExamNames.length > 0 && (
-                                  <span className="text-[0.5rem] text-[var(--red)] leading-tight" title={failedSubExamNames.join(', ')}>
-                                    {isBn ? 'ব্যর্থ' : 'Fail'}: {failedSubExamNames.join(', ')}
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        )
-                      })}
+                      {filteredStudents.map((student, idx) => (
+                        <MarksEntryRow
+                          key={student.id}
+                          index={idx}
+                          student={student}
+                          marks={markInputs[student.id]}
+                          errors={markErrors[student.id]}
+                          subExams={entrySubjectConfig.subExams}
+                          fullMarks={entrySubjectConfig.fullMarks}
+                          passMarks={entrySubjectConfig.passMarks}
+                          isLocked={isEntrySubjectLocked}
+                          isBn={isBn}
+                          onMarkChange={handleMarkChange}
+                        />
+                      ))}
                     </tbody>
                   </table>
                 </div>

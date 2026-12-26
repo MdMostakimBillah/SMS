@@ -9,6 +9,7 @@ import { fromNodeHeaders } from 'better-auth/node'
 import {
   requireAuth,
   optionalAuth,
+  invalidateSessionCache,
   type AuthenticatedRequest,
   SESSION_COOKIE,
   CSRF_COOKIE,
@@ -1011,6 +1012,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
   router.post('/logout', requireAuth(prisma, jwtSecret), async (req: AuthenticatedRequest, res: Response) => {
     try {
       if (req.sessionId) {
+        invalidateSessionCache({ sessionId: req.sessionId, userId: req.userId })
         await prisma.session.updateMany({
           where: { id: req.sessionId },
           data: { revokedAt: new Date() },
@@ -1078,6 +1080,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         where: { id: targetId, userId: req.userId, revokedAt: null },
         data: { revokedAt: new Date() },
       })
+      invalidateSessionCache({ sessionId: targetId })
       const baDeleted = await authPool
         .query('DELETE FROM neon_auth.session WHERE id::text = $1 AND "userId"::text = $2', [targetId, req.userId])
         .then((r) => r.rowCount ?? 0)
@@ -1112,6 +1115,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         data: { revokedAt: new Date() },
       })
       if (req.userId) {
+        invalidateSessionCache({ userId: req.userId })
         await revokeUserNeonAuthSessions(req.userId, req.sessionId)
       }
       audit({
@@ -1986,6 +1990,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       }
 
       await syncUserToNeonAuth(updatedUser)
+      invalidateSessionCache({ userId: user.id })
       if (newHash) {
         await revokeUserNeonAuthSessions(user.id, req.sessionId)
       }
@@ -2164,6 +2169,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       })
 
       await syncUserToNeonAuth(updatedAfterReset)
+      invalidateSessionCache({ userId: user.id })
       await revokeUserNeonAuthSessions(user.id)
 
       audit({

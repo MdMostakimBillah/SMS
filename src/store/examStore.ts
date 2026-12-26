@@ -503,6 +503,97 @@ interface ExamState {
 }
 
 let serverSyncTimer: any = null
+let marksSyncTimer: any = null
+let attSyncTimer: any = null
+const pendingDirtyMarkKeys = new Set<string>()
+const pendingDirtyAttKeys = new Set<string>()
+
+function markKey(examId: string, studentId: string, subjectId: string): string {
+  return `${examId}|${studentId}|${subjectId}`
+}
+
+function attKey(examId: string, studentId: string, date: string, shift: string): string {
+  return `${examId}|${studentId}|${date}|${shift || 'morning'}`
+}
+
+function queueMarksSync(get: () => ExamState) {
+  try {
+    if (marksSyncTimer) clearTimeout(marksSyncTimer)
+    marksSyncTimer = setTimeout(async () => {
+      marksSyncTimer = null
+      const keys = Array.from(pendingDirtyMarkKeys)
+      if (keys.length === 0) return
+      const s = get()
+      const byKey = new Map<string, StudentMark>()
+      for (const m of s.studentMarks) {
+        byKey.set(markKey(m.examId, m.studentId, m.subjectId), m)
+      }
+      const batch: StudentMark[] = []
+      for (const k of keys) {
+        const m = byKey.get(k)
+        if (m) batch.push(m)
+      }
+      if (batch.length === 0) {
+        pendingDirtyMarkKeys.clear()
+        return
+      }
+      try {
+        await examsApi.saveMarksBatch({ marks: batch })
+        for (const m of batch) {
+          const k = markKey(m.examId, m.studentId, m.subjectId)
+          const current = byKey.get(k)
+          if (!current || current.updatedAt === m.updatedAt) {
+            pendingDirtyMarkKeys.delete(k)
+          }
+        }
+      } catch {
+        // Retain dirty keys for next save or offline recovery
+      }
+    }, 400)
+  } catch {
+    /* ignore */
+  }
+}
+
+function queueAttendanceSync(get: () => ExamState) {
+  try {
+    if (attSyncTimer) clearTimeout(attSyncTimer)
+    attSyncTimer = setTimeout(async () => {
+      attSyncTimer = null
+      const keys = Array.from(pendingDirtyAttKeys)
+      if (keys.length === 0) return
+      const s = get()
+      const byKey = new Map<string, ExamAttendance>()
+      for (const a of s.attendances) {
+        byKey.set(attKey(a.examId, a.studentId, a.date, a.shift), a)
+      }
+      const batch: ExamAttendance[] = []
+      for (const k of keys) {
+        const a = byKey.get(k)
+        if (a) batch.push(a)
+      }
+      if (batch.length === 0) {
+        pendingDirtyAttKeys.clear()
+        return
+      }
+      try {
+        await examsApi.saveAttendanceBatch({ attendances: batch })
+        for (const a of batch) {
+          pendingDirtyAttKeys.delete(attKey(a.examId, a.studentId, a.date, a.shift))
+        }
+      } catch {
+        // Retain dirty keys for retry
+      }
+    }, 400)
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Syncs structural/configuration exam fields without touching `studentMarks` or `attendances`
+ * so concurrent teachers entering marks or taking attendance are never overwritten.
+ */
 function queueServerSync(get: () => ExamState) {
   try {
     const state = get()
@@ -510,12 +601,10 @@ function queueServerSync(get: () => ExamState) {
       !state.serverSynced &&
       state.examConfigs.length === 0 &&
       state.subjectMarkConfigs.length === 0 &&
-      state.studentMarks.length === 0 &&
       state.routines.length === 0 &&
       state.rooms.length === 0 &&
       state.seatPlans.length === 0 &&
       state.invigilators.length === 0 &&
-      state.attendances.length === 0 &&
       state.markAdjustments.length === 0 &&
       state.omrConfigs.length === 0 &&
       state.omrTemplates.length === 0 &&
@@ -538,12 +627,10 @@ function queueServerSync(get: () => ExamState) {
         const hasAnyData =
           s.examConfigs.length > 0 ||
           s.subjectMarkConfigs.length > 0 ||
-          s.studentMarks.length > 0 ||
           s.routines.length > 0 ||
           s.rooms.length > 0 ||
           s.seatPlans.length > 0 ||
           s.invigilators.length > 0 ||
-          s.attendances.length > 0 ||
           s.markAdjustments.length > 0 ||
           s.omrConfigs.length > 0 ||
           s.omrTemplates.length > 0 ||
@@ -563,12 +650,10 @@ function queueServerSync(get: () => ExamState) {
         await examsApi.update({
           examConfigs: s.examConfigs,
           subjectMarkConfigs: s.subjectMarkConfigs,
-          studentMarks: s.studentMarks,
           routines: s.routines,
           rooms: s.rooms,
           seatPlans: s.seatPlans,
           invigilators: s.invigilators,
-          attendances: s.attendances,
           markAdjustments: s.markAdjustments,
           omrConfigs: s.omrConfigs,
           omrTemplates: s.omrTemplates,
@@ -610,14 +695,34 @@ function mergeMarks(remote: StudentMark[] | undefined, local: StudentMark[] | un
   const map = new Map<string, StudentMark>()
   for (const m of local) {
     if (m) {
-      const k = m.id || `${m.examId}_${m.studentId}_${m.subjectId}`
-      map.set(k, m)
+      map.set(markKey(m.examId, m.studentId, m.subjectId), m)
     }
   }
   for (const m of remote) {
     if (m) {
-      const k = m.id || `${m.examId}_${m.studentId}_${m.subjectId}`
-      map.set(k, m)
+      const k = markKey(m.examId, m.studentId, m.subjectId)
+      if (pendingDirtyMarkKeys.has(k)) continue
+      const existing = map.get(k)
+      if (!existing || !existing.updatedAt || (m.updatedAt && m.updatedAt >= existing.updatedAt)) {
+        map.set(k, m)
+      }
+    }
+  }
+  return Array.from(map.values())
+}
+
+function mergeAttendances(remote: ExamAttendance[] | undefined, local: ExamAttendance[] | undefined): ExamAttendance[] {
+  if (!Array.isArray(remote) || remote.length === 0) return Array.isArray(local) ? local : []
+  if (!Array.isArray(local) || local.length === 0) return remote
+  const map = new Map<string, ExamAttendance>()
+  for (const a of local) {
+    if (a) map.set(attKey(a.examId, a.studentId, a.date, a.shift), a)
+  }
+  for (const a of remote) {
+    if (a) {
+      const k = attKey(a.examId, a.studentId, a.date, a.shift)
+      if (pendingDirtyAttKeys.has(k)) continue
+      map.set(k, a)
     }
   }
   return Array.from(map.values())
@@ -712,7 +817,7 @@ export const useExamStore = create<ExamState>()(
                 rooms: mergeExamList(res.rooms, state.rooms),
                 seatPlans: mergeExamList(res.seatPlans, state.seatPlans),
                 invigilators: mergeExamList(res.invigilators, state.invigilators),
-                attendances: mergeExamList(res.attendances, state.attendances),
+                attendances: mergeAttendances(res.attendances, state.attendances),
                 markAdjustments: mergeExamList(res.markAdjustments, state.markAdjustments),
                 omrConfigs: mergeExamList(res.omrConfigs, state.omrConfigs),
                 omrTemplates: mergeExamList(res.omrTemplates, state.omrTemplates),
@@ -978,6 +1083,7 @@ export const useExamStore = create<ExamState>()(
 
       // ─── Student Marks ───
       saveStudentMark: (mark) => {
+        const nowIso = new Date().toISOString()
         set((state) => {
           const fullConfig = state.subjectMarkConfigs.find((s) => s.examId === mark.examId && s.subjectId === mark.subjectId)
           const total = Object.values(mark.subExamMarks).reduce((a, b) => a + b, 0)
@@ -988,20 +1094,22 @@ export const useExamStore = create<ExamState>()(
           if (existing) {
             return {
               studentMarks: state.studentMarks.map((m) =>
-                m.id === existing.id ? { ...m, ...mark, totalMarks: total, grade, updatedAt: new Date().toISOString() } : m
+                m.id === existing.id ? { ...m, ...mark, totalMarks: total, grade, updatedAt: nowIso } : m
               ),
             }
           }
           return {
             studentMarks: [
               ...state.studentMarks,
-              { ...mark, id: `SM-${Date.now()}-${mark.studentId}`, totalMarks: total, grade, updatedAt: new Date().toISOString() },
+              { ...mark, id: `SM-${Date.now()}-${mark.studentId}`, totalMarks: total, grade, updatedAt: nowIso },
             ],
           }
         })
-        onStateMutated(get)
+        pendingDirtyMarkKeys.add(markKey(mark.examId, mark.studentId, mark.subjectId))
+        queueMarksSync(get)
       },
       saveBulkStudentMarks: (marks) => {
+        if (!marks || marks.length === 0) return
         const state = get()
         const updated = [...state.studentMarks]
 
@@ -1012,7 +1120,7 @@ export const useExamStore = create<ExamState>()(
 
         const existingByKey = new Map<string, { idx: number; mark: (typeof state.studentMarks)[number] }>()
         state.studentMarks.forEach((m, idx) => {
-          existingByKey.set(`${m.examId}|${m.studentId}|${m.subjectId}`, { idx, mark: m })
+          existingByKey.set(markKey(m.examId, m.studentId, m.subjectId), { idx, mark: m })
         })
 
         const nowIso = new Date().toISOString()
@@ -1020,7 +1128,8 @@ export const useExamStore = create<ExamState>()(
           const fullConfig = configByKey.get(`${mark.examId}|${mark.subjectId}`)
           const total = Object.values(mark.subExamMarks).reduce((a, b) => a + b, 0)
           const grade = computeGrade(total, fullConfig?.fullMarks || 100)
-          const existing = existingByKey.get(`${mark.examId}|${mark.studentId}|${mark.subjectId}`)
+          const k = markKey(mark.examId, mark.studentId, mark.subjectId)
+          const existing = existingByKey.get(k)
           if (existing) {
             updated[existing.idx] = { ...existing.mark, ...mark, totalMarks: total, grade, updatedAt: nowIso }
           } else {
@@ -1032,14 +1141,15 @@ export const useExamStore = create<ExamState>()(
               updatedAt: nowIso,
             }
             updated.push(newMark)
-            existingByKey.set(`${mark.examId}|${mark.studentId}|${mark.subjectId}`, {
+            existingByKey.set(k, {
               idx: updated.length - 1,
               mark: newMark,
             })
           }
+          pendingDirtyMarkKeys.add(k)
         }
         set({ studentMarks: updated })
-        onStateMutated(get)
+        queueMarksSync(get)
       },
       deleteStudentMark: (id) => {
         markExplicitUserDelete()
@@ -1188,7 +1298,8 @@ export const useExamStore = create<ExamState>()(
           }
           return { attendances: [...state.attendances, { ...att, id: `ATT-${Date.now()}` }] }
         })
-        onStateMutated(get)
+        pendingDirtyAttKeys.add(attKey(att.examId, att.studentId, att.date, att.shift))
+        queueAttendanceSync(get)
       },
       removeAttendance: (id) => {
         markExplicitUserDelete()
@@ -1629,6 +1740,11 @@ export const useExamStore = create<ExamState>()(
 )
 
 registerStoreReset(() => {
+  if (serverSyncTimer) { clearTimeout(serverSyncTimer); serverSyncTimer = null }
+  if (marksSyncTimer) { clearTimeout(marksSyncTimer); marksSyncTimer = null }
+  if (attSyncTimer) { clearTimeout(attSyncTimer); attSyncTimer = null }
+  pendingDirtyMarkKeys.clear()
+  pendingDirtyAttKeys.clear()
   useExamStore.setState({
     examConfigs: [], subjectMarkConfigs: [], studentMarks: [], routines: [],
     rooms: [], seatPlans: [], invigilators: [], attendances: [],

@@ -67,11 +67,13 @@ async function runBootstrap(prisma: PrismaClient): Promise<void> {
     await ensureSuperAdminPlatformSchool(prisma)
     await ensureSuperAdmin(prisma, { exitOnMissingPassword: false })
     void syncAllAccountsToNeonAuth(prisma)
-    await prisma.session
-      .deleteMany({ where: { expiresAt: { lt: new Date() } } })
-      .catch((err: unknown) =>
-        console.error('[API] startup session cleanup failed:', err instanceof Error ? err.message : err)
-      )
+    if (!process.env.VERCEL) {
+      await prisma.session
+        .deleteMany({ where: { expiresAt: { lt: new Date() } } })
+        .catch((err: unknown) =>
+          console.error('[API] startup session cleanup failed:', err instanceof Error ? err.message : err)
+        )
+    }
   } catch (err) {
     console.warn('[API] Background bootstrap warning:', err instanceof Error ? err.message : err)
   }
