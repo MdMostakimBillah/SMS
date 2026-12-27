@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useLocation } from '@/lib/router'
 import { useSuperAdminStore, type Institution } from '@/store/superAdminStore'
 
 const BASE_DOMAIN = 'smsappbd.vercel.app'
@@ -47,14 +48,16 @@ export function resolveInstitution(
 
 export function useSubdomain() {
   const institutions = useSuperAdminStore((s) => s.institutions) ?? []
+  const { pathname } = useLocation()
 
   const result = useMemo(() => {
-    const resolved = resolveInstitution(window.location.hostname, window.location.pathname, institutions)
+    const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
+    const resolved = resolveInstitution(hostname, pathname, institutions)
     if (resolved) {
       return { isSubdomain: true, institution: resolved.institution, subdomain: resolved.institution.subdomain, resolved }
     }
     return { isSubdomain: false, institution: null, subdomain: null, resolved: null }
-  }, [institutions])
+  }, [institutions, pathname])
 
   return result
 }

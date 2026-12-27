@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { TopLoadingBar } from '@/components/ui/TopLoadingBar'
+import { BrowserRouter } from '@/lib/router'
 import { getEnvMode, getEnvSentryDsn } from '@/lib/env'
 import App from '@/App'
 
@@ -171,8 +172,10 @@ export default function ClientShell() {
 
   return (
     <ErrorBoundary>
-      <TopLoadingBar />
-      <App />
+      <BrowserRouter>
+        <TopLoadingBar />
+        <App />
+      </BrowserRouter>
     </ErrorBoundary>
   )
 }

@@ -177,18 +177,41 @@ export const useTeacherStore = create<TeacherState>()(
 
         if (syncPromise) return syncPromise
         const current = get()
+        const userRole =
+          typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('edutech_user_role') : null
+        const canReadTeachersAndDepts =
+          !userRole ||
+          userRole === 'school_admin' ||
+          userRole === 'admin' ||
+          userRole === 'hr_admin' ||
+          userRole === 'super_admin'
+        const canReadAcademicStaffMeta = !userRole || userRole !== 'student'
+
         // Fresh server data already on screen: avoid re-fetching on every mount unless empty or tenant requested
-        if (current.serverSynced && current.teachers.length > 0 && Date.now() - lastSyncAt < SYNC_MIN_INTERVAL_MS && !slugOrId) return
+        if (
+          current.serverSynced &&
+          (current.teachers.length > 0 || !canReadTeachersAndDepts) &&
+          Date.now() - lastSyncAt < SYNC_MIN_INTERVAL_MS &&
+          !slugOrId
+        ) {
+          return
+        }
         if (!current.serverSynced) set({ syncing: true, syncError: null })
 
         syncPromise = (async () => {
           try {
             const [serverTeachers, deptRes, subjectRes, designationRes, attRes] = await Promise.all([
-              fetchAllServerTeachers(slugOrId),
-              departmentsApi.list(slugOrId),
-              subjectsApi.list(slugOrId).catch(() => ({ data: [], total: 0 })),
-              designationsApi.list(slugOrId).catch(() => ({ data: [], total: 0 })),
-              attendanceApi.get(slugOrId).catch(() => null),
+              canReadTeachersAndDepts ? fetchAllServerTeachers(slugOrId) : Promise.resolve([]),
+              canReadTeachersAndDepts ? departmentsApi.list(slugOrId) : Promise.resolve({ data: [], total: 0 }),
+              canReadAcademicStaffMeta
+                ? subjectsApi.list(slugOrId).catch(() => ({ data: [], total: 0 }))
+                : Promise.resolve({ data: [], total: 0 }),
+              canReadAcademicStaffMeta
+                ? designationsApi.list(slugOrId).catch(() => ({ data: [], total: 0 }))
+                : Promise.resolve({ data: [], total: 0 }),
+              canReadAcademicStaffMeta
+                ? attendanceApi.get(slugOrId).catch(() => null)
+                : Promise.resolve(null),
             ])
             const serverDepts = deptRes.data.map(serverDepartmentToDepartment)
             const serverSubjects = subjectRes.data.map(serverSubjectToSubject)

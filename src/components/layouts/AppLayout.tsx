@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useMemo } from 'react'
-import { Outlet, useNavigate } from '@/lib/router'
+import { Outlet, useLocation, useNavigate } from '@/lib/router'
 import { useAppStore } from '@/store/appStore'
 import { useClassStore, mapSchoolToInstitutionSettings, generateLightColors, generateDarkColors } from '@/store/classStore'
 import { useFeeStore } from '@/store/feeStore'
@@ -8,7 +8,6 @@ import { useTeacherStore } from '@/store/teacherStore'
 import { usePermissionStore } from '@/store/permissionStore'
 import { useWindowSize } from '@/hooks/useWindowSize'
 import { useThemeColors, applyThemeColors, clearThemeColors } from '@/hooks/useThemeColors'
-import { useMediaSrc } from '@/hooks/useMediaSrc'
 import { useSuperAdminStore } from '@/store/superAdminStore'
 import { useAuth } from '@/contexts/AuthContext'
 import {
@@ -23,7 +22,6 @@ import Topbar from './Topbar'
 import CommandPalette from '@/components/shared/CommandPalette'
 import QuickAccessFAB from '@/components/shared/QuickAccessFAB'
 import { Crown, X, FolderSync, CreditCard, LogOut, Laptop } from 'lucide-react'
-import { BrandLogo } from '@/components/ui/BrandLogo'
 import { clearSlug, setSlug } from '@/lib/storage'
 import { syncBookmarksWithServerAndLocal } from '@/lib/bookmarkSync'
 import { useBn } from '@/hooks/useBn'
@@ -53,6 +51,7 @@ export default function AppLayout() {
   const stopViewing = useSuperAdminStore((s) => s.stopViewing)
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const { isMobile, isTablet } = useWindowSize()
   const isSmall = isMobile || isTablet
   const [showPaymentModal, setShowPaymentModal] = useState(false)
@@ -64,19 +63,14 @@ export default function AppLayout() {
   }, [viewingInstitutionId, institutions, user])
 
   useThemeColors()
-  const [isLoading, setIsLoading] = useState(true)
   const [vaultStatus, setVaultStatus] = useState<VaultStatus>(() => getVaultStatus())
 
   useEffect(() => {
     return subscribeVault(setVaultStatus)
   }, [])
-  const loadingLogoMedia = useMediaSrc(
-    user?.role === 'super_admin' ? null : institution.logo,
-    'logo',
-    institution.slug || institution.domain
-  )
   const backdropRef = useRef<HTMLDivElement>(null)
   const drawerRef = useRef<HTMLDivElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
   const lastSyncedKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -264,10 +258,12 @@ export default function AppLayout() {
     }
   }, [institution, viewedInst])
 
+  // Reset main content scroll position when switching pages without remounting the layout
   useEffect(() => {
-    const timer = setTimeout(() => setIsLoading(false), 600)
-    return () => clearTimeout(timer)
-  }, [])
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0
+    }
+  }, [location.pathname])
 
   // Mobile sidebar GSAP animation
   useEffect(() => {
@@ -295,36 +291,6 @@ export default function AppLayout() {
       toggleSidebar()
     }
   }, [isSmall])
-
-  if (isLoading) {
-    const isSuperAdmin = user?.role === 'super_admin'
-    const loadingName = isSuperAdmin ? 'EduTech' : institution.name
-    const showLoadingLogo = !isSuperAdmin && Boolean(institution.logo) && loadingLogoMedia.hasImage
-    return (
-      <div className="flex h-screen overflow-hidden bg-[var(--bg-tertiary)] items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          {showLoadingLogo ? (
-            <div className="relative w-16 h-16 rounded-2xl bg-[var(--bg-secondary)] border-2 border-[var(--border)] shadow-lg flex items-center justify-center overflow-hidden">
-              {!loadingLogoMedia.loaded && (
-                <div className="skeleton absolute inset-0 !rounded-2xl" aria-hidden="true" />
-              )}
-              <img
-                ref={loadingLogoMedia.imgRef}
-                src={loadingLogoMedia.displaySrc}
-                alt={loadingName}
-                referrerPolicy="no-referrer"
-                onLoad={loadingLogoMedia.onLoad}
-                onError={loadingLogoMedia.onError}
-                className={`w-full h-full object-cover rounded-2xl block transition-opacity duration-200 ${loadingLogoMedia.loaded ? 'opacity-100' : 'opacity-0'}`}
-              />
-            </div>
-          ) : (
-            <BrandLogo size={72} />
-          )}
-        </div>
-      </div>
-    )
-  }
 
   // Check if institution is suspended, inactive, or subscription expired
   const isSuperAdmin = user?.role === 'super_admin'
@@ -567,6 +533,7 @@ export default function AppLayout() {
           </div>
         )}
         <main
+          ref={mainRef}
           className={`flex-1 overflow-y-auto bg-[var(--bg-tertiary)] ${
             isMobile ? 'p-3.5' : isTablet ? 'px-4 pt-[18px] pb-[18px]' : 'p-6'
           }`}

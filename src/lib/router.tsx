@@ -6,17 +6,10 @@ import React, {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactElement,
   type ReactNode,
 } from 'react'
-import NextLink from 'next/link'
-import {
-  usePathname as useNextPathname,
-  useRouter as useNextRouter,
-  useSearchParams as useNextSearchParams,
-} from 'next/navigation'
 
 export interface RouterLocation {
   pathname: string
@@ -46,7 +39,7 @@ const ParamsContext = createContext<Record<string, string | undefined>>({})
 const OutletContext = createContext<ReactNode>(null)
 
 // Stores transient navigation state (e.g., navigate('/students/update', { state: { studentId } }))
-// across Next.js App Router client transitions.
+// across client-side SPA transitions.
 let lastNavigationState: { pathname: string; state: unknown } | null = null
 
 function parseUrlParts(raw: string): { pathname: string; search: string; hash: string } {
@@ -59,19 +52,107 @@ function parseUrlParts(raw: string): { pathname: string; search: string; hash: s
   return { pathname, search, hash }
 }
 
-/**
- * Safely calls Next.js App Router hooks. In Vitest (`src/test-setup.ts`) these
- * are mocked to return `null` so standalone component tests work outside Next.js.
- */
-function useOptionalNextHooks() {
-  const nextRouter = useNextRouter()
-  const nextPathname = useNextPathname()
-  const nextSearchParams = useNextSearchParams()
-  return { nextRouter, nextPathname, nextSearchParams }
+function readWindowLocation(): RouterLocation {
+  if (typeof window === 'undefined') {
+    return { pathname: '/', search: '', hash: '', state: null }
+  }
+  const pathname = window.location.pathname || '/'
+  const search = window.location.search || ''
+  const hash = window.location.hash || ''
+  const historyState = window.history.state as { __edutechState?: unknown } | null
+  const state =
+    historyState && '__edutechState' in historyState
+      ? (historyState.__edutechState ?? null)
+      : lastNavigationState && lastNavigationState.pathname === pathname
+        ? lastNavigationState.state
+        : null
+  return { pathname, search, hash, state }
 }
 
+function resolveTargetUrl(to: string, currentPathname: string, currentSearch: string): string {
+  if (to.startsWith('?')) return `${currentPathname}${to}`
+  if (to.startsWith('#')) return `${currentPathname}${currentSearch}${to}`
+  return to
+}
+
+function isExternalHref(to: string): boolean {
+  return /^(https?:|mailto:|tel:)/i.test(to)
+}
+
+/**
+ * Client-side History API router for the Next.js-hosted SPA.
+ * Updates the browser URL with `window.history.pushState`/`replaceState`
+ * without triggering Next.js RSC roundtrips or remounting the catch-all shell.
+ */
 export function BrowserRouter({ children }: { children: ReactNode }) {
-  return <>{children}</>
+  const existing = useContext(RouterAdapterContext)
+  if (existing) {
+    return <>{children}</>
+  }
+  return <BrowserRouterProvider>{children}</BrowserRouterProvider>
+}
+
+function BrowserRouterProvider({ children }: { children: ReactNode }) {
+  const [location, setLocation] = useState<RouterLocation>(() => readWindowLocation())
+
+  useEffect(() => {
+    const syncFromWindow = () => {
+      const nextLoc = readWindowLocation()
+      lastNavigationState =
+        nextLoc.state !== null ? { pathname: nextLoc.pathname, state: nextLoc.state } : null
+      setLocation(nextLoc)
+    }
+
+    window.addEventListener('popstate', syncFromWindow)
+    window.addEventListener('hashchange', syncFromWindow)
+    return () => {
+      window.removeEventListener('popstate', syncFromWindow)
+      window.removeEventListener('hashchange', syncFromWindow)
+    }
+  }, [])
+
+  const navigate = useCallback<NavigateFunction>((toOrDelta: string | number, options?: NavigateOptions) => {
+    if (typeof toOrDelta === 'number') {
+      if (typeof window !== 'undefined') {
+        window.history.go(toOrDelta)
+      }
+      return
+    }
+
+    if (typeof window !== 'undefined' && isExternalHref(toOrDelta)) {
+      window.location.assign(toOrDelta)
+      return
+    }
+
+    const curPathname = typeof window !== 'undefined' ? window.location.pathname || '/' : '/'
+    const curSearch = typeof window !== 'undefined' ? window.location.search || '' : ''
+    const target = resolveTargetUrl(toOrDelta, curPathname, curSearch)
+    const parsed = parseUrlParts(target)
+    const nextState = options && 'state' in options ? (options.state ?? null) : null
+    lastNavigationState = options && 'state' in options ? { pathname: parsed.pathname, state: nextState } : null
+
+    if (typeof window !== 'undefined') {
+      const payload = { __edutechState: nextState }
+      if (options?.replace) {
+        window.history.replaceState(payload, '', target)
+      } else {
+        window.history.pushState(payload, '', target)
+      }
+    }
+
+    setLocation({ ...parsed, state: nextState })
+  }, [])
+
+  const value = useMemo<RouterAdapterContextValue>(
+    () => ({
+      location,
+      navigate,
+      isTestMemoryRouter: false,
+    }),
+    [location, navigate]
+  )
+
+  return <RouterAdapterContext.Provider value={value}>{children}</RouterAdapterContext.Provider>
 }
 
 export function MemoryRouter({
@@ -93,9 +174,7 @@ export function MemoryRouter({
         return { ...prev, index: nextIdx }
       }
       const base = prev.entries[prev.index]
-      const target = toOrDelta.startsWith('?')
-        ? `${base.pathname}${toOrDelta}`
-        : toOrDelta
+      const target = resolveTargetUrl(toOrDelta, base.pathname, base.search)
       const parsed = parseUrlParts(target)
       const nextLoc: RouterLocation = { ...parsed, state: options?.state ?? null }
       if (options?.replace) {
@@ -125,43 +204,16 @@ export function MemoryRouter({
 
 export function useLocation(): RouterLocation {
   const adapter = useContext(RouterAdapterContext)
-  const { nextPathname, nextSearchParams } = useOptionalNextHooks()
 
   if (adapter) {
     return adapter.location
   }
 
-  if (nextPathname !== null && nextPathname !== undefined) {
-    const query = nextSearchParams?.toString() || ''
-    const search = query ? `?${query}` : ''
-    const hash = typeof window !== 'undefined' ? window.location.hash : ''
-    const state =
-      lastNavigationState && lastNavigationState.pathname === nextPathname
-        ? lastNavigationState.state
-        : null
-    return { pathname: nextPathname, search, hash, state }
-  }
-
-  if (typeof window !== 'undefined') {
-    return {
-      pathname: window.location.pathname || '/',
-      search: window.location.search || '',
-      hash: window.location.hash || '',
-      state:
-        lastNavigationState && lastNavigationState.pathname === window.location.pathname
-          ? lastNavigationState.state
-          : null,
-    }
-  }
-
-  return { pathname: '/', search: '', hash: '', state: null }
+  return readWindowLocation()
 }
 
 export function useNavigate(): NavigateFunction {
   const adapter = useContext(RouterAdapterContext)
-  const { nextRouter, nextPathname } = useOptionalNextHooks()
-  const currentPathnameRef = useRef(nextPathname || '/')
-  currentPathnameRef.current = nextPathname || (typeof window !== 'undefined' ? window.location.pathname : '/')
 
   return useCallback<NavigateFunction>(
     (toOrDelta: string | number, options?: NavigateOptions) => {
@@ -175,42 +227,29 @@ export function useNavigate(): NavigateFunction {
       }
 
       if (typeof toOrDelta === 'number') {
-        if (nextRouter) {
-          if (toOrDelta === -1) {
-            nextRouter.back()
-          } else if (typeof window !== 'undefined') {
-            window.history.go(toOrDelta)
-          }
-        } else if (typeof window !== 'undefined') {
+        if (typeof window !== 'undefined') {
           window.history.go(toOrDelta)
         }
         return
       }
 
-      const target = toOrDelta.startsWith('?')
-        ? `${currentPathnameRef.current}${toOrDelta}`
-        : toOrDelta
+      const curPathname = typeof window !== 'undefined' ? window.location.pathname || '/' : '/'
+      const curSearch = typeof window !== 'undefined' ? window.location.search || '' : ''
+      const target = resolveTargetUrl(toOrDelta, curPathname, curSearch)
       const parsed = parseUrlParts(target)
-      lastNavigationState =
-        options && 'state' in options
-          ? { pathname: parsed.pathname, state: options.state }
-          : null
+      const nextState = options && 'state' in options ? (options.state ?? null) : null
+      lastNavigationState = options && 'state' in options ? { pathname: parsed.pathname, state: nextState } : null
 
-      if (nextRouter) {
+      if (typeof window !== 'undefined') {
+        const payload = { __edutechState: nextState }
         if (options?.replace) {
-          nextRouter.replace(target)
+          window.history.replaceState(payload, '', target)
         } else {
-          nextRouter.push(target)
-        }
-      } else if (typeof window !== 'undefined') {
-        if (options?.replace) {
-          window.history.replaceState(options.state ?? null, '', target)
-        } else {
-          window.history.pushState(options?.state ?? null, '', target)
+          window.history.pushState(payload, '', target)
         }
       }
     },
-    [adapter, nextRouter]
+    [adapter]
   )
 }
 
@@ -264,8 +303,7 @@ export function useSearchParams(): [
 
 export function useRouterAvailability(): boolean {
   const adapter = useContext(RouterAdapterContext)
-  const { nextPathname } = useOptionalNextHooks()
-  return Boolean(adapter || (nextPathname !== null && nextPathname !== undefined))
+  return Boolean(adapter)
 }
 
 export function Navigate({
@@ -290,44 +328,33 @@ type LinkProps = Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & {
   state?: unknown
 }
 
-export function Link({ to, replace, state, onClick, children, ...rest }: LinkProps) {
-  const adapter = useContext(RouterAdapterContext)
-  const { nextRouter } = useOptionalNextHooks()
+export function Link({ to, replace, state, onClick, target, children, ...rest }: LinkProps) {
   const navigate = useNavigate()
 
-  if (adapter || !nextRouter) {
-    return (
-      <a
-        href={to}
-        onClick={(e) => {
-          onClick?.(e)
-          if (!e.defaultPrevented) {
-            e.preventDefault()
-            navigate(to, { replace, state })
-          }
-        }}
-        {...rest}
-      >
-        {children}
-      </a>
-    )
-  }
-
   return (
-    <NextLink
+    <a
       href={to}
-      replace={replace}
+      target={target}
       onClick={(e) => {
-        if (state !== undefined) {
-          const parsed = parseUrlParts(to)
-          lastNavigationState = { pathname: parsed.pathname, state }
-        }
         onClick?.(e)
+        if (
+          !e.defaultPrevented &&
+          !target &&
+          e.button === 0 &&
+          !e.metaKey &&
+          !e.ctrlKey &&
+          !e.shiftKey &&
+          !e.altKey &&
+          !isExternalHref(to)
+        ) {
+          e.preventDefault()
+          navigate(to, { replace, state })
+        }
       }}
       {...rest}
     >
       {children}
-    </NextLink>
+    </a>
   )
 }
 

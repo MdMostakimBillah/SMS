@@ -49,7 +49,8 @@ export function sendTemplateSMS(data: {
 
   const smsStore = useSmsStore.getState()
   const bal = smsStore.getInstitutionBalance(instId)
-  const hasBalance = bal.remaining > 0
+  const gatewayBlocked = Boolean(smsStore.gatewayStatusKnown && !smsStore.gatewayConfigured)
+  const hasBalance = bal.remaining > 0 && !gatewayBlocked
 
   const msg: Message = {
     id: messageId(),

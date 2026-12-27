@@ -257,6 +257,29 @@ function normalizeUserTheme(raw: unknown): 'light' | 'dark' | 'system' | null {
   return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : null
 }
 
+async function enrichSchoolAuthSummary(prisma: PrismaClient, school: any) {
+  if (!school?.id) return
+  const queryFn = (prisma as unknown as { $queryRawUnsafe?: (sql: string, ...args: unknown[]) => Promise<unknown> }).$queryRawUnsafe
+  const [usage, sessionRows] = await Promise.all([
+    prisma.mediaObject?.aggregate({
+      where: { schoolId: school.id, deletedAt: null },
+      _sum: { sizeBytes: true },
+      _count: { id: true },
+    }).catch(() => null),
+    typeof queryFn === 'function'
+      ? (queryFn
+          .call(prisma, 'SELECT "classes_data"::jsonb->>\'currentSession\' AS "currentSession" FROM "schools" WHERE id = $1', school.id)
+          .catch(() => null) as Promise<Array<{ currentSession?: string | null }> | null>)
+      : Promise.resolve(null),
+  ])
+  school.storageBytes = usage?._sum?.sizeBytes || 0
+  school.mediaCount = usage?._count?.id || 0
+  const cs = sessionRows?.[0]?.currentSession
+  if (typeof cs === 'string' && cs.trim()) {
+    school.currentSession = cs.trim()
+  }
+}
+
 function toPublicUser(user: User & { school?: any }, employeeMeta?: EmployeeUserMeta | string): PublicUser {
   const meta: EmployeeUserMeta | undefined =
     typeof employeeMeta === 'string'
@@ -894,13 +917,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         outcome: 'success',
       })
       if (user.school) {
-        const usage = await prisma.mediaObject?.aggregate({
-          where: { schoolId: user.school.id, deletedAt: null },
-          _sum: { sizeBytes: true },
-          _count: { id: true },
-        }).catch(() => null)
-        ;(user.school as any).storageBytes = usage?._sum?.sizeBytes || 0
-        ;(user.school as any).mediaCount = usage?._count?.id || 0
+        await enrichSchoolAuthSummary(prisma, user.school)
       }
 
       const employeeMeta = await resolveEmployeeMetaForUser(prisma, user)
@@ -976,13 +993,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       }
 
       if (user.school) {
-        const usage = await prisma.mediaObject?.aggregate({
-          where: { schoolId: user.school.id, deletedAt: null },
-          _sum: { sizeBytes: true },
-          _count: { id: true },
-        }).catch(() => null)
-        ;(user.school as any).storageBytes = usage?._sum?.sizeBytes || 0
-        ;(user.school as any).mediaCount = usage?._count?.id || 0
+        await enrichSchoolAuthSummary(prisma, user.school)
       }
 
       // If user authenticated via Better Auth, ensure legacy session & CSRF cookies are issued

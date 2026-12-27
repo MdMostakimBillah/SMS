@@ -4,6 +4,7 @@ import { AlertCircle, RefreshCw } from 'lucide-react'
 interface ErrorBoundaryProps {
   children: ReactNode
   fallback?: ReactNode
+  resetKey?: string | number
 }
 
 interface ErrorBoundaryState {
@@ -36,6 +37,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return { hasError: false, error: null }
     }
     return { hasError: true, error }
+  }
+
+  componentDidUpdate(prevProps: ErrorBoundaryProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, error: null })
+    }
   }
 
   componentDidCatch() {}

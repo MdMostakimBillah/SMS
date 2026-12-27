@@ -212,8 +212,14 @@ export function mapSchoolToInstitutionSettings(school: any, current?: Institutio
     resolvedSessions = ['2025-26']
   }
 
-  const resolvedCurrentSession = (current?.currentSession && resolvedSessions.includes(current.currentSession))
-    ? current.currentSession
+  const hasExplicitCurrent = Boolean(
+    safePrev &&
+      (safePrev.name || safePrev.slug) &&
+      current?.currentSession &&
+      resolvedSessions.includes(current.currentSession)
+  )
+  const resolvedCurrentSession = hasExplicitCurrent
+    ? current!.currentSession
     : (school?.currentSession && resolvedSessions.includes(school.currentSession))
       ? school.currentSession
       : (resolvedSessions[0] || '2025-26')
@@ -700,8 +706,11 @@ export const useClassStore = create<ClassState>()(
         set((state) => {
           const prevSession = state.institution.currentSession
           const targetSession = data.currentSession
+          const isInitialHydration = !state.institution.name && Boolean(data.name)
           const mergedSessions = data.sessions
-            ? Array.from(new Set([...(state.institution.sessions || []), ...data.sessions]))
+            ? (isInitialHydration
+                ? Array.from(new Set(data.sessions))
+                : Array.from(new Set([...(state.institution.sessions || []), ...data.sessions])))
             : state.institution.sessions
           if (targetSession && targetSession !== prevSession) {
             const finalSessions = mergedSessions.includes(targetSession) ? mergedSessions : [...mergedSessions, targetSession]
@@ -1049,6 +1058,7 @@ export const useClassStore = create<ClassState>()(
         // Hydrate from local PC storage first so offline reload or unhydrated top-level arrays are preserved
         const slug = slugOrId || getSlug()
         const key = slug ? `edutech-classes_${slug}` : 'edutech-classes'
+        let hasPersistedInst = false
         let raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null
         if (!raw && slug && typeof localStorage !== 'undefined') {
           const fallbackRaw = localStorage.getItem('edutech-classes')
@@ -1070,8 +1080,8 @@ export const useClassStore = create<ClassState>()(
               st &&
               ((st.classes && st.classes.length > 0) ||
                 (st.routines && st.routines.length > 0) ||
-                (st.sessionClasses && Object.keys(st.sessionClasses).length > 0) ||
-                (st.sessionRoutines && Object.keys(st.sessionRoutines).length > 0))
+                (st.sessionClasses && Object.values(st.sessionClasses).some((arr) => Array.isArray(arr) && arr.length > 0)) ||
+                (st.sessionRoutines && Object.values(st.sessionRoutines).some((arr) => Array.isArray(arr) && arr.length > 0)))
             )
             const hasLocalInst = Boolean(
               st?.institution &&
@@ -1080,6 +1090,7 @@ export const useClassStore = create<ClassState>()(
                 st.institution.banner ||
                 (Array.isArray(st.institution.breaks) && st.institution.breaks.length > 0))
             )
+            hasPersistedInst = hasLocalClassesOrRoutines
             if (hasLocalClassesOrRoutines || hasLocalInst) {
               const currentSess = st.institution?.currentSession || _get().institution.currentSession || '2025-26'
               const activeClasses = (st.classes && st.classes.length > 0)
@@ -1184,15 +1195,21 @@ export const useClassStore = create<ClassState>()(
             }
 
             if (hasServerSessionClasses) {
+              const adoptServerDefaultSession = !hasPersistedInst && !state.serverSynced && !pendingOfflinePush
               const effectiveSessions = isRecentExplicitDelete()
                 ? (state.institution.sessions && state.institution.sessions.length > 0 ? state.institution.sessions : (res.sessions || []))
-                : Array.from(new Set([...(state.institution.sessions || []), ...(res.sessions || [])]))
+                : (adoptServerDefaultSession && Array.isArray(res.sessions) && res.sessions.length > 0
+                    ? Array.from(new Set(res.sessions))
+                    : Array.from(new Set([...(state.institution.sessions || []), ...(res.sessions || [])])))
               const allowedSessions = new Set(effectiveSessions)
-              const activeSession = (state.institution.currentSession && allowedSessions.has(state.institution.currentSession))
-                ? state.institution.currentSession
-                : (res.currentSession && allowedSessions.has(res.currentSession))
+              const activeSession =
+                adoptServerDefaultSession && res.currentSession && allowedSessions.has(res.currentSession)
                   ? res.currentSession
-                  : (effectiveSessions[0] || '2025-26')
+                  : (state.institution.currentSession && allowedSessions.has(state.institution.currentSession))
+                    ? state.institution.currentSession
+                    : (res.currentSession && allowedSessions.has(res.currentSession))
+                      ? res.currentSession
+                      : (effectiveSessions[0] || '2025-26')
               const normalizedSessionClasses: Record<string, ClassInfo[]> = {}
               let needsPush = false
               for (const [sess, list] of Object.entries(res.sessionClasses || {})) {
@@ -1276,14 +1293,20 @@ export const useClassStore = create<ClassState>()(
                 void queueServerSync(_get)
               }
             } else if (hasServerClasses || hasServerRoutines) {
+              const adoptServerDefaultSession = !hasPersistedInst && !state.serverSynced && !pendingOfflinePush
               const effectiveSessions = isRecentExplicitDelete()
                 ? (state.institution.sessions && state.institution.sessions.length > 0 ? state.institution.sessions : (res.sessions || []))
-                : Array.from(new Set([...(state.institution.sessions || []), ...(res.sessions || [])]))
+                : (adoptServerDefaultSession && Array.isArray(res.sessions) && res.sessions.length > 0
+                    ? Array.from(new Set(res.sessions))
+                    : Array.from(new Set([...(state.institution.sessions || []), ...(res.sessions || [])])))
               const allowedSessions = new Set(effectiveSessions)
               const defaultSession = res.currentSession || currentSession || res.sessions?.[0] || '2025-26'
-              const activeSession = (state.institution.currentSession && allowedSessions.has(state.institution.currentSession))
-                ? state.institution.currentSession
-                : defaultSession
+              const activeSession =
+                adoptServerDefaultSession && res.currentSession && allowedSessions.has(res.currentSession)
+                  ? res.currentSession
+                  : (state.institution.currentSession && allowedSessions.has(state.institution.currentSession))
+                    ? state.institution.currentSession
+                    : defaultSession
               const isCurrentSameAsServerDefault = activeSession === defaultSession
               const normalizedServerClasses = normalizeClassList(res.classes || [])
               const mergedActiveClasses = mergeClassLists(state.classes, normalizedServerClasses)

@@ -85,6 +85,7 @@ export interface SMSStoreState {
   }
   gatewayConfig: SMSGatewayOptions
   gatewayConfigured: boolean
+  gatewayStatusKnown?: boolean
   schools: SmsSchoolSummary[]
   purchases: SMSPurchaseRecord[]
   allocations: SMSAllocationRecord[]
@@ -176,6 +177,7 @@ export const useSmsStore = create<SMSStoreState>()(
       masterPool: { ...EMPTY_MASTER_POOL },
       gatewayConfig: { ...DEFAULT_GATEWAY },
       gatewayConfigured: false,
+      gatewayStatusKnown: false,
       schools: [],
       purchases: [],
       allocations: [],
@@ -208,6 +210,7 @@ export const useSmsStore = create<SMSStoreState>()(
                   data.gatewayConfig?.providerType === 'custom' ||
                   data.gatewayConfig?.providerType === 'sim_gateway')
             ),
+            gatewayStatusKnown: true,
             schools: data.schools || [],
             purchases: data.purchases || [],
             allocations: (data.allocations || []).map((a) => ({
@@ -248,6 +251,7 @@ export const useSmsStore = create<SMSStoreState>()(
           const bal = res.balance || { ...DEFAULT_INSTITUTION_BALANCE }
           set((state) => ({
             gatewayConfigured: Boolean(res.gatewayConfigured),
+            gatewayStatusKnown: true,
             institutionBalances: {
               ...state.institutionBalances,
               [res.schoolId]: bal,
