@@ -384,7 +384,7 @@ export default function InstitutionRegister() {
             <BrandLogo size={104} className="mx-auto mb-5" />
             <h1 className="text-[2rem] font-bold mb-3 tracking-tight text-white">SOMONNOY</h1>
             <p className="text-[1rem] max-w-[280px] mx-auto leading-relaxed text-white/50">
-              {isBn ? 'স্কুল ম্যানেজমেন্ট সিস্টেম' : 'School Management System'}
+              {isBn ? 'স্মার্ট স্কুল ম্যানেজমেন্ট' : 'Smart School Management'}
             </p>
             <div className="mt-8 flex items-center justify-center gap-2 text-[0.75rem] text-white/30">
               <Lock size={12} />
@@ -475,7 +475,7 @@ export default function InstitutionRegister() {
             ) : (
               <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-3 text-white text-xl font-bold"
                 style={{ background: form.brandColor }}>
-                {(form.brandName || 'ET').slice(0, 2).toUpperCase()}
+                {(form.brandName || 'SO').slice(0, 2).toUpperCase()}
               </div>
             )}
             <h3 className="text-lg font-bold text-white">{form.name || (isBn ? 'আপনার স্কুল' : 'Your School')}</h3>

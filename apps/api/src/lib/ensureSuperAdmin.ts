@@ -22,7 +22,7 @@ export function isDatabaseConnectivityError(err: unknown): boolean {
   if (code && DB_ERROR_CODES.has(code)) return true
 
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase()
-  return /can't reach database server|econnrefused|etimedout|enotfound|connection terminated|socket hang up|compute time quota|quota.*exceeded|timed out/i.test(
+  return /can't reach database server|econnrefused|etimedout|enotfound|connection terminated|socket hang up|compute time quota|quota.*exceeded|exceeded.*quota|timed out/i.test(
     msg
   )
 }

@@ -19,8 +19,8 @@ const NAVY = '#30329b'
 /** Easing used by every draw-on / undraw step of the animation. */
 const CB = 'cubic-bezier(.65,0,.35,1)'
 
-/** Full animation cycle in seconds — 30s loop. */
-export const BRAND_LOGO_LOOP = 30
+/** Full animation cycle in seconds — ~18.3s hold, 1.0s invisible gap. */
+export const BRAND_LOGO_LOOP = 22
 
 /** One square's path geometry. */
 export interface BrandShape {
@@ -63,7 +63,8 @@ export function brandLogoDataURI(size: number | string): string {
 
 /**
  * Builds the `<style>` body for the animated logo:
- * 30s loop: square 1 draws, square 2 draws -> holds -> reverse hide -> replay.
+ * 22s loop: square 1 draws (0-0.8s), square 2 draws (0.55-1.35s) -> holds ->
+ * reverse hide (19.65-21.0s) -> 1s invisible pause -> replay.
  *
  * Scoped to `ns` so several `<BrandLogo />` instances can share one page.
  */
@@ -87,18 +88,17 @@ export function brandLogoAnimationCSS(ns: string, loop: number, delay = 0): stri
 
       @keyframes ${unq('sq1')} {
         0% { stroke-dashoffset: 1; animation-timing-function: ${CB}; }
-        0.5000% { stroke-dashoffset: 1; animation-timing-function: ${CB}; }
-        3.1667% { stroke-dashoffset: 0; }
-        68.6667% { stroke-dashoffset: 0; animation-timing-function: ${CB}; }
-        71.3333% { stroke-dashoffset: 1; }
+        3.6364% { stroke-dashoffset: 0; }
+        91.8182% { stroke-dashoffset: 0; animation-timing-function: ${CB}; }
+        95.4545% { stroke-dashoffset: 1; }
         100% { stroke-dashoffset: 1; }
       }
       @keyframes ${unq('sq2')} {
         0% { stroke-dashoffset: 1; animation-timing-function: ${CB}; }
-        2.3333% { stroke-dashoffset: 1; animation-timing-function: ${CB}; }
-        5.0000% { stroke-dashoffset: 0; }
-        66.6667% { stroke-dashoffset: 0; animation-timing-function: ${CB}; }
-        69.3333% { stroke-dashoffset: 1; }
+        2.5000% { stroke-dashoffset: 1; animation-timing-function: ${CB}; }
+        6.1364% { stroke-dashoffset: 0; }
+        89.3182% { stroke-dashoffset: 0; animation-timing-function: ${CB}; }
+        92.9545% { stroke-dashoffset: 1; }
         100% { stroke-dashoffset: 1; }
       }
 

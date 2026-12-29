@@ -8,6 +8,7 @@ import { uploadBase64Media, deletePreviousMedia, MediaUploadError } from '../lib
 import { audit } from '../audit.js'
 import { authPool } from '../lib/better-auth.js'
 import { syncSchoolToNeonAuth } from '../lib/neonAuthSync.js'
+import { isDatabaseConnectivityError } from '../lib/ensureSuperAdmin.js'
 
 const updateBookmarksSchema = z.object({
   bookmarks: z.array(z.string().trim().min(1).max(300)).max(300),
@@ -225,6 +226,10 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
       const parsed = JSON.parse(cfg.value)
       res.json({ packages: Array.isArray(parsed) ? parsed : null })
     } catch (err) {
+      if (isDatabaseConnectivityError(err)) {
+        console.warn('[schools] get packages DB unreachable, falling back to default catalog')
+        return res.json({ packages: null })
+      }
       console.error('[schools] get packages failed:', err instanceof Error ? err.message : err)
       res.status(500).json({ error: 'Internal server error' })
     }

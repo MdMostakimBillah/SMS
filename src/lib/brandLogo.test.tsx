@@ -9,9 +9,9 @@ import {
 import { BrandLogo } from '@/components/ui/BrandLogo'
 
 describe('brandLogo', () => {
-  it('uses the updated viewBox and 30s loop', () => {
+  it('uses the updated viewBox and 22s loop', () => {
     expect(BRAND_LOGO_VIEWBOX).toBe('275 46 530 531')
-    expect(BRAND_LOGO_LOOP).toBe(30)
+    expect(BRAND_LOGO_LOOP).toBe(22)
   })
 
   it('builds static SVG with both stroked squares', () => {
@@ -25,12 +25,12 @@ describe('brandLogo', () => {
     expect(svg).not.toContain('@keyframes')
   })
 
-  it('builds animated favicon SVG with sq1 and sq2 30s keyframes', () => {
+  it('builds animated favicon SVG with sq1 and sq2 22s keyframes', () => {
     const svg = brandLogoAnimatedSVG()
     expect(svg).toContain('viewBox="275 46 530 531"')
     expect(svg).toContain('sq1_fav')
     expect(svg).toContain('sq2_fav')
-    expect(svg).toContain('30s linear -15s infinite')
+    expect(svg).toContain('22s linear -11s infinite')
     expect(svg).toContain('prefers-reduced-motion: reduce')
   })
 
@@ -39,7 +39,7 @@ describe('brandLogo', () => {
     const svg = container.querySelector('svg')
     expect(svg?.getAttribute('viewBox')).toBe('275 46 530 531')
     expect(svg?.querySelectorAll('path.sq')).toHaveLength(2)
-    expect(svg?.querySelector('style')?.textContent).toContain('30s linear infinite')
+    expect(svg?.querySelector('style')?.textContent).toContain('22s linear infinite')
 
     rerender(<BrandLogo size={48} static />)
     expect(svg?.querySelector('style')).toBeNull()
