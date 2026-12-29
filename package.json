@@ -8,7 +8,7 @@
     "dev:api": "npm run dev --prefix apps/api",
     "postinstall": "node scripts/setup-api.js",
     "prebuild": "node scripts/sync-env.js",
-    "build": "node scripts/setup-api.js && npm run build --prefix apps/api && next build",
+    "build": "node scripts/setup-api.js && npm run build --prefix apps/api && node scripts/prune-api-vercel.js && next build",
     "start": "next start",
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,html,json}\"",

@@ -9,8 +9,11 @@ const apiDir = path.join(rootDir, 'apps', 'api')
 const apiNodeModules = path.join(apiDir, 'node_modules')
 const prismaSchema = path.join(apiDir, 'prisma', 'schema.prisma')
 const prismaTypes = path.join(apiNodeModules, '.prisma', 'client', 'index.d.ts')
+const hasBuildTools =
+  fs.existsSync(path.join(apiNodeModules, '.bin', 'tsc')) &&
+  fs.existsSync(path.join(apiNodeModules, '.bin', 'prisma'))
 
-if (!fs.existsSync(apiNodeModules)) {
+if (!fs.existsSync(apiNodeModules) || !hasBuildTools) {
   console.log('[setup-api] Installing apps/api dependencies...')
   execSync('npm ci --prefix apps/api --no-audit --no-fund', { cwd: rootDir, stdio: 'inherit' })
 }
