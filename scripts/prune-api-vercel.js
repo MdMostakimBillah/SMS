@@ -15,10 +15,54 @@ if (process.env.VERCEL !== '1' && !force) {
 }
 
 console.log('[prune-api-vercel] Pruning devDependencies from apps/api...')
-execSync('npm prune --prefix apps/api --omit=dev --no-audit --no-fund', {
-  cwd: rootDir,
-  stdio: 'inherit',
-})
+try {
+  execSync('npm prune --prefix apps/api --omit=dev --no-audit --no-fund', {
+    cwd: rootDir,
+    stdio: 'inherit',
+  })
+} catch {
+  // Explicit directory removal below still cleans all dev/CLI packages
+}
+
+// Explicitly remove dev/CLI-only packages in case npm prune skips nested trees
+const devAndCliDirs = [
+  'prisma',
+  '@prisma/engines',
+  '@prisma/engines-version',
+  '@prisma/fetch-engine',
+  '@prisma/get-platform',
+  '@prisma/config',
+  '@prisma/client/generator-build',
+  'typescript',
+  'effect',
+  '@rolldown',
+  'rolldown',
+  'esbuild',
+  '@esbuild',
+  'lightningcss',
+  'lightningcss-linux-x64-gnu',
+  'lightningcss-linux-x64-musl',
+  'vitest',
+  '@vitest',
+  'vite',
+  'tsx',
+  'supertest',
+  'superagent',
+  'fast-check',
+  'pure-rand',
+  '@types',
+  'jiti',
+  'tinypool',
+  'tinybench',
+  'tinyrainbow',
+  'chai',
+  'expect-type',
+  '@node-rs/argon2-linux-x64-musl',
+]
+
+for (const rel of devAndCliDirs) {
+  fs.rmSync(path.join(apiNodeModules, rel), { recursive: true, force: true })
+}
 
 function walkAndPrune(dir, shouldDelete) {
   if (!fs.existsSync(dir)) return
@@ -36,7 +80,7 @@ function walkAndPrune(dir, shouldDelete) {
   }
 }
 
-// Remove unused Prisma edge/WASM runtimes, non-Vercel musl binaries, .map, and .d.ts files
+// Remove unused Prisma edge/WASM runtimes, source maps, and declaration files
 const prismaRuntimeDir = path.join(apiNodeModules, '@prisma', 'client', 'runtime')
 walkAndPrune(prismaRuntimeDir, (_full, name, isDir) => {
   if (isDir) return false
@@ -62,11 +106,6 @@ walkAndPrune(generatedPrismaDir, (_full, name, isDir) => {
     name === 'edge.js' ||
     name.endsWith('.d.ts')
   )
-})
-
-fs.rmSync(path.join(apiNodeModules, '@node-rs', 'argon2-linux-x64-musl'), {
-  recursive: true,
-  force: true,
 })
 
 for (const targetDir of [apiDist, apiNodeModules]) {
