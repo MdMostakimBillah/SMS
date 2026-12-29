@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["next.config.ts", "vite.pages.config.ts"]
+  "include": ["next.config.ts"]
 }

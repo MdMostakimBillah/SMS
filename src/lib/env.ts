@@ -18,10 +18,6 @@ export function getEnvApiUrl(): string {
   return process.env.NEXT_PUBLIC_API_URL || String(viteEnv()?.VITE_API_URL || '')
 }
 
-export function getEnvBaseDomain(): string {
-  return process.env.NEXT_PUBLIC_BASE_DOMAIN || String(viteEnv()?.VITE_BASE_DOMAIN || '')
-}
-
 export function getEnvLoginPath(): string {
   return process.env.NEXT_PUBLIC_LOGIN_PATH || String(viteEnv()?.VITE_LOGIN_PATH || '')
 }

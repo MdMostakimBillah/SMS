@@ -46,15 +46,6 @@ function buildCorsOrigin(): string {
     'http://localhost:3000',
     'http://127.0.0.1:3000',
   ])
-  if (process.env.CF_PAGES_URL) {
-    origins.add(process.env.CF_PAGES_URL.trim())
-  }
-  if (process.env.PUBLIC_FRONTEND_URL) {
-    origins.add(process.env.PUBLIC_FRONTEND_URL.trim())
-  }
-  if (process.env.BASE_DOMAIN) {
-    origins.add(`https://${process.env.BASE_DOMAIN.trim().replace(/^https?:\/\//i, '')}`)
-  }
   if (process.env.VERCEL_URL) {
     origins.add(`https://${process.env.VERCEL_URL.trim()}`)
   }

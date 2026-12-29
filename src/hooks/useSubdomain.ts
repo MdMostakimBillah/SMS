@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { useLocation } from '@/lib/router'
-import { getBaseDomain } from '@/lib/domain'
 import { useSuperAdminStore, type Institution } from '@/store/superAdminStore'
+
+const BASE_DOMAIN = 'smsappbd.vercel.app'
 
 export type AccessMode = 'path' | 'subdomain' | 'custom-domain'
 
@@ -25,13 +26,11 @@ export function resolveInstitution(
   }
 
   // 2. Check subdomain (hostname-based)
-  const baseDomain = getBaseDomain()
-  const normalizedHost = hostname.toLowerCase()
-  const isSubdomain = normalizedHost !== baseDomain
-    && normalizedHost !== `www.${baseDomain}`
-    && !normalizedHost.includes('localhost')
+  const isSubdomain = hostname !== BASE_DOMAIN
+    && hostname !== `www.${BASE_DOMAIN}`
+    && !hostname.includes('localhost')
   if (isSubdomain) {
-    const subdomain = normalizedHost.replace(`.${baseDomain}`, '').replace('.localhost', '')
+    const subdomain = hostname.replace(`.${BASE_DOMAIN}`, '').replace('.localhost', '')
     const inst = institutions.find((i) => i.subdomain === subdomain && i.accessModes?.subdomainBased)
     if (inst) return { institution: inst, mode: 'subdomain', slug: inst.slug }
   }

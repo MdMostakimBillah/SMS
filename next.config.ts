@@ -85,8 +85,6 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_SUPER_ADMIN_EMAIL:
       process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL || process.env.VITE_SUPER_ADMIN_EMAIL || process.env.SUPER_ADMIN_EMAIL || '',
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || process.env.VITE_API_URL || '',
-    NEXT_PUBLIC_BASE_DOMAIN:
-      process.env.NEXT_PUBLIC_BASE_DOMAIN || process.env.VITE_BASE_DOMAIN || '',
     NEXT_PUBLIC_LICENSE_SECRET:
       process.env.NEXT_PUBLIC_LICENSE_SECRET || process.env.VITE_LICENSE_SECRET || '',
     NEXT_PUBLIC_LICENSE_HEARTBEAT_URL:

@@ -12,12 +12,8 @@ jobs:
     steps:
       - name: Keep Neon DB warm during 8h office hours
         env:
-          APP_URL: ${{ vars.APP_URL }}
+          APP_URL: ${{ vars.APP_URL || 'https://smsappbd.vercel.app' }}
         run: |
-          if [ -z "${APP_URL}" ]; then
-            echo "::notice ::Skipping keep-alive: set repository variable APP_URL to your Cloudflare Pages URL (e.g. https://your-project.pages.dev)"
-            exit 0
-          fi
           BODY=$(curl -sS -w "\n%{http_code}" "${APP_URL%/}/health?check=office_hours")
           echo "$BODY"
           CODE=$(echo "$BODY" | tail -n1)

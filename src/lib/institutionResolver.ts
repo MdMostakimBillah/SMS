@@ -1,5 +1,4 @@
 import type { PublicSchool } from '@/lib/api'
-import { getInstitutionPathUrl } from '@/lib/domain'
 import {
   PACKAGES,
   type Institution,
@@ -47,7 +46,7 @@ export function mapPublicSchoolToInstitution(
     address: s.address ?? existing?.address ?? '',
     addressBn: s.addressBn || existing?.addressBn || s.address || '',
     eiin: s.eiin ?? existing?.eiin ?? '',
-    website: s.website || existing?.website || getInstitutionPathUrl(domainSlug),
+    website: s.website || existing?.website || `smsappbd.vercel.app/i/${domainSlug}`,
     subdomain: domainSlug,
     slug: domainSlug,
     status: (s.status as InstitutionStatus) || existing?.status || 'active',

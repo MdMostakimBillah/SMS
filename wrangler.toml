@@ -1,9 +1,0 @@
-name = "somonnoy"
-main = "worker.ts"
-compatibility_date = "2026-03-01"
-
-[assets]
-directory = "./dist"
-binding = "ASSETS"
-not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/health", "/health/*"]
