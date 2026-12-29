@@ -1,13 +1,13 @@
-# Cloudflare Pages Migration Guide (Option A: Pages + Node.js API)
+# Cloudflare Deployment Guide (Workers + Static Assets / Pages + Node.js API)
 
-This guide covers switching **Vercel** to **Cloudflare Pages** (on a free `*.pages.dev` domain now, or a custom domain later) while keeping **Neon PostgreSQL** and **Cloudflare R2** unchanged.
+This guide covers switching **Vercel** to **Cloudflare** (on a free `*.workers.dev` or `*.pages.dev` domain now, or a custom domain later) while keeping **Neon PostgreSQL** and **Cloudflare R2** unchanged.
 
 ## Architecture
 
-1. **Frontend (Cloudflare Pages):** Built via `npm run build:pages` into `dist/` using `vite.pages.config.ts`, `index.html`, and `src/main.pages.tsx`.
-2. **Same-Origin API Proxy (Cloudflare Pages Functions):**
-   - `functions/api/[[path]].ts` and `functions/health.ts` (backed by `functions/_shared/proxy.ts`) forward `/api/*` and `/health*` to your standalone Node.js `apps/api` server (`API_ORIGIN`).
-   - `public/_routes.json` restricts Functions to `/api/*` and `/health*` so static assets and SPA routes use 0 Function invocations.
+1. **Frontend (Cloudflare Workers Static Assets / Pages):** Built via `npm run build:pages` into `dist/` using `vite.pages.config.ts`, `index.html`, and `src/main.pages.tsx`.
+2. **Same-Origin API Proxy:**
+   - **Workers + Static Assets (`wrangler.toml` + `worker.ts`)**: Serves `dist/` at the edge (`not_found_handling = "single-page-application"`) and routes `/api/*` and `/health*` through `worker.ts` → `functions/_shared/proxy.ts` to `API_ORIGIN`.
+   - **Pages Functions (`functions/api/[[path]].ts`, `functions/health.ts`)**: Same proxy logic if deploying to Cloudflare Pages.
    - `public/_headers` applies CSP, HSTS, `X-Frame-Options`, `X-Content-Type-Options`, and asset caching rules.
 3. **Backend (`apps/api`):** Runs in Node.js (e.g., Render, VPS, or Docker via `apps/api/Dockerfile`) so `@node-rs/argon2`, Prisma, `DbKeepAlive`, `nodemailer`, Neon PostgreSQL, and Cloudflare R2 continue working without changes.
 
@@ -39,19 +39,19 @@ BETTER_AUTH_URL=https://<your-project>.pages.dev
 
 ---
 
-## Step 2: Deploy Frontend to Cloudflare Pages
+## Step 2: Deploy Frontend on Cloudflare (`somonnoy` Worker + Static Assets)
 
-1. Go to **Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git**.
-2. Configure build settings:
-   - **Framework preset:** `None`
+1. Go to **Cloudflare Dashboard → Compute → Workers & Pages → `somonnoy`** (or **Create → Import a repository** → `MdMostakimBillah/SMS`).
+2. Under **Settings → Build**, set:
    - **Build command:** `npm run build:pages`
-   - **Build output directory:** `dist`
-3. Add **Environment Variables** (Production & Preview):
+   - **Deploy command:** `npx wrangler deploy`
+   - **Root directory:** `/`
+3. Under **Settings → Variables and Secrets**, add:
    - `API_ORIGIN` = `https://<your-api-host>` (e.g. `https://edutech-api-86tl.onrender.com`, no trailing slash)
    - `VITE_LOGIN_PATH` = `/<your-secret-login-path>`
    - `VITE_SUPER_ADMIN_EMAIL` = `<your-super-admin-email>`
-   - `VITE_BASE_DOMAIN` = *(leave unset on `*.pages.dev`; set to your custom domain like `edutech.pro.bd` when attached)*
-4. Deploy. Your app will be live on `https://<your-project>.pages.dev`.
+   - `VITE_BASE_DOMAIN` = *(leave unset on `*.workers.dev` / `*.pages.dev`; set to your custom domain like `edutech.pro.bd` when attached)*
+4. Trigger **Retry deployment** / deploy. Your app will be live on `https://somonnoy.<your-subdomain>.workers.dev`.
 
 ---
 

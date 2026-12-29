@@ -1,3 +1,9 @@
-name = "edutech-sms"
+name = "somonnoy"
+main = "worker.ts"
 compatibility_date = "2026-03-01"
-pages_build_output_dir = "dist"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/health", "/health/*"]
