@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="EduTech School Management System — Admin Panel" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#6366f1" />
+    <meta property="og:title" content="EduTech SMS" />
+    <meta property="og:description" content="School Management System Admin Panel" />
+    <meta property="og:type" content="website" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <title>EduTech SMS</title>
+    <style>
+      html { background: #ffffff; }
+      html[data-theme='dark'] { background: #0f0f0f; }
+      html[data-theme='dark'] #splash { background: #0f0f0f !important; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var theme = null;
+          var slug = null, userId = null;
+          try {
+            slug = sessionStorage.getItem('edutech_inst_slug') || localStorage.getItem('edutech_inst_slug');
+            userId = sessionStorage.getItem('edutech_user_id') || localStorage.getItem('edutech_user_id');
+            if (!slug && window.location && window.location.pathname) {
+              var m = window.location.pathname.match(/^\/i\/([^/]+)/);
+              if (m && m[1] && m[1] !== 'super-admin') slug = m[1];
+            }
+            if (!userId) {
+              var offRaw = localStorage.getItem('edutech_offline_session');
+              if (offRaw) {
+                var off = JSON.parse(offRaw);
+                if (off && off.user && (off.user.email || off.user.id)) {
+                  userId = off.user.email || off.user.id;
+                }
+                if (!slug && off && off.slug) slug = off.slug;
+              }
+            }
+          } catch (e) {}
+          if (!userId) {
+            try {
+              var guestTheme = localStorage.getItem('edutech_guest_theme');
+              if (guestTheme === 'light' || guestTheme === 'dark' || guestTheme === 'system') {
+                theme = guestTheme;
+              }
+            } catch (e) {}
+          }
+          if (!theme) {
+            var keys = [];
+            if (slug && userId) keys.push('edutech-settings_' + slug + '_' + userId);
+            if (userId) keys.push('edutech-settings_user_' + userId);
+            if (!userId) {
+              if (slug) keys.push('edutech-settings_' + slug);
+              keys.push('edutech-settings');
+            }
+            for (var i = 0; i < keys.length; i++) {
+              try {
+                var raw = localStorage.getItem(keys[i]);
+                if (!raw) continue;
+                var parsed = JSON.parse(raw);
+                var t = (parsed && parsed.state && parsed.state.theme) || parsed.theme;
+                if (t === 'light' || t === 'dark' || t === 'system') { theme = t; break; }
+              } catch (e) {}
+            }
+          }
+          var dark;
+          if (theme === 'dark') {
+            dark = true;
+          } else if (theme === 'light') {
+            dark = false;
+          } else if (theme === 'system') {
+            dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          } else if (userId) {
+            dark = true;
+          } else {
+            dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          }
+          document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+          document.documentElement.classList.toggle('dark', dark);
+          try { document.documentElement.style.colorScheme = dark ? 'dark' : 'light'; } catch (e) {}
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta && dark) meta.setAttribute('content', '#0f0f0f');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root">
+      <div id="splash" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg-primary,#fff);z-index:99999">
+        <div style="font-family:'Inter',system-ui,sans-serif;font-size:13px;letter-spacing:0.5px;color:#94a3b8">Loading…</div>
+      </div>
+    </div>
+    <div id="modal-root"></div>
+    <script type="module" src="/src/main.pages.tsx"></script>
+    <script>
+      (function () {
+        var splash = document.getElementById('splash');
+        if (!splash) return;
+        var root = document.getElementById('root');
+        var observer = new MutationObserver(function () {
+          if (root && root.firstChild && root.firstChild !== splash) {
+            splash.remove();
+            observer.disconnect();
+          }
+        });
+        if (root) observer.observe(root, { childList: true });
+        setTimeout(function () { splash.remove(); observer.disconnect(); }, 6000);
+      })();
+    </script>
+  </body>
+</html>

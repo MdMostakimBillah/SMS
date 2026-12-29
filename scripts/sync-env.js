@@ -38,6 +38,8 @@ try {
     syncVar('NEXT_PUBLIC_LOGIN_PATH', /^(?:NEXT_PUBLIC_|VITE_)?LOGIN_PATH\s*=\s*(.+)$/m)
     syncVar('VITE_SUPER_ADMIN_EMAIL', /^(?:NEXT_PUBLIC_|VITE_)?SUPER_ADMIN_EMAIL\s*=\s*(.+)$/m)
     syncVar('NEXT_PUBLIC_SUPER_ADMIN_EMAIL', /^(?:NEXT_PUBLIC_|VITE_)?SUPER_ADMIN_EMAIL\s*=\s*(.+)$/m)
+    syncVar('VITE_BASE_DOMAIN', /^(?:NEXT_PUBLIC_|VITE_)?BASE_DOMAIN\s*=\s*(.+)$/m)
+    syncVar('NEXT_PUBLIC_BASE_DOMAIN', /^(?:NEXT_PUBLIC_|VITE_)?BASE_DOMAIN\s*=\s*(.+)$/m)
 
     fs.writeFileSync(prodEnvPath, prodContent.trim() + '\n')
   }

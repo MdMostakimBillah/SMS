@@ -46,10 +46,11 @@ export function AccessModesPanel({ isBn, onBack }: Props) {
   }
 
   const baseUrl = window.location.origin
+  const baseDomain = window.location.hostname
   const slug = currentInst?.slug || ''
   const subdomain = currentInst?.subdomain || ''
   const pathUrl = `${baseUrl}/i/${slug}`
-  const subdomainUrl = `https://${subdomain}.smsappbd.vercel.app`
+  const subdomainUrl = `https://${subdomain}.${baseDomain}`
 
   return (
     <SettingsPanel title="Access Modes" titleBn="অ্যাক্সেস মোড" isBn={isBn} onBack={onBack}>
