@@ -28,8 +28,8 @@ export const StorageModeSection: React.FC<Props> = ({
       icon: Cloud,
       title: isBn ? 'প্রোভাইডার ক্লাউড' : 'Provider Cloud',
       desc: isBn
-        ? 'এডুটেক ক্লাউড সার্ভারে সংরক্ষিত, কোনো জটিল কনফিগারেশন নেই।'
-        : 'Hosted on EduTech servers, with nothing to configure.',
+        ? 'সমন্বয় ক্লাউড সার্ভারে সংরক্ষিত, কোনো জটিল কনফিগারেশন নেই।'
+        : 'Hosted on SOMONNOY servers, with nothing to configure.',
       checklist: [
         { label: isBn ? 'স্বয়ংক্রিয় ক্লাউড ব্যাকআপ' : 'Automatic backups', enabled: true },
         { label: isBn ? 'জিরো সেটআপ' : 'Zero setup', enabled: true },

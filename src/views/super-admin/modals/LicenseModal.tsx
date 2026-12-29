@@ -291,7 +291,7 @@ export function LicenseModal({ isOpen, onClose, inst, isBn, onSaved }: LicenseMo
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
               {[
-                { key: 'cloud', labelEn: 'EduTech Cloud', labelBn: 'ক্লাউড (সুপাবেস + R2)', desc: 'Managed provider' },
+                { key: 'cloud', labelEn: 'SOMONNOY Cloud', labelBn: 'ক্লাউড (সুপাবেস + R2)', desc: 'Managed provider' },
                 { key: 'local_computer', labelEn: 'Local Computer', labelBn: 'লোকাল কম্পিউটার (অবসিডিয়ান স্টাইল)', desc: 'JSON files on PC' },
                 { key: 'local_server', labelEn: 'Custom VPS/Server', labelBn: 'নিজস্ব সার্ভার / ভিপিএস', desc: 'Self-hosted API' },
               ].map((m) => (
@@ -331,7 +331,7 @@ export function LicenseModal({ isOpen, onClose, inst, isBn, onSaved }: LicenseMo
               <div className="mt-2 space-y-2">
                 <input
                   type="text"
-                  placeholder="Folder name (e.g. EduTech_Files)"
+                  placeholder="Folder name (e.g. SOMONNOY_Files)"
                   value={folderName}
                   onChange={(e) => setFolderName(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text-primary)] focus:border-[var(--brand)] focus:outline-none"

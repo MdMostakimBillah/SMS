@@ -306,7 +306,7 @@ export default React.memo(function RoutineTab({
       })
       .flat()
 
-    const instName = institution.name || 'EduTech'
+    const instName = institution.name || 'SOMONNOY'
     const instAddress = institution.address || 'Dhaka, Bangladesh'
 
     const ws = XLSX.utils.json_to_sheet(routineData)

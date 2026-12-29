@@ -49,7 +49,7 @@ export const StudentIdCardModal = React.memo(function StudentIdCardModal({
     const html = `
       <div class="card">
         <div class="hdr">
-          <div class="sname">${institution.name || 'EduTech Smart School'}</div>
+          <div class="sname">${institution.name || 'SOMONNOY Smart School'}</div>
           <div class="sttl">${isBn ? 'শিক্ষার্থী পরিচয়পত্র' : 'STUDENT IDENTITY CARD'}</div>
         </div>
         <div class="body">
@@ -102,7 +102,7 @@ export const StudentIdCardModal = React.memo(function StudentIdCardModal({
             <div className="text-center pb-3 border-b border-[var(--border)] mb-3">
               <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--brand)]">
                 <School size={14} />
-                <span>{institution.name || 'EduTech Smart School'}</span>
+                <span>{institution.name || 'SOMONNOY Smart School'}</span>
               </div>
               <p className="text-[0.625rem] text-[var(--text-secondary)] uppercase tracking-wider mt-0.5">
                 {isBn ? 'শিক্ষার্থী পরিচয়পত্র' : 'STUDENT IDENTITY CARD'}

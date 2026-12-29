@@ -5,7 +5,7 @@ export function generateA4HTML(s: StudentAdmission, isBn = false, _qrDataUrl?: s
   const statusColor = s.status === 'approved' ? '#10b981' : s.status === 'rejected' ? '#ef4444' : '#f59e0b'
   const statusText = s.status === 'approved' ? 'APPROVED' : s.status === 'rejected' ? 'REJECTED' : 'PENDING'
   const statusBn = s.status === 'approved' ? 'অনুমোদিত' : s.status === 'rejected' ? 'প্রত্যাখ্যাত' : 'অপেক্ষমান'
-  const schoolName = institutionName || 'EduTech'
+  const schoolName = institutionName || 'SOMONNOY'
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -154,7 +154,7 @@ export function generateA4HTML(s: StudentAdmission, isBn = false, _qrDataUrl?: s
     </div>
     <div style="text-align:center;font-size:10px;color:#888">
       <div>${isBn ? 'মুদ্রণের তারিখ:' : 'Printed:'} ${new Date().toLocaleDateString()}</div>
-      <div style="font-size:7px;margin-top:2px;color:#999">Powered by EduTech</div>
+      <div style="font-size:7px;margin-top:2px;color:#999">Powered by SOMONNOY</div>
     </div>
     <div class="sign-line">
       <div class="line"></div>

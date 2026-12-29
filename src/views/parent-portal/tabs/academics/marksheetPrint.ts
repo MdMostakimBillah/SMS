@@ -34,7 +34,7 @@ export function printMarksheet(
     ? avgPoint >= 5.0 ? 'A+' : avgPoint >= 4.0 ? 'A' : avgPoint >= 3.5 ? 'A-' : avgPoint >= 3.0 ? 'B' : avgPoint >= 2.0 ? 'C' : avgPoint >= 1.0 ? 'D' : overallGrade
     : 'F'
 
-  const instName = (isBn ? institution.nameBn || institution.name : institution.name) || brand.schoolName || 'EduTech Smart School'
+  const instName = (isBn ? institution.nameBn || institution.name : institution.name) || brand.schoolName || 'SOMONNOY Smart School'
   const instAddr = institution.address || brand.address || ''
   const logoHtml = pdfLogoHTML(brand, 40)
 

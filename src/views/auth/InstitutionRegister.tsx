@@ -57,7 +57,7 @@ interface RegForm {
 }
 
 const defaultForm: RegForm = {
-  name: '', nameBn: '', brandName: 'EduTech', subdomain: '',
+  name: '', nameBn: '', brandName: 'SOMONNOY', subdomain: '',
   email: '', phone: '', address: '',
   logo: '', brandColor: defaultThemeColors.brand,
   package: PACKAGES[0], adminEmail: '', adminPassword: '',
@@ -382,7 +382,7 @@ export default function InstitutionRegister() {
           <BackgroundPaths isDark={isDark} />
           <div className="relative z-10 text-center px-8">
             <BrandLogo size={104} className="mx-auto mb-5" />
-            <h1 className="text-[2rem] font-bold mb-3 tracking-tight text-white">EduTech SMS</h1>
+            <h1 className="text-[2rem] font-bold mb-3 tracking-tight text-white">SOMONNOY</h1>
             <p className="text-[1rem] max-w-[280px] mx-auto leading-relaxed text-white/50">
               {isBn ? 'স্কুল ম্যানেজমেন্ট সিস্টেম' : 'School Management System'}
             </p>
@@ -398,7 +398,7 @@ export default function InstitutionRegister() {
           <div className="w-full max-w-[24rem] relative">
             <div className="lg:hidden text-center mb-8">
               <BrandLogo size={64} className="mx-auto mb-4" />
-              <h1 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-[var(--text-primary)]'}`}>EduTech SMS</h1>
+              <h1 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-[var(--text-primary)]'}`}>SOMONNOY</h1>
             </div>
 
             <div className="mb-8">
@@ -523,7 +523,7 @@ export default function InstitutionRegister() {
                   <IconField icon={<Building2 size={16} />} label={isBn ? 'বাংলায় নাম' : 'Bengali Name'} value={form.nameBn}
                     onChange={(v) => set('nameBn', v)} placeholder={isBn ? 'যেমন: সানরাইজ একাডেমি' : 'e.g. সানরাইজ একাডেমি'} isDark={isDark} />
                   <IconField icon={<GraduationCap size={16} />} label={isBn ? 'ব্র্যান্ড নাম' : 'Brand Name'} value={form.brandName}
-                    onChange={(v) => set('brandName', v)} placeholder="EduTech" isDark={isDark} />
+                    onChange={(v) => set('brandName', v)} placeholder="SOMONNOY" isDark={isDark} />
                 </>
               )}
 

@@ -436,7 +436,7 @@ export async function sendThroughBdProvider(
           Apikey: config.apiKey,
           MobileNumber: normalizedPhone,
           CampaignId: 'null',
-          SenderName: config.senderId || 'EduTech',
+          SenderName: config.senderId || 'SOMONNOY',
           TransactionType: 'T',
           Message: message,
         }),
@@ -473,7 +473,7 @@ export async function sendThroughBdProvider(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           api_token: config.apiKey,
-          sid: config.senderId || 'EduTech',
+          sid: config.senderId || 'SOMONNOY',
           msisdn: normalizedPhone,
           sms: message,
           csms_id: localRef,
@@ -521,7 +521,7 @@ export async function sendThroughBdProvider(
       body: JSON.stringify({
         phone: normalizedPhone,
         message,
-        senderId: config.senderId || 'EduTech',
+        senderId: config.senderId || 'SOMONNOY',
         apiKey: config.apiKey || undefined,
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

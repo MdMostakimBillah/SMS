@@ -299,7 +299,7 @@ export function NotificationModal({ existing, onSaved, onClose, bn }: Props) {
     const primaryMessage = message.trim() || messageBn.trim()
     const primaryMessageBn = messageBn.trim() || primaryMessage
     const cleanLink = link.trim() || undefined
-    const senderName = 'Super Admin (EduTech)'
+    const senderName = 'Super Admin (SOMONNOY)'
     const senderRole = 'super_admin'
 
     // Resolve target institutions

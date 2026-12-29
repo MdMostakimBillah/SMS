@@ -39,7 +39,7 @@ export default React.memo(function SeatsTab({
   const { canCreate, canRead } = usePermission()
   const routines = useExamStore((s) => s.routines)
   const institution = useClassStore((s) => s.institution)
-  const institutionName = (isBn ? institution.nameBn || institution.name : institution.name) || (isBn ? 'এডুটেক স্কুল' : 'EduTech School')
+  const institutionName = (isBn ? institution.nameBn || institution.name : institution.name) || (isBn ? 'সমন্বয় স্কুল' : 'SOMONNOY School')
 
   const sectionStudents = useMemo(() => {
     if (!seatClassId || !seatSectionId) return []

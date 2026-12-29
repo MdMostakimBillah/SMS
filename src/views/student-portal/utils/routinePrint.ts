@@ -74,7 +74,7 @@ export function printStudentRoutine(
 
   const html = `
     <div class="hdr">
-      <div class="sname">${institution.name || 'EduTech Smart School'}</div>
+      <div class="sname">${institution.name || 'SOMONNOY Smart School'}</div>
       <div style="font-size:10px;color:#64748b;margin-top:2px">${institution.address || ''}</div>
       <div style="font-size:13px;font-weight:bold;margin-top:6px;color:#0f172a">
         ${isBn ? 'শিক্ষার্থী ক্লাস রুটিন ও সময়সূচি' : 'STUDENT CLASS ROUTINE & TIMETABLE'}

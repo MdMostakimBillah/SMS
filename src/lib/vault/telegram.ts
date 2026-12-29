@@ -160,7 +160,7 @@ export async function sendBundleToTelegram(opts: {
   const date = new Date().toISOString().slice(0, 10)
   const name = opts.institutionName ? ` (${opts.institutionName})` : ''
   const caption =
-    `📦 *EduTech SMS — Local Computer Multi-File Vault Backup (ZIP)*${name}\n` +
+    `📦 *SOMONNOY — Local Computer Multi-File Vault Backup (ZIP)*${name}\n` +
     `🏫 Institution: *${opts.bundle.metadata.slug}*\n` +
     `📅 Date: \`${new Date().toISOString()}\`\n` +
     `📊 Mode: Local Computer Storage (Offline)\n` +

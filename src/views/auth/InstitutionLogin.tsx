@@ -265,7 +265,7 @@ export default function InstitutionLogin({ subdomain, institution: propInstituti
       link.href = resolveMediaUrl(institution.logo)
     }
     return () => {
-      document.title = 'EduTech SMS'
+      document.title = 'SOMONNOY'
       const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
       if (link) link.href = '/favicon.svg'
     }

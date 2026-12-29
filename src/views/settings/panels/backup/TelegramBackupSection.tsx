@@ -56,8 +56,8 @@ export const TelegramBackupSection: React.FC<Props> = ({
         setStatusMessage({
           type: 'success',
           text: isBn
-            ? `টেলিগ্রাম সফলভাবে সংযুক্ত হয়েছে! বট: @${res.bot?.username || 'EduTechBot'}`
-            : `Telegram connected successfully! Bot: @${res.bot?.username || 'EduTechBot'}`,
+            ? `টেলিগ্রাম সফলভাবে সংযুক্ত হয়েছে! বট: @${res.bot?.username || 'SOMONNOYBot'}`
+            : `Telegram connected successfully! Bot: @${res.bot?.username || 'SOMONNOYBot'}`,
         })
       } else {
         setStatusMessage({

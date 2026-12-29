@@ -176,7 +176,7 @@ export function generateRoutineGridPDF(
   <tbody>${dataRows}${blankRows}</tbody>
 </table>
 <div class="ftr">
-  <span style="font-size:7px;color:#999">Powered by EduTech</span>
+  <span style="font-size:7px;color:#999">Powered by SOMONNOY</span>
   <div style="display:flex;gap:50px">
     <div style="text-align:center"><div style="width:110px;height:1px;background:#333;margin-bottom:3px"></div>${isBn ? 'প্রধান শিক্ষক' : 'Principal'}</div>
     <div style="text-align:center"><div style="width:110px;height:1px;background:#333;margin-bottom:3px"></div>${isBn ? 'অফিস সিল' : 'Office Seal'}</div>

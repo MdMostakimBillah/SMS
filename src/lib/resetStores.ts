@@ -17,7 +17,7 @@ export function resetAllInstitutionStores(): void {
   useClassStore.setState({
     institution: {
       name: '', nameBn: '', logo: '', banner: '', bannerPosition: { x: 0, y: 0 },
-      brandName: 'EduTech', motto: '', mottoBn: '', eiin: '', phone: '', email: '',
+      brandName: 'SOMONNOY', motto: '', mottoBn: '', eiin: '', phone: '', email: '',
       address: '', website: '', subjects: [], startTime: '07:30', endTime: '14:30',
       breaks: [], currentSession: '2025-26', sessions: ['2024-25', '2025-26'],
       lightColors: { ...defaultThemeColors }, darkColors: { ...defaultThemeColorsDark },

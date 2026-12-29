@@ -468,8 +468,8 @@ export default React.memo(function Sidebar({ collapsed }: { collapsed: boolean }
     (user?.role === 'admin' || user?.role === 'school_admin' || isViewing || (!isSuperAdmin && !!institution.name))
   const brandName =
     isSuperAdmin && !isViewing
-      ? 'EduTech'
-      : institution.brandName || institution.name || 'EduTech'
+      ? 'SOMONNOY'
+      : institution.brandName || institution.name || 'SOMONNOY'
   const brandSub =
     isSuperAdmin && !isViewing
       ? 'School Management'

@@ -98,7 +98,7 @@ export function ExportCredentialsModal({
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Building2 size={13} className="text-[var(--brand)] shrink-0 print:text-black" />
                     <span className="text-[0.75rem] font-bold text-[var(--text-primary)] truncate print:text-black">
-                      {acc.schoolName || 'EduTech School'}
+                      {acc.schoolName || 'SOMONNOY School'}
                     </span>
                   </div>
                   <span

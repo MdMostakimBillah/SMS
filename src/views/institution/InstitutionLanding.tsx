@@ -97,7 +97,7 @@ export default function InstitutionLanding() {
       })
     }
     return () => {
-      document.title = 'EduTech SMS'
+      document.title = 'SOMONNOY'
       const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
       if (link) link.href = '/favicon.svg'
     }

@@ -243,7 +243,7 @@ export default function LoginPage() {
         <BackgroundPaths isDark={isDark} />
         <div className="relative z-10 text-center px-8">
           <BrandLogo size={104} className="mx-auto mb-5" />
-          <h1 className="text-[2rem] font-bold mb-3 tracking-tight text-white">EduTech SMS</h1>
+          <h1 className="text-[2rem] font-bold mb-3 tracking-tight text-white">SOMONNOY</h1>
           <p className="text-[1rem] max-w-[280px] mx-auto leading-relaxed text-white/50">
             {isBn ? 'সুপার অ্যাডমিন পোর্টাল' : 'Super Admin Portal'}
           </p>
@@ -261,7 +261,7 @@ export default function LoginPage() {
           {/* Mobile logo */}
           <div className="lg:hidden text-center mb-8">
             <BrandLogo size={64} className="mx-auto mb-4" />
-            <h1 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-[var(--text-primary)]'}`}>EduTech SMS</h1>
+            <h1 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-[var(--text-primary)]'}`}>SOMONNOY</h1>
             <p className="text-[0.8125rem] text-[var(--brand)] font-medium mt-1">
               {isBn ? 'সুপার অ্যাডমিন পোর্টাল' : 'Super Admin Portal'}
             </p>

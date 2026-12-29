@@ -47,7 +47,7 @@ export const ProviderGatewayTab = React.memo(function ProviderGatewayTab({
   const [balanceInfo, setBalanceInfo] = useState<{ success: boolean; text: string } | null>(null)
 
   const [testPhone, setTestPhone] = useState('')
-  const [testMsg, setTestMsg] = useState('EduTech SMS gateway test: connection verified.')
+  const [testMsg, setTestMsg] = useState('SOMONNOY SMS gateway test: connection verified.')
   const [testSending, setTestSending] = useState(false)
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null)
 

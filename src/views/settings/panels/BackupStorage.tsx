@@ -57,7 +57,7 @@ export const BackupStoragePanel: React.FC<Props> = ({ isBn, onBack }) => {
   })
 
   const schoolSlug = sessionStorage.getItem('edutech_inst_slug') || 'edutech'
-  const schoolName = institution?.name || 'EduTech School'
+  const schoolName = institution?.name || 'SOMONNOY School'
 
   const isViewingSpecificInstitution =
     typeof sessionStorage !== 'undefined' && Boolean(sessionStorage.getItem('edutech_viewing_id'))

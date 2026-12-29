@@ -215,7 +215,7 @@ export default function AppLayout() {
         (typeof window !== 'undefined' ? window.location.pathname.match(/^\/i\/([^/]+)/)?.[1] : null) ||
         sessionStorage.getItem('edutech_inst_slug') ||
         localStorage.getItem('edutech_inst_slug')
-      if (pathSlug && pathSlug !== 'super-admin' && (!institution.name || institution.brandName === 'EduTech')) {
+      if (pathSlug && pathSlug !== 'super-admin' && (!institution.name || institution.brandName === 'EduTech' || institution.brandName === 'SOMONNOY')) {
         const syncKey = `path:${pathSlug}`
         if (lastSyncedKeyRef.current === syncKey) return
         lastSyncedKeyRef.current = syncKey
@@ -252,7 +252,7 @@ export default function AppLayout() {
         link.href = resolveMediaUrl(inst.logo)
       }
     } else {
-      document.title = 'EduTech SMS'
+      document.title = 'SOMONNOY'
       const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
       if (link) link.href = '/favicon.svg'
     }

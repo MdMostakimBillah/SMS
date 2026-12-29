@@ -59,7 +59,7 @@ export function generateAdmitCardHTML(
   const examRoutines = routines.filter((r) => r.examId === exam.id)
   const examSubjectConfigs = subjectMarkConfigs.filter((c) => c.examId === exam.id)
   const examDateRange = `${escapeHtml(exam.startDate)} – ${escapeHtml(exam.endDate)}`
-  const institutionName = (isBn ? inst.nameBn || inst.name : inst.name) || (isBn ? 'এডুটেক স্কুল' : 'EduTech School')
+  const institutionName = (isBn ? inst.nameBn || inst.name : inst.name) || (isBn ? 'সমন্বয় স্কুল' : 'SOMONNOY School')
   const examTitle = isBn ? exam.nameBn || exam.name : exam.name
   const boardTitle = inst.brandName
     ? inst.brandName.toUpperCase()

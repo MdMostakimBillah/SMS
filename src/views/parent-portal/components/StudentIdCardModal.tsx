@@ -25,7 +25,7 @@ export const StudentIdCardModal = React.memo(function StudentIdCardModal({
   const [qrUrl, setQrUrl] = useState<string>('')
 
   const sessionLabel = child.academicYear || institution.currentSession || String(new Date().getFullYear())
-  const instName = (isBn ? institution.nameBn || institution.name : institution.name) || 'EduTech Smart School'
+  const instName = (isBn ? institution.nameBn || institution.name : institution.name) || 'SOMONNOY Smart School'
   const isActive = child.status === 'active' || child.status === 'approved' || !child.status
 
   useEffect(() => {

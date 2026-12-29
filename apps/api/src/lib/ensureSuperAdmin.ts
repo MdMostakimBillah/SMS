@@ -48,10 +48,10 @@ export async function ensureSuperAdminPlatformSchool(prisma: PrismaClient) {
 
     const createdPlatform = await prisma.school.create({
       data: {
-        name: 'EduTech Platform',
-        nameBn: 'এডুটেক প্ল্যাটফর্ম',
+        name: 'SOMONNOY Platform',
+        nameBn: 'সমন্বয় প্ল্যাটফর্ম',
         domain: 'edutech',
-        brandName: 'EduTech',
+        brandName: 'SOMONNOY',
         brandColor: '#6366f1',
         status: 'active',
         plan: 'enterprise',
@@ -68,10 +68,10 @@ export async function ensureSuperAdminPlatformSchool(prisma: PrismaClient) {
       domain: createdPlatform.domain,
       logo: createdPlatform.logo,
     })
-    console.log('[bootstrap] Default EduTech Platform account verified/created.')
+    console.log('[bootstrap] Default SOMONNOY Platform account verified/created.')
     return createdPlatform
   } catch (err) {
-    console.error('[bootstrap] Failed to verify EduTech platform school:', err instanceof Error ? err.message : err)
+    console.error('[bootstrap] Failed to verify SOMONNOY platform school:', err instanceof Error ? err.message : err)
     return null
   }
 }

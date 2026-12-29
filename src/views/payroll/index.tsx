@@ -258,7 +258,7 @@ export default function PayrollPage() {
   .total-row td{border-top:2px solid #6366f1;font-weight:700;background:#eef2ff}
   @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 </style></head><body>
-<h1>EduTech School — Payroll Report</h1>
+<h1>SOMONNOY School — Payroll Report</h1>
 <div class="sub">Month: ${month} | Total Staff: ${filtered.length} | Generated: ${new Date().toLocaleDateString()}</div>
 <table>
   <thead><tr>

@@ -48,7 +48,7 @@ export default function DatabasePage({ isBn }: Props) {
       const res = await backupApi.sendTelegramBackup({
         ...(tg?.botToken ? { botToken: tg.botToken } : {}),
         ...(tg?.chatId ? { chatId: tg.chatId } : {}),
-        schoolName: 'EduTech Platform',
+        schoolName: 'SOMONNOY Platform',
         schoolSlug: 'edutech',
       })
       setTgResult({

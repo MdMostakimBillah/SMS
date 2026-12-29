@@ -110,7 +110,7 @@ export default function DashboardPage() {
     user?.school?.domain ||
     user?.school?.slug ||
     'edutech'
-  const schoolName = user?.schoolName || 'EduTech School'
+  const schoolName = user?.schoolName || 'SOMONNOY School'
 
   const explicitSchoolTarget = useMemo(() => {
     if (user?.role === 'super_admin') {

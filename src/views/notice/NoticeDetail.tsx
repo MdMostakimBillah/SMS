@@ -35,7 +35,7 @@ export function NoticeDetail({ notice, onBack, onEdit, onDelete, onTogglePin, ca
   const target = TARGET_OPTIONS.find((t) => t.value === notice.target)
   const institution = useClassStore((s) => s.institution)
   const logo = institution.logo
-  const schoolName = institution.name || 'EduTech'
+  const schoolName = institution.name || 'SOMONNOY'
 
   const displayTitle = (bn ? notice.titleBn || notice.title : notice.title || notice.titleBn) || ''
   const displayAuthor = (bn ? notice.authorBn || notice.author : notice.author || notice.authorBn) || ''

@@ -38,7 +38,7 @@ export const NoticeDetailModal = React.memo(function NoticeDetailModal({
   isBn,
 }: NoticeDetailModalProps) {
   const institution = useClassStore((s) => s.institution)
-  const schoolName = (isBn ? institution.nameBn || institution.name : institution.name) || 'EduTech'
+  const schoolName = (isBn ? institution.nameBn || institution.name : institution.name) || 'SOMONNOY'
   const logo = institution.logo
 
   const priority = PRIORITY_CONFIG[notice.priority] || PRIORITY_CONFIG.medium

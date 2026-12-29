@@ -17,7 +17,7 @@ export function getPDFBranding(): PDFBranding {
   const { institution } = useClassStore.getState()
   return {
     logo: institution.logo || '',
-    schoolName: institution.name || 'EduTech',
+    schoolName: institution.name || 'SOMONNOY',
     schoolNameBn: institution.nameBn || '',
     address: institution.address || '',
     phone: institution.phone || '',
@@ -58,7 +58,7 @@ export function pdfHeaderHTML(
 
 export function pdfFooterHTML(isBn: boolean): string {
   return `<div style="margin-top:10px;padding-top:7px;border-top:1px solid #ddd;display:flex;justify-content:space-between;font-size:8px;color:#888">
-  <span style="font-size:7px;color:#999">Powered by EduTech</span>
+  <span style="font-size:7px;color:#999">Powered by SOMONNOY</span>
   <div style="display:flex;gap:50px">
     <div style="text-align:center"><div style="width:110px;height:1px;background:#333;margin-bottom:3px"></div>${isBn ? 'প্রধান শিক্ষক' : 'Principal'}</div>
     <div style="text-align:center"><div style="width:110px;height:1px;background:#333;margin-bottom:3px"></div>${isBn ? 'অফিস সিল' : 'Office Seal'}</div>

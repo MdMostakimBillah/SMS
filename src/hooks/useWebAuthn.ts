@@ -33,7 +33,7 @@ export async function registerWebAuthnDevice(options: {
   const credential = (await navigator.credentials.create({
     publicKey: {
       challenge: challenge.buffer as unknown as ArrayBuffer,
-      rp: { name: 'EduTech Attendance', id: window.location.hostname },
+      rp: { name: 'SOMONNOY Attendance', id: window.location.hostname },
       user: {
         id: new TextEncoder().encode(options.teacherId),
         name: options.teacherId,

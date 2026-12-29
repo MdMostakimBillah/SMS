@@ -77,7 +77,7 @@ export function backupRouter(prisma: PrismaClient, jwtSecret: string) {
         }
 
         // Send a test ping message
-        const pingText = `✅ *EduTech SMS — Telegram Test Alert*\n\n` +
+        const pingText = `✅ *SOMONNOY — Telegram Test Alert*\n\n` +
           `🤖 Bot: @${meData.result?.username}\n` +
           `📅 Timestamp: \`${new Date().toISOString()}\`\n` +
           `📡 Status: Connected & ready to receive automated database backups.`
@@ -194,7 +194,7 @@ export function backupRouter(prisma: PrismaClient, jwtSecret: string) {
             version: '2.0.0',
             timestamp,
             mode: isLocalComputer ? 'local_computer' : 'cloud',
-            school: school || { domain: schoolSlug, name: req.body?.schoolName || 'EduTech School' },
+            school: school || { domain: schoolSlug, name: req.body?.schoolName || 'SOMONNOY School' },
             counts,
           },
           // When in local_computer mode, strictly store local file data, not website server database rows
@@ -356,7 +356,7 @@ export function backupRouter(prisma: PrismaClient, jwtSecret: string) {
 
         const modeLabel = isLocalComputer ? 'Local Computer Storage (Local Files)' : 'Cloud Database'
         const caption =
-          `📦 *EduTech SMS — Backup (ZIP Archive)*\n` +
+          `📦 *SOMONNOY — Backup (ZIP Archive)*\n` +
           `🏫 Institution: *${school?.name || req.body?.schoolName || schoolSlug}*\n` +
           `📅 Date: \`${timestamp}\`\n` +
           `📊 Mode: \`${modeLabel}\`\n` +
@@ -510,7 +510,7 @@ export function backupRouter(prisma: PrismaClient, jwtSecret: string) {
           })
         }
 
-        const schoolName = req.body?.schoolName || 'EduTech School'
+        const schoolName = req.body?.schoolName || 'SOMONNOY School'
         const schoolSlug = req.body?.schoolSlug || 'edutech'
         const filename = `${schoolSlug}-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
 

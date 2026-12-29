@@ -55,5 +55,5 @@ export function genStudentSinglePDF(params: GenStudentSinglePDFParams): string {
 <div class="ttl">${safeName} (${safeId})</div>
 <div class="sub">${isBn ? 'শ্রেণি' : 'Class'}: ${safeClass} · ${isBn ? 'সেকশন' : 'Section'}: ${safeSection} · ${isBn ? 'মোট' : 'Total'}: ${rows.length} ${isBn ? 'দিন' : 'days'} · ✅ ${present} · ❌ ${absent} · ⏳ ${leave} · 📅 ${weeklyHoliday}</div>
 <table><thead><tr><th>#</th><th>${isBn ? 'তারিখ' : 'Date'}</th><th>${isBn ? 'অবস্থা' : 'Status'}</th></tr></thead><tbody>${trs}</tbody></table>
-<div class="ftr"><span style="font-size:7px;color:#999">Powered by EduTech</span><div>${isBn ? 'মুদ্রণ:' : 'Printed:'} ${new Date().toLocaleDateString()}</div></div></body></html>`
+<div class="ftr"><span style="font-size:7px;color:#999">Powered by SOMONNOY</span><div>${isBn ? 'মুদ্রণ:' : 'Printed:'} ${new Date().toLocaleDateString()}</div></div></body></html>`
 }

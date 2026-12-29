@@ -11,7 +11,7 @@ interface InstitutionInfo {
 
 export function printFeeReceipt(fee: FeeItem, child: PortalChild, institution: InstitutionInfo, isBn: boolean) {
   const brand = getPDFBranding()
-  const instName = (isBn ? institution.nameBn || institution.name : institution.name) || brand.schoolName || 'EduTech Smart School'
+  const instName = (isBn ? institution.nameBn || institution.name : institution.name) || brand.schoolName || 'SOMONNOY Smart School'
   const instAddr = institution.address || brand.address || ''
   const logoHtml = pdfLogoHTML(brand, 38)
   const receiptNo = fee.receiptNo || `RCT-${fee.id.slice(-6).toUpperCase()}`

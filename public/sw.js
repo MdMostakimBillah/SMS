@@ -35,8 +35,8 @@ self.addEventListener('activate', (event) => {
 })
 
 function generateManifest(color) {
-  const name = institution?.name || 'EduTech SMS'
-  const shortName = institution?.brandName || institution?.name || 'EduTech'
+  const name = institution?.name || 'SOMONNOY'
+  const shortName = institution?.brandName || institution?.name || 'SOMONNOY'
   const slug = institution?.slug
   const logo = institution?.logo
 
@@ -179,7 +179,7 @@ self.addEventListener('fetch', (event) => {
           const cachedRoot = await caches.match('/')
           if (cachedRoot) return cachedRoot
           const cachedIndex = await caches.match('/index.html')
-          return cachedIndex || new Response('Offline: EduTech Shell not cached yet.', { status: 503 })
+          return cachedIndex || new Response('Offline: SOMONNOY Shell not cached yet.', { status: 503 })
         })
     )
     return

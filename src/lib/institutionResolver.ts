@@ -64,7 +64,7 @@ export function mapPublicSchoolToInstitution(
     logo: s.logo ?? existing?.logo ?? '',
     banner: s.banner ?? existing?.banner ?? '',
     brandColor: s.brandColor || existing?.brandColor || '#6366f1',
-    brandName: s.brandName || existing?.brandName || s.name || 'EduTech',
+    brandName: s.brandName || existing?.brandName || s.name || 'SOMONNOY',
     motto: s.motto ?? existing?.motto ?? '',
     mottoBn: s.mottoBn ?? existing?.mottoBn ?? '',
     startTime: s.startTime || existing?.startTime || '07:30',

@@ -48,7 +48,7 @@ describe('mailer HTTPS (port 443) transports & sender parsing', () => {
       email: 'sender@gmail.com',
     })
     expect(parseSenderAddress('plain@gmail.com')).toEqual({
-      name: 'EduTech SMS',
+      name: 'SOMONNOY',
       email: 'plain@gmail.com',
     })
   })

@@ -623,7 +623,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
           payment_date: payDate,
           payment_method: 'cash',
           transaction_id: txId,
-          school_name: institution?.name || 'EduTech',
+          school_name: institution?.name || 'SOMONNOY',
         }
         sendTemplateSMS({
           studentId: selectedStudent.id,
@@ -633,7 +633,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
           body: resolveTemplateText(feeTemplate.body, vars),
           templateId: feeTemplate.id,
           institutionId: instId,
-          institutionName: institution?.name || 'EduTech',
+          institutionName: institution?.name || 'SOMONNOY',
         })
       }
     }
@@ -1330,7 +1330,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
                     <div className="flex items-center gap-3 pb-2.5 mb-2.5 border-b-2 border-[var(--brand)]">
                        {institution?.logo ? <img src={institution.logo} alt={institution?.name || 'School logo'} className="w-10 h-10 rounded-lg object-cover" /> : <div className="w-10 h-10 rounded-lg bg-[var(--brand)] flex items-center justify-center text-white text-[14px] font-bold">ET</div>}
                       <div className="text-center flex-1">
-                        <div className="text-sm font-bold text-[var(--brand)]">{institution?.name || 'EduTech'}</div>
+                        <div className="text-sm font-bold text-[var(--brand)]">{institution?.name || 'SOMONNOY'}</div>
                         <div className="text-[0.6875rem] text-[var(--text-muted)] mt-0.5">{institution?.address}</div>
                       </div>
                     </div>
@@ -1381,7 +1381,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
                     <div className="flex items-center gap-3 pb-2.5 mb-2.5 border-b-2 border-[var(--brand)]">
                        {institution?.logo ? <img src={institution.logo} alt={institution?.name || 'School logo'} className="w-10 h-10 rounded-lg object-cover" /> : <div className="w-10 h-10 rounded-lg bg-[var(--brand)] flex items-center justify-center text-white text-[14px] font-bold">ET</div>}
                       <div className="text-center flex-1">
-                        <div className="text-sm font-bold text-[var(--brand)]">{institution?.name || 'EduTech'}</div>
+                        <div className="text-sm font-bold text-[var(--brand)]">{institution?.name || 'SOMONNOY'}</div>
                         <div className="text-[0.6875rem] text-[var(--text-muted)] mt-0.5">{institution?.address}</div>
                       </div>
                     </div>

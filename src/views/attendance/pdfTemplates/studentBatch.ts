@@ -90,6 +90,6 @@ export function genStudentBatchPDF(params: GenStudentBatchPDFParams): string {
   <th style="width:20px">W</th>
   ${dayHeaders}
 </tr></thead><tbody>${rowsHtml}</tbody></table>
-<div class="ftr"><span style="font-size:7px;color:#999">Powered by EduTech</span><div>${isBn ? 'মুদ্রণ:' : 'Printed:'} ${new Date().toLocaleDateString()}</div></div></body></html>`
+<div class="ftr"><span style="font-size:7px;color:#999">Powered by SOMONNOY</span><div>${isBn ? 'মুদ্রণ:' : 'Printed:'} ${new Date().toLocaleDateString()}</div></div></body></html>`
   return html
 }

@@ -38,7 +38,7 @@ export function BrandLogo({ size = 32, className, static: isStatic = false, titl
       height={size}
       className={className ? `${className} ${root}` : root}
       role="img"
-      aria-label={title || 'EduTech logo'}
+      aria-label={title || 'SOMONNOY logo'}
     >
       {title ? <title>{title}</title> : null}
       {style ? <style>{style}</style> : null}

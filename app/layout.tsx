@@ -4,15 +4,15 @@ import '@/index.css'
 import '@/styles/premium-theme.css'
 
 export const metadata: Metadata = {
-  title: 'EduTech SMS',
-  description: 'EduTech School Management System — Admin Panel',
+  title: 'SOMONNOY',
+  description: 'SOMONNOY — School Management System Admin Panel',
   robots: { index: false, follow: false },
   manifest: '/manifest.json',
   icons: {
     icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
   },
   openGraph: {
-    title: 'EduTech SMS',
+    title: 'SOMONNOY',
     description: 'School Management System Admin Panel',
     type: 'website',
   },

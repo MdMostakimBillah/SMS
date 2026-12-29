@@ -742,7 +742,7 @@ export default React.memo(function InstitutionTab({
                     ) : (
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                         <Cloud size={13} />
-                        {isBn ? 'এডুটেক ক্লাউড প্রোভাইডার' : 'EduTech Cloud Provider'}
+                        {isBn ? 'সমন্বয় ক্লাউড প্রোভাইডার' : 'SOMONNOY Cloud Provider'}
                       </span>
                     )}
                   </div>
@@ -916,7 +916,7 @@ export default React.memo(function InstitutionTab({
                   value={instForm.brandName || ''}
                   onChange={(e) => setInstForm((p: any) => ({ ...p, brandName: e.target.value }))}
                   className={inputClass}
-                  placeholder="EduTech"
+                  placeholder="SOMONNOY"
                 />
               </div>
               <div>
@@ -1277,7 +1277,7 @@ export default React.memo(function InstitutionTab({
                         <div className="flex items-center gap-2">
                           <Cloud size={16} className={(!instForm.storageMode || instForm.storageMode === 'cloud') ? 'text-[var(--brand)]' : 'text-[var(--text-secondary)]'} />
                           <span className="text-xs font-semibold text-[var(--text-primary)]">
-                            {isBn ? 'এডুটেক ক্লাউড' : 'EduTech Cloud'}
+                            {isBn ? 'সমন্বয় ক্লাউড' : 'SOMONNOY Cloud'}
                           </span>
                         </div>
                         {isCloudLocked && (

@@ -94,8 +94,8 @@ export const LicensePanel: React.FC<Props> = ({ isBn, onBack }) => {
               </h3>
               <p className="text-[0.75rem] text-[var(--text-muted)]">
                 {isBn
-                  ? 'সাইন করা লাইসেন্স কী দিয়ে এডুকটেক সক্রিয় করুন। মেয়াদ শেষ হয়ে গ্রেস পিরিয়্ড শেষ হলে সফটওয়্যার শুধু পাঠময় হবে।'
-                  : 'Activate EduTech with a signed license key. After expiry plus the grace period, the app becomes read-only.'}
+                  ? 'সাইন করা লাইসেন্স কী দিয়ে সমন্বয় সক্রিয় করুন। মেয়াদ শেষ হয়ে গ্রেস পিরিয়্ড শেষ হলে সফটওয়্যার শুধু পাঠময় হবে।'
+                  : 'Activate SOMONNOY with a signed license key. After expiry plus the grace period, the app becomes read-only.'}
               </p>
             </div>
           </div>

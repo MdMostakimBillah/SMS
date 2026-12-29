@@ -53,7 +53,7 @@ export function brandLogoStaticSVG(size: number | string, className?: string): s
       `<path d="${s.d}" fill="none" stroke="${s.color}" stroke-width="${BRAND_LOGO_STROKE_WIDTH}" stroke-linejoin="miter" stroke-miterlimit="10"/>`
   ).join('')
   const cls = className ? ` class="${className}"` : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BRAND_LOGO_VIEWBOX}" width="${size}" height="${size}"${cls} role="img" aria-label="EduTech logo">${paths}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BRAND_LOGO_VIEWBOX}" width="${size}" height="${size}"${cls} role="img" aria-label="SOMONNOY logo">${paths}</svg>`
 }
 
 /** data-URI variant, useful for `<img src>` fallbacks. */
@@ -144,7 +144,7 @@ export function brandLogoAnimatedSVG(opts: BrandLogoAnimatedSVGOptions = {}): st
   return (
     `<svg xmlns="http://www.w3.org/2000/svg"` +
     ` viewBox="${BRAND_LOGO_VIEWBOX}" width="${size}" height="${size}" class="${root}"` +
-    ` role="img" aria-label="EduTech logo">` +
+    ` role="img" aria-label="SOMONNOY logo">` +
     `<style>${css}</style>${paths}</svg>`
   )
 }

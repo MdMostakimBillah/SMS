@@ -204,6 +204,6 @@ export function generateTabulationPDF(
       </div>
     </div>
     <table><colgroup>${colGroup}</colgroup><thead><tr>${headerRow}</tr></thead><tbody>${tableRows}</tbody></table>
-    <div class="footer"><span class="brand" style="font-size:7px;color:#999">Powered by EduTech</span><span>${isBn ? 'তৈরি করা হয়েছে' : 'Generated'}: ${new Date().toLocaleString()}</span></div>
+    <div class="footer"><span class="brand" style="font-size:7px;color:#999">Powered by SOMONNOY</span><span>${isBn ? 'তৈরি করা হয়েছে' : 'Generated'}: ${new Date().toLocaleString()}</span></div>
   </body></html>`
 }

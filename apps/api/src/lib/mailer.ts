@@ -20,7 +20,7 @@ function resolveSmtpConfig(): ResolvedSmtpConfig {
   const pass = host.includes('gmail') || /^[a-z]{4}(\s+[a-z]{4}){3}$/i.test(rawPass)
     ? rawPass.replace(/\s+/g, '')
     : rawPass
-  const from = (process.env.SMTP_FROM || (user ? `EduTech SMS <${user}>` : 'EduTech Security <noreply@edutech.local>')).trim()
+  const from = (process.env.SMTP_FROM || (user ? `SOMONNOY <${user}>` : 'SOMONNOY Security <noreply@edutech.local>')).trim()
   // Per-attempt budget. Two sequential attempts must stay under the 25s client fetch
   // timeout used by the login/verification requests, so each attempt gets ~10s.
   // Overridable via SMTP_TIMEOUT_MS for slow or rate-limited networks.
@@ -144,9 +144,9 @@ export function getActiveEmailTransport(): EmailTransportType {
 export function parseSenderAddress(rawFrom: string): { name: string; email: string } {
   const match = rawFrom.match(/^\s*"?([^"<]+?)"?\s*<([^>]+)>\s*$/)
   if (match) {
-    return { name: match[1].trim() || 'EduTech SMS', email: match[2].trim() }
+    return { name: match[1].trim() || 'SOMONNOY', email: match[2].trim() }
   }
-  return { name: 'EduTech SMS', email: rawFrom.trim() }
+  return { name: 'SOMONNOY', email: rawFrom.trim() }
 }
 
 export function isSmtpConfigured(): boolean {
@@ -211,28 +211,28 @@ const OTP_EMAIL_COPY: Record<
   { subject: string; heading: string; footer: string }
 > = {
   login: {
-    subject: 'EduTech SMS Login Verification Code',
+    subject: 'SOMONNOY Login Verification Code',
     heading: 'Your login verification code is:',
     footer: 'This verification code expires in 10 minutes. If you did not request this login attempt, please secure your account immediately.',
   },
   reset: {
-    subject: 'EduTech SMS Password Reset Verification Code',
+    subject: 'SOMONNOY Password Reset Verification Code',
     heading: 'Your password reset verification code is:',
     footer: 'This verification code expires in 10 minutes. If you did not request a password reset, you can safely ignore this email.',
   },
   registration: {
-    subject: 'EduTech SMS Email Verification Code',
+    subject: 'SOMONNOY Email Verification Code',
     heading: 'Your institution registration verification code is:',
     footer: 'Enter this verification code within 10 minutes to confirm your administrator email address.',
   },
   email_change: {
-    subject: 'EduTech SMS Email Change Verification Code',
-    heading: 'Your verification code to update your EduTech SMS email address is:',
+    subject: 'SOMONNOY Email Change Verification Code',
+    heading: 'Your verification code to update your SOMONNOY email address is:',
     footer: 'Enter this verification code within 10 minutes to confirm your new email address.',
   },
   password_change: {
-    subject: 'EduTech SMS Password Change Verification Code',
-    heading: 'Your verification code to change your EduTech SMS password is:',
+    subject: 'SOMONNOY Password Change Verification Code',
+    heading: 'Your verification code to change your SOMONNOY password is:',
     footer: 'Enter this verification code within 10 minutes. If you did not request this change, secure your account immediately.',
   },
 }
@@ -240,7 +240,7 @@ const OTP_EMAIL_COPY: Record<
 function renderSecurityEmailHtml(heading: string, bodyBlock: string, footer: string): string {
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
-      <h2 style="color: #4f46e5; margin-top: 0; font-size: 20px;">EduTech SMS</h2>
+      <h2 style="color: #4f46e5; margin-top: 0; font-size: 20px;">SOMONNOY</h2>
       <p style="font-size: 15px; color: #1e293b; margin-bottom: 8px;">${heading}</p>
       ${bodyBlock}
       <p style="font-size: 13px; color: #64748b; line-height: 1.5;">${footer}</p>
@@ -315,7 +315,7 @@ async function sendViaHttpsProvider(mail: SendMailOptions, defaultFrom: string):
   }
 
   if (cfg.resendApiKey) {
-    const resendSender = cfg.resendFrom || (sender.email.endsWith('.local') ? 'EduTech SMS <onboarding@resend.dev>' : effectiveFrom)
+    const resendSender = cfg.resendFrom || (sender.email.endsWith('.local') ? 'SOMONNOY <onboarding@resend.dev>' : effectiveFrom)
     return postEmailJson(
       'https://api.resend.com/emails',
       { Authorization: `Bearer ${cfg.resendApiKey}` },
@@ -433,13 +433,13 @@ export async function sendSecurityNotificationEmail(
 ): Promise<boolean> {
   const subject =
     event === 'email_changed'
-      ? 'EduTech SMS Security Notice: Email Address Updated'
-      : 'EduTech SMS Security Notice: Password Updated'
+      ? 'SOMONNOY Security Notice: Email Address Updated'
+      : 'SOMONNOY Security Notice: Password Updated'
 
   const heading =
     event === 'email_changed'
-      ? `The email address on your EduTech SMS account was changed to ${newEmail || 'a new address'}.`
-      : 'Your EduTech SMS account password has been updated successfully.'
+      ? `The email address on your SOMONNOY account was changed to ${newEmail || 'a new address'}.`
+      : 'Your SOMONNOY account password has been updated successfully.'
 
   const footer = 'If you did not make this change, contact your administrator immediately.'
 

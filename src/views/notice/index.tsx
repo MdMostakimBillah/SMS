@@ -63,7 +63,7 @@ export default function NoticeBoardPage() {
 
   const institution = useClassStore((s) => s.institution)
   const logo = institution.logo
-  const schoolName = institution.name || (bn ? 'এডুটেক একাডেমি' : 'EduTech Academy')
+  const schoolName = institution.name || (bn ? 'সমন্বয় একাডেমি' : 'SOMONNOY Academy')
 
   const [activeTab, setActiveTab] = useState('all')
   const [search, setSearch] = useState('')

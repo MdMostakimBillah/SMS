@@ -247,7 +247,7 @@ export function mapSchoolToInstitutionSettings(school: any, current?: Institutio
           ? (safePrev?.banner || getCachedLocalMedia(mediaSlug, 'banner') || '')
           : (school.banner !== undefined ? '' : (safePrev?.banner || ''))),
     bannerPosition: safeJsonParse(school.bannerPosition, safePrev?.bannerPosition || { x: 0, y: 0 }),
-    brandName: school.brandName || safePrev?.brandName || school.name || 'EduTech',
+    brandName: school.brandName || safePrev?.brandName || school.name || 'SOMONNOY',
     motto: school.motto !== undefined ? (school.motto || '') : (safePrev?.motto || ''),
     mottoBn: school.mottoBn !== undefined ? (school.mottoBn || '') : (safePrev?.mottoBn || ''),
     eiin: school.eiin !== undefined ? (school.eiin || '') : (safePrev?.eiin || ''),
@@ -656,7 +656,7 @@ const defaultInstitution: InstitutionSettings = {
   logo: '',
   banner: '',
   bannerPosition: { x: 0, y: 0 },
-  brandName: 'EduTech',
+  brandName: 'SOMONNOY',
   motto: '',
   mottoBn: '',
   eiin: '',
@@ -1497,7 +1497,7 @@ export const useClassStore = create<ClassState>()(
         }
         if (version < 6) {
           const inst = persistedState?.institution
-          if (inst && !inst.brandName) inst.brandName = 'EduTech'
+          if (inst && !inst.brandName) inst.brandName = 'SOMONNOY'
         }
         if (version < 7) {
           const inst = persistedState?.institution
