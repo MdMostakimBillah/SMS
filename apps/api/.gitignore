@@ -1,9 +1,0 @@
-# Environment files
-.env
-.env.*
-!.env.example
-*.env
-
-# Dependencies & build
-node_modules/
-dist/

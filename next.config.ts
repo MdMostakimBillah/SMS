@@ -26,11 +26,6 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ['lucide-react', 'recharts', 'date-fns'],
   },
-  serverExternalPackages: ['@node-rs/argon2', '@prisma/client', 'prisma', 'nodemailer', 'multer'],
-  outputFileTracingIncludes: {
-    '/api/**': ['./apps/api/dist/**/*', './apps/api/node_modules/**/*', './apps/api/prisma/**/*'],
-    '/health/**': ['./apps/api/dist/**/*', './apps/api/node_modules/**/*', './apps/api/prisma/**/*'],
-  },
   async headers() {
     const isDev = process.env.NODE_ENV !== 'production'
     const scriptSrc = isDev
@@ -95,3 +90,5 @@ const nextConfig: NextConfig = {
 }
 
 export default nextConfig
+
+import('@opennextjs/cloudflare').then((m) => m.initOpenNextCloudflareForDev())
