@@ -1,5 +1,17 @@
-const CACHE_NAME = 'edutech-pwa-v12'
+const CACHE_NAME = 'edutech-pwa-v13'
 const PRECACHE_ASSETS = ['/', '/favicon.svg']
+
+function isValidStaticResponse(url, response) {
+  if (!response || !response.ok) return false
+  const ct = (response.headers.get('content-type') || '').toLowerCase()
+  if (url.pathname.endsWith('.js') || url.pathname.endsWith('.mjs')) {
+    return ct.includes('javascript') || ct.includes('ecmascript')
+  }
+  if (url.pathname.endsWith('.css')) {
+    return ct.includes('text/css')
+  }
+  return !ct.includes('text/html')
+}
 
 let brandColor = '#6366f1'
 let institution = null // { name, brandName, slug, logo, brandColor }
@@ -92,7 +104,7 @@ self.addEventListener('message', (event) => {
         }
         fetch(parsed.href)
           .then((res) => {
-            if (res.ok) return cache.put(parsed.href, res).catch(() => {})
+            if (isValidStaticResponse(parsed, res)) return cache.put(parsed.href, res).catch(() => {})
           })
           .catch(() => {})
       })
@@ -207,7 +219,7 @@ self.addEventListener('fetch', (event) => {
           // In background, fetch and update cache
           fetch(event.request)
             .then((networkResponse) => {
-              if (networkResponse.ok && event.request.method === 'GET') {
+              if (isValidStaticResponse(url, networkResponse) && event.request.method === 'GET') {
                 caches.open(CACHE_NAME).then((cache) => {
                   cache.put(event.request, networkResponse).catch(() => {})
                 }).catch(() => {})
@@ -220,7 +232,7 @@ self.addEventListener('fetch', (event) => {
         // Not in cache yet: fetch from network and save to cache
         return fetch(event.request)
           .then((networkResponse) => {
-            if (networkResponse.ok && event.request.method === 'GET') {
+            if (isValidStaticResponse(url, networkResponse) && event.request.method === 'GET') {
               const clone = networkResponse.clone()
               caches.open(CACHE_NAME).then((cache) => {
                 cache.put(event.request, clone).catch(() => {})
