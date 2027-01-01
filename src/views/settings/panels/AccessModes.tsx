@@ -3,6 +3,7 @@ import { SettingsPanel } from '../components/SettingsPanel'
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch'
 import { useAuth } from '@/contexts/AuthContext'
 import { useSuperAdminStore, type InstitutionAccessModes } from '@/store/superAdminStore'
+import { APP_BASE_DOMAIN } from '@/lib/constants'
 import { Link, Globe, ArrowUpRight, Copy, CheckCircle, Clock, AlertCircle } from 'lucide-react'
 
 interface Props {
@@ -49,7 +50,7 @@ export function AccessModesPanel({ isBn, onBack }: Props) {
   const slug = currentInst?.slug || ''
   const subdomain = currentInst?.subdomain || ''
   const pathUrl = `${baseUrl}/i/${slug}`
-  const subdomainUrl = `https://${subdomain}.smsappbd.vercel.app`
+  const subdomainUrl = `https://${subdomain}.${APP_BASE_DOMAIN}`
 
   return (
     <SettingsPanel title="Access Modes" titleBn="অ্যাক্সেস মোড" isBn={isBn} onBack={onBack}>

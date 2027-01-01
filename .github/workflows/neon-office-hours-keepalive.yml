@@ -12,7 +12,7 @@ jobs:
     steps:
       - name: Keep Neon DB warm during 8h office hours
         env:
-          APP_URL: ${{ vars.APP_URL || 'https://somonnoy.workers.dev' }}
+          APP_URL: ${{ vars.APP_URL || 'https://somonnoy.eduorg.workers.dev' }}
         run: |
           BODY=$(curl -sS -w "\n%{http_code}" "${APP_URL%/}/health?check=office_hours")
           echo "$BODY"

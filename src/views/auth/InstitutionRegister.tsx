@@ -19,8 +19,9 @@ import { BackgroundPaths } from '@/components/ui/BackgroundPaths'
 import { authApi, ApiError } from '@/lib/api'
 import { OtpInput } from '@/components/shared/OtpInput'
 import { RegistrationFeatureLoop } from './components/RegistrationFeatureLoop'
+import { APP_BASE_DOMAIN } from '@/lib/constants'
 
-const BASE_URL = 'smsappbd.vercel.app'
+const BASE_URL = APP_BASE_DOMAIN
 
 interface PasswordRule {
   label: string
@@ -875,7 +876,7 @@ function SubdomainInput({ value, onChange, isDark, isBn, taken, isChecking }: {
       <div className={`flex items-center h-12 rounded-xl border overflow-hidden transition-all duration-200 ${isDark ? 'border-white/10' : 'border-[var(--border)]'}`}
         style={{ borderColor: taken ? 'var(--red)' : focused ? 'var(--brand)' : undefined }}>
         <span className={`px-3.5 h-full flex items-center text-[0.75rem] border-r shrink-0 ${isDark ? 'bg-white/[0.03] border-white/10 text-white/30' : 'bg-[var(--bg-secondary)] border-[var(--border)] text-[var(--text-muted)]'}`}>
-          smsappbd.vercel.app/i/
+          {BASE_URL}/i/
         </span>
         <input
           type="text"

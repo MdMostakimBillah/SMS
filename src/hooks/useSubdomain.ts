@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
 import { useLocation } from '@/lib/router'
 import { useSuperAdminStore, type Institution } from '@/store/superAdminStore'
+import { APP_BASE_DOMAIN } from '@/lib/constants'
 
-const BASE_DOMAIN = 'smsappbd.vercel.app'
+const BASE_DOMAIN = APP_BASE_DOMAIN
 
 export type AccessMode = 'path' | 'subdomain' | 'custom-domain'
 

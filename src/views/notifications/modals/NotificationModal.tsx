@@ -22,6 +22,7 @@ import { useNotificationStore, notificationId, type Notification, type Notificat
 import { useSuperAdminStore, PACKAGES, type Institution, type InstitutionStatus } from '@/store/superAdminStore'
 import { useAuth } from '@/contexts/AuthContext'
 import { authApi } from '@/lib/api'
+import { APP_BASE_DOMAIN } from '@/lib/constants'
 
 const inputCls = 'w-full py-2.5 px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-[0.8125rem] font-[inherit] outline-none transition-all duration-200 focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/10'
 const textareaCls = 'w-full py-2.5 px-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] text-[var(--text-primary)] text-[0.8125rem] font-[inherit] outline-none transition-all duration-200 focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/10 resize-none'
@@ -105,7 +106,7 @@ export function NotificationModal({ existing, onSaved, onClose, bn }: Props) {
             address: item.address || existing?.address || '',
             addressBn: (item as any).addressBn || existing?.addressBn || item.address || '',
             eiin: (item as any).eiin || existing?.eiin || '',
-            website: item.website || existing?.website || `smsappbd.vercel.app/i/${sSlug}`,
+            website: item.website || existing?.website || `${APP_BASE_DOMAIN}/i/${sSlug}`,
             subdomain: sSlug,
             slug: sSlug,
             status: ((item as any).status as InstitutionStatus) || existing?.status || 'active',

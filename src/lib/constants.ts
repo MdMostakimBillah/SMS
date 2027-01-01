@@ -19,6 +19,9 @@ export const LOGIN_PATH = rawLoginPath ? `/${rawLoginPath.replace(/^\/+|\/+$/g, 
  */
 export const LOGIN_ROUTE = LOGIN_PATH ? `${LOGIN_PATH}/login` : '/super-admin/login'
 
+const rawSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+export const APP_BASE_DOMAIN = rawSiteUrl || 'somonnoy.eduorg.workers.dev'
+
 /**
  * Hard ceiling for every image upload in the app, in KB.
  *

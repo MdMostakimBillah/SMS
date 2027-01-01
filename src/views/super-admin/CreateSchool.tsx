@@ -16,6 +16,7 @@ import { compressImageWithinLimit, imageTooLargeMessage } from '@/lib/imageUploa
 import { loadInstitutionData } from '@/pages/auth/InstitutionLogin'
 import { withSlug } from '@/lib/storage'
 import { authApi, ApiError } from '@/lib/api'
+import { APP_BASE_DOMAIN } from '@/lib/constants'
 import { OtpInput } from '@/components/shared/OtpInput'
 
 const btnBounce = `animate-[btnBounce_0.35s_cubic-bezier(0.34,1.56,0.64,1)]`
@@ -45,7 +46,7 @@ interface SchoolForm {
   subdomain: string
 }
 
-const BASE_URL = 'smsappbd.vercel.app'
+const BASE_URL = APP_BASE_DOMAIN
 
 interface PasswordRule {
   label: string

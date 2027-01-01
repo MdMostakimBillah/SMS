@@ -13,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { setSlug, clearSlug, purgeInstitutionStorage } from '@/lib/storage'
 import { deleteVaultPath } from '@/lib/vault/vault'
 import { authApi, resolveMediaUrl } from '@/lib/api'
+import { APP_BASE_DOMAIN } from '@/lib/constants'
 import { LicenseModal } from './modals/LicenseModal'
 import { StatCard } from '@/components/shared/StatCard'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -238,7 +239,7 @@ function InstitutionCard({ inst, isBn, isSelected, onToggle, onOpen, onManageLic
             <PasswordRow label={isBn ? 'পাসওয়ার্ড' : 'Password'} value={inst.password} />
             <InfoRow icon={<Phone size={13} />} label={isBn ? 'ফোন' : 'Phone'} value={inst.phone} />
             <InfoRow icon={<MapPin size={13} />} label={isBn ? 'ঠিকানা' : 'Address'} value={isBn ? inst.addressBn : inst.address} />
-            <InfoRow icon={<Globe size={13} />} label={isBn ? 'ওয়েবসাইট' : 'Website'} value={`smsappbd.vercel.app/i/${inst.subdomain}`} />
+            <InfoRow icon={<Globe size={13} />} label={isBn ? 'ওয়েবসাইট' : 'Website'} value={`${APP_BASE_DOMAIN}/i/${inst.subdomain}`} />
             <InfoRow icon={<Shield size={13} />} label="EIIN" value={inst.eiin} />
             <InfoRow
               icon={<Clock size={13} />}
@@ -481,7 +482,7 @@ export default function SchoolsPage({ isBn }: { isBn: boolean }) {
               address: item.address || existing?.address || '',
               addressBn: (item as any).addressBn || existing?.addressBn || item.address || '',
               eiin: (item as any).eiin || existing?.eiin || '',
-              website: item.website || existing?.website || `smsappbd.vercel.app/i/${sSlug}`,
+              website: item.website || existing?.website || `${APP_BASE_DOMAIN}/i/${sSlug}`,
               subdomain: sSlug,
               slug: sSlug,
               status: ((item as any).status as InstitutionStatus) || existing?.status || 'active',
