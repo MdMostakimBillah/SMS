@@ -1,19 +1,27 @@
-import { PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
+import type { PrismaClient } from '@prisma/client'
 import { createApp } from './app'
 import { handleAppRequest, type AppRouter } from './webRouter'
 import { createStorageFromEnv } from './storage'
 import { ensureDatabaseSchema } from './lib/ensure-schema'
 import { DbKeepAlive } from './lib/db-keepalive'
-import { getAuthPool } from './lib/better-auth'
 import { syncAllAccountsToNeonAuth } from './lib/neonAuthSync'
 import { ensureSuperAdmin, ensureSuperAdminPlatformSchool } from './lib/ensureSuperAdmin'
 import { readEnvLoginPath } from './lib/envLoginPathSync'
+import {
+  authPoolProxy,
+  createPoolForUrl,
+  createPrismaForUrl,
+  createRequestDbScope,
+  getCloudflareExecutionContext,
+  isCloudflareWorkerRuntime,
+  prismaProxy,
+  runWithRequestDb,
+} from './lib/dbContext'
 
 interface ApiRuntimeState {
   routerPromise?: Promise<AppRouter>
-  bootstrapPromise?: Promise<void>
-  prisma?: PrismaClient
+  bootstrapStarted?: boolean
+  bootstrapDone?: boolean
   dbKeepAlive?: DbKeepAlive
 }
 
@@ -46,25 +54,23 @@ function buildCorsOrigin(): string {
   return Array.from(origins).join(',')
 }
 
-async function runBootstrap(prisma: PrismaClient): Promise<void> {
+async function runIsolatedBootstrap(databaseUrl: string): Promise<void> {
+  const bootstrapScope = createRequestDbScope(databaseUrl)
   try {
-    await ensureDatabaseSchema(prisma)
-    await ensureSuperAdminPlatformSchool(prisma)
-    await ensureSuperAdmin(prisma, { exitOnMissingPassword: false })
-    void syncAllAccountsToNeonAuth(prisma)
+    await runWithRequestDb(bootstrapScope, async () => {
+      const prisma = bootstrapScope.getPrisma()
+      await ensureDatabaseSchema(prisma)
+      await ensureSuperAdminPlatformSchool(prisma)
+      await ensureSuperAdmin(prisma, { exitOnMissingPassword: false })
+      await syncAllAccountsToNeonAuth(prisma)
+    })
+    runtimeState.bootstrapDone = true
   } catch (err) {
+    runtimeState.bootstrapStarted = false
     console.warn('[API] Background bootstrap warning:', err instanceof Error ? err.message : err)
+  } finally {
+    await bootstrapScope.dispose()
   }
-}
-
-function createPrismaClient(databaseUrl: string): PrismaClient {
-  const adapter = new PrismaPg({
-    connectionString: databaseUrl,
-    max: 10,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 15_000,
-  })
-  return new PrismaClient({ adapter })
 }
 
 async function initApiRouter(): Promise<AppRouter> {
@@ -91,18 +97,11 @@ async function initApiRouter(): Promise<AppRouter> {
 
   const corsOrigin = buildCorsOrigin()
   const licenseSecret = process.env.LICENSE_SECRET || process.env.VITE_LICENSE_SECRET || ''
-
-  const prisma = (runtimeState.prisma ??= createPrismaClient(databaseUrl))
-
-  if (!runtimeState.bootstrapPromise) {
-    runtimeState.bootstrapPromise = runBootstrap(prisma)
-  }
-
-  const dbKeepAlive = (runtimeState.dbKeepAlive ??= new DbKeepAlive({ prisma, pool: getAuthPool() }))
+  const dbKeepAlive = (runtimeState.dbKeepAlive ??= new DbKeepAlive({ prisma: prismaProxy, pool: authPoolProxy }))
   const storage = createStorageFromEnv()
 
   return createApp({
-    prisma,
+    prisma: prismaProxy,
     jwtSecret,
     corsOrigin,
     storage,
@@ -123,9 +122,36 @@ export function getApiRouter(): Promise<AppRouter> {
 
 export async function handleApiRequest(request: Request): Promise<Response> {
   const router = await getApiRouter()
-  return handleAppRequest(request, router)
+  const databaseUrl = (process.env.DATABASE_URL || '').trim()
+  const scope = createRequestDbScope(databaseUrl)
+
+  const pathname = new URL(request.url).pathname
+  const isHealthCheck = pathname === '/health' || pathname.startsWith('/health/')
+  if (!runtimeState.bootstrapStarted && !isHealthCheck && databaseUrl) {
+    runtimeState.bootstrapStarted = true
+    const cfCtx = getCloudflareExecutionContext()
+    const bootstrapPromise = runIsolatedBootstrap(databaseUrl)
+    if (cfCtx?.waitUntil) {
+      cfCtx.waitUntil(bootstrapPromise)
+    } else {
+      void bootstrapPromise
+    }
+  }
+
+  try {
+    return await runWithRequestDb(scope, () => handleAppRequest(request, router))
+  } finally {
+    const cfCtx = getCloudflareExecutionContext()
+    if (isCloudflareWorkerRuntime() && cfCtx?.waitUntil) {
+      cfCtx.waitUntil(scope.dispose())
+    } else {
+      await scope.dispose()
+    }
+  }
 }
 
 export function getRuntimePrisma(): PrismaClient | undefined {
-  return runtimeState.prisma
+  return prismaProxy
 }
+
+export { createPoolForUrl, createPrismaForUrl }

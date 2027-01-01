@@ -32,6 +32,7 @@ import {
   syncUserToNeonAuth,
   upsertNeonVerification,
 } from '../lib/neonAuthSync'
+import { scheduleBackgroundTask } from '../lib/dbContext'
 import { sendOtpEmailDetailed, sendSecurityNotificationEmail } from '../lib/mailer'
 import { timingSafeStringEqual } from '../lib/secretCrypto'
 import { RESERVED_LOGIN_PATHS, sealLoginPath, unsealLoginPath } from '../lib/loginPathCrypto'
@@ -353,7 +354,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
     const now = Date.now()
     if (now - lastSessionCleanupAt >= SESSION_CLEANUP_INTERVAL_MS && typeof prisma.session?.deleteMany === 'function') {
       lastSessionCleanupAt = now
-      void prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => {})
+      await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => {})
     }
 
     const token = jwt.sign(
@@ -629,6 +630,22 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
       if (!user || !user.isActive || !passwordValid || !institutionAllowed) {
         return res.status(401).json({ error: 'Invalid credentials' })
+      }
+
+      // Transparently upgrade legacy $argon2 hashes to native WebCrypto PBKDF2 so
+      // future logins execute in <5ms on Cloudflare Workers without CPU-heavy JS KDFs.
+      if (user.passwordHash.startsWith('$argon2')) {
+        try {
+          const upgradedHash = await hashPassword(parsed.data.password)
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { passwordHash: upgradedHash },
+          })
+          user.passwordHash = upgradedHash
+          await syncUserToNeonAuth(user)
+        } catch {
+          /* non-fatal upgrade */
+        }
       }
 
       // If user is super_admin, verify email matches SUPER_ADMIN_EMAIL from .env if configured
@@ -1007,12 +1024,12 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
 
   /** Silent session check for frontend boot (returns 200 authenticated:false when signed out to avoid browser 401 console errors). */
   router.get('/session', optionalAuth(prisma, jwtSecret), (req: AuthenticatedRequest, res: Response) => {
-    void resolveCurrentUserResponse(req, res, true)
+    return resolveCurrentUserResponse(req, res, true)
   })
 
   /** Current session — used by API clients and tests (returns 401 when unauthenticated). */
   router.get('/me', requireAuth(prisma, jwtSecret), (req: AuthenticatedRequest, res: Response) => {
-    void resolveCurrentUserResponse(req, res, false)
+    return resolveCurrentUserResponse(req, res, false)
   })
 
   /** Logout — revokes both server-side and Better Auth Neon sessions and clears cookies. */
@@ -1769,10 +1786,10 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         detail: { emailChanged: wantsEmail, passwordChanged: wantsPassword },
       })
       if (wantsEmail && target) {
-        void sendSecurityNotificationEmail(superAdmin.email, 'email_changed', target).catch(() => {})
+        scheduleBackgroundTask(sendSecurityNotificationEmail(superAdmin.email, 'email_changed', target))
       }
       if (wantsPassword) {
-        void sendSecurityNotificationEmail(target ?? superAdmin.email, 'password_changed').catch(() => {})
+        scheduleBackgroundTask(sendSecurityNotificationEmail(target ?? superAdmin.email, 'password_changed'))
       }
       res.json({ success: true, email: target ?? superAdmin.email })
     } catch (err) {
@@ -2010,10 +2027,10 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         detail: { emailChanged: wantsEmail, passwordChanged: wantsPassword },
       })
       if (wantsEmail && targetEmail) {
-        void sendSecurityNotificationEmail(user.email, 'email_changed', targetEmail).catch(() => {})
+        scheduleBackgroundTask(sendSecurityNotificationEmail(user.email, 'email_changed', targetEmail))
       }
       if (wantsPassword) {
-        void sendSecurityNotificationEmail(targetEmail ?? user.email, 'password_changed').catch(() => {})
+        scheduleBackgroundTask(sendSecurityNotificationEmail(targetEmail ?? user.email, 'password_changed'))
       }
 
       res.json({ success: true, user: toPublicUser(updatedUser) })
@@ -2185,7 +2202,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         actorRole: user.role,
         outcome: 'success',
       })
-      void sendSecurityNotificationEmail(targetEmail, 'password_changed').catch(() => {})
+      scheduleBackgroundTask(sendSecurityNotificationEmail(targetEmail, 'password_changed'))
 
       res.json({ success: true })
     } catch (err) {

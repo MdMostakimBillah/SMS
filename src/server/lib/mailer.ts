@@ -15,7 +15,11 @@ function getHttpsProviderConfig() {
     brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
     resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
     resendFrom: (process.env.RESEND_FROM || '').trim(),
-    defaultFrom: (process.env.SMTP_FROM || process.env.EMAIL_FROM || 'SOMONNOY Security <noreply@edutech.local>').trim(),
+    defaultFrom: (
+      process.env.SMTP_FROM ||
+      process.env.EMAIL_FROM ||
+      (process.env.SMTP_USER ? `SOMONNOY <${process.env.SMTP_USER.trim()}>` : 'SOMONNOY Security <noreply@edutech.local>')
+    ).trim(),
   }
 }
 
