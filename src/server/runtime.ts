@@ -19,7 +19,7 @@ import {
 } from './lib/dbContext'
 
 interface ApiRuntimeState {
-  routerPromise?: Promise<AppRouter>
+  router?: AppRouter
   bootstrapStarted?: boolean
   bootstrapDone?: boolean
   dbKeepAlive?: DbKeepAlive
@@ -110,14 +110,11 @@ async function initApiRouter(): Promise<AppRouter> {
   })
 }
 
-export function getApiRouter(): Promise<AppRouter> {
-  if (!runtimeState.routerPromise) {
-    runtimeState.routerPromise = initApiRouter().catch((err) => {
-      runtimeState.routerPromise = undefined
-      throw err
-    })
+export async function getApiRouter(): Promise<AppRouter> {
+  if (!runtimeState.router) {
+    runtimeState.router = await initApiRouter()
   }
-  return runtimeState.routerPromise
+  return runtimeState.router
 }
 
 export async function handleApiRequest(request: Request): Promise<Response> {

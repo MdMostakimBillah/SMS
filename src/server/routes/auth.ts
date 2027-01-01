@@ -220,12 +220,14 @@ async function getActiveSuperAdminLoginPath(prisma: PrismaClient, jwtSecret: str
   return resolveLiveFallbackLoginPath()
 }
 
-let dummyPasswordHashPromise: Promise<string> | null = null
-function getDummyPasswordHash(): Promise<string> {
-  if (!dummyPasswordHashPromise) {
-    dummyPasswordHashPromise = hashPassword(randomBytes(16).toString("hex"))
-  }
-  return dummyPasswordHashPromise
+// Static precomputed PBKDF2 hash (random unused password) used for constant-time
+// dummy verification. Avoids caching cross-request Promises in Cloudflare Workers
+// and saves 100,000 PBKDF2 iterations on cold starts.
+const DUMMY_PASSWORD_HASH =
+  '$pbkdf2-sha256$i=100000$cOSpAjoPWbFsXaypoS9Euw$qqE3Fmg0NTUmFdeFJNL0af8zjtcejhRig3Ne7AmHbBs'
+
+function getDummyPasswordHash(): string {
+  return DUMMY_PASSWORD_HASH
 }
 
 /** Plan choices an anonymous registrant may pick; anything else → 'basic'. */
@@ -633,7 +635,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       }
 
       // Always run a verification to avoid a timing side channel on account existence
-      const passwordValid = await verifyPassword(user?.passwordHash ?? (await getDummyPasswordHash()), parsed.data.password)
+      const passwordValid = await verifyPassword(user?.passwordHash ?? getDummyPasswordHash(), parsed.data.password)
       const institutionAllowed = doesUserBelongToInstitution(user, requestedInstitution)
 
       if (!user || !user.isActive || !passwordValid || !institutionAllowed) {

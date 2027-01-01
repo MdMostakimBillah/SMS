@@ -23,36 +23,32 @@ export interface R2Config {
 export class R2Storage implements MediaStorage {
   private readonly config: R2Config
   private readonly mediaBucket: string
-  private s3Promise: Promise<{
+  private s3Cached: {
     client: S3Client
     s3: typeof import('@aws-sdk/client-s3')
-  }> | null = null
+  } | null = null
 
   constructor(config: R2Config) {
     this.config = config
     this.mediaBucket = config.mediaBucket
   }
 
-  private getS3() {
-    if (!this.s3Promise) {
-      this.s3Promise = import('@aws-sdk/client-s3')
-        .then((s3) => ({
-          s3,
-          client: new s3.S3Client({
-            region: 'auto',
-            endpoint: `https://${this.config.accountId}.r2.cloudflarestorage.com`,
-            credentials: {
-              accessKeyId: this.config.accessKeyId,
-              secretAccessKey: this.config.secretAccessKey,
-            },
-          }),
-        }))
-        .catch((err) => {
-          this.s3Promise = null
-          throw err
-        })
+  private async getS3() {
+    if (!this.s3Cached) {
+      const s3 = await import('@aws-sdk/client-s3')
+      this.s3Cached = {
+        s3,
+        client: new s3.S3Client({
+          region: 'auto',
+          endpoint: `https://${this.config.accountId}.r2.cloudflarestorage.com`,
+          credentials: {
+            accessKeyId: this.config.accessKeyId,
+            secretAccessKey: this.config.secretAccessKey,
+          },
+        }),
+      }
     }
-    return this.s3Promise
+    return this.s3Cached
   }
 
   async put(objectKey: string, body: Uint8Array | Buffer, contentType: string): Promise<void> {

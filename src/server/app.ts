@@ -10,14 +10,12 @@ import type { MediaStorage } from './storage'
 import type { DbKeepAlive } from './lib/db-keepalive'
 
 function lazyRouter(loader: () => Promise<AppRouter>): RouteHandler {
-  let promise: Promise<AppRouter> | null = null
+  let cached: AppRouter | null = null
   return async (req: Request, res: Response, next: NextFunction) => {
-    promise ??= loader().catch((err) => {
-      promise = null
-      throw err
-    })
-    const subRouter = await promise
-    const subErr = await subRouter.dispatch(req, res)
+    if (!cached) {
+      cached = await loader()
+    }
+    const subErr = await cached.dispatch(req, res)
     if (subErr !== undefined) {
       return next(subErr)
     }
