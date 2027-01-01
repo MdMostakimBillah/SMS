@@ -2,7 +2,6 @@ import type { AppRequest, AppResponse, NextFunction } from '../webRouter'
 import type { PrismaClient } from '@prisma/client'
 import crypto from 'node:crypto'
 import jwt from 'jsonwebtoken'
-import { auth } from '../lib/better-auth'
 
 export type AuthenticatedRequest = AppRequest
 
@@ -228,14 +227,18 @@ async function resolveSession(
   }
 
   // Fallback to Better Auth session (cookie or Authorization header)
-  try {
-    const baTokenCookie =
-      req.cookies?.['__Secure-better-auth.session_token'] ||
-      req.cookies?.['better-auth.session_token'] ||
-      (typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined)
+  const baTokenCookie =
+    req.cookies?.['__Secure-better-auth.session_token'] ||
+    req.cookies?.['better-auth.session_token'] ||
+    (typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined)
 
-    const baCacheKey = baTokenCookie ? `ba:${hashCacheKey(baTokenCookie)}` : ''
-    if (cacheEnabled && baCacheKey) {
+  if (!baTokenCookie) {
+    return { ok: false, status: 401, message: 'Authentication required' }
+  }
+
+  try {
+    const baCacheKey = `ba:${hashCacheKey(baTokenCookie)}`
+    if (cacheEnabled) {
       const cached = sessionCache.get(baCacheKey)
       if (cached && cached.cachedUntilMs > now && cached.expiresAtMs > now) {
         if (cached.ctx.userRole === 'super_admin' && headerSchoolId) {
@@ -246,6 +249,7 @@ async function resolveSession(
       }
     }
 
+    const { auth } = await import('../lib/better-auth')
     const betterSession = await auth.api.getSession({
       headers: req.rawHeaders,
     })

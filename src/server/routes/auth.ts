@@ -20,7 +20,12 @@ import { blockAutomatedBots, verifyTurnstileIfConfigured } from '../middleware/b
 import { audit, getAuditHistory } from '../audit'
 import type { MediaStorage } from '../storage'
 import { uploadBase64Media } from '../lib/media-helper'
-import { auth, authPool, BETTER_AUTH_SESSION_COOKIES } from '../lib/better-auth'
+import { authPoolProxy as authPool, scheduleBackgroundTask } from '../lib/dbContext'
+
+const BETTER_AUTH_SESSION_COOKIES = [
+  'better-auth.session_token',
+  '__Secure-better-auth.session_token',
+] as const
 import {
   clearSuperAdminLockout,
   deleteNeonVerification,
@@ -33,7 +38,6 @@ import {
   syncUserToNeonAuth,
   upsertNeonVerification,
 } from '../lib/neonAuthSync'
-import { scheduleBackgroundTask } from '../lib/dbContext'
 import { sendOtpEmailDetailed, sendSecurityNotificationEmail } from '../lib/mailer'
 import { timingSafeStringEqual } from '../lib/secretCrypto'
 import { RESERVED_LOGIN_PATHS, sealLoginPath, unsealLoginPath } from '../lib/loginPathCrypto'
@@ -1047,7 +1051,10 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         })
         await authPool.query('DELETE FROM neon_auth.session WHERE id::text = $1 OR token = $1', [req.sessionId]).catch(() => {})
       }
-      await auth.api.signOut({ headers: req.rawHeaders }).catch(() => {})
+      if (req.cookies?.['better-auth.session_token'] || req.cookies?.['__Secure-better-auth.session_token']) {
+        const { auth } = await import('../lib/better-auth')
+        await auth.api.signOut({ headers: req.rawHeaders }).catch(() => {})
+      }
       audit({
         action: 'auth.logout',
         actorId: req.userId,

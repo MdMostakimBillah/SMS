@@ -127,7 +127,9 @@ export async function handleApiRequest(request: Request): Promise<Response> {
 
   const pathname = new URL(request.url).pathname
   const isHealthCheck = pathname === '/health' || pathname.startsWith('/health/')
-  if (!runtimeState.bootstrapStarted && !isHealthCheck && databaseUrl) {
+  const shouldRunStartupBootstrap =
+    !isCloudflareWorkerRuntime() || process.env.WORKER_STARTUP_BOOTSTRAP === 'true'
+  if (shouldRunStartupBootstrap && !runtimeState.bootstrapStarted && !isHealthCheck && databaseUrl) {
     runtimeState.bootstrapStarted = true
     const cfCtx = getCloudflareExecutionContext()
     const bootstrapPromise = runIsolatedBootstrap(databaseUrl)

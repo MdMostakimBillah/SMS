@@ -2,8 +2,7 @@ import crypto from 'node:crypto'
 import type { AppRequest, AppResponse } from '../webRouter'
 import type { PrismaClient } from '@prisma/client'
 import type { Pool } from 'pg'
-import { makeSignature } from 'better-auth/crypto'
-import { auth, authPool } from './better-auth'
+import { authPoolProxy as authPool, scheduleBackgroundTask } from './dbContext'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -262,35 +261,43 @@ export async function issueBetterAuthSession(
 ): Promise<void> {
   if (!isUuid(user.id) || !process.env.DATABASE_URL) return
   try {
-    await syncUserToNeonAuth(user)
+    // Sync neon_auth shadow user in the background on login so Cloudflare Workers CPU stays lean.
+    // The primary session cookie (edutech_sid) has already been issued authoritatively.
+    scheduleBackgroundTask(syncUserToNeonAuth(user))
 
-    if (plainPassword) {
-      const baResponse = await auth.api.signInEmail({
-        body: { email: user.email.trim().toLowerCase(), password: plainPassword, rememberMe: true },
-        headers: req.rawHeaders,
-        asResponse: true,
-      })
-      if (baResponse.ok) {
-        appendBetterAuthCookies(res, baResponse)
-        return
+    if (process.env.SYNC_BETTER_AUTH_COOKIE_ON_LOGIN === 'true') {
+      const [{ makeSignature }, { auth }] = await Promise.all([
+        import('better-auth/crypto'),
+        import('./better-auth'),
+      ])
+      if (plainPassword) {
+        const baResponse = await auth.api.signInEmail({
+          body: { email: user.email.trim().toLowerCase(), password: plainPassword, rememberMe: true },
+          headers: req.rawHeaders,
+          asResponse: true,
+        })
+        if (baResponse.ok) {
+          appendBetterAuthCookies(res, baResponse)
+          return
+        }
       }
-    }
 
-    const ctx = await auth.$context
-    const baSession = await ctx.internalAdapter.createSession(user.id, false)
-    if (baSession) {
-      const signature = await makeSignature(baSession.token, ctx.secret)
-      const signedCookieValue = `${baSession.token}.${signature}`
-      const attrs = ctx.authCookies.sessionToken.attributes
-      const isSecure = process.env.COOKIE_SECURE !== 'false'
-      const allowCrossSite = isSecure && process.env.COOKIE_SAMESITE?.trim().toLowerCase() === 'none'
-      res.cookie(ctx.authCookies.sessionToken.name, signedCookieValue, {
-        httpOnly: true,
-        secure: isSecure,
-        sameSite: allowCrossSite ? 'none' : 'lax',
-        path: attrs.path || '/',
-        maxAge: (ctx.sessionConfig.expiresIn || 60 * 60 * 24 * 7) * 1000,
-      })
+      const ctx = await auth.$context
+      const baSession = await ctx.internalAdapter.createSession(user.id, false)
+      if (baSession) {
+        const signature = await makeSignature(baSession.token, ctx.secret)
+        const signedCookieValue = `${baSession.token}.${signature}`
+        const attrs = ctx.authCookies.sessionToken.attributes
+        const isSecure = process.env.COOKIE_SECURE !== 'false'
+        const allowCrossSite = isSecure && process.env.COOKIE_SAMESITE?.trim().toLowerCase() === 'none'
+        res.cookie(ctx.authCookies.sessionToken.name, signedCookieValue, {
+          httpOnly: true,
+          secure: isSecure,
+          sameSite: allowCrossSite ? 'none' : 'lax',
+          path: attrs.path || '/',
+          maxAge: (ctx.sessionConfig.expiresIn || 60 * 60 * 24 * 7) * 1000,
+        })
+      }
     }
   } catch (err) {
     if (process.env.VITEST !== 'true') {

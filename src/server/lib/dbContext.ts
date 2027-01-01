@@ -100,11 +100,50 @@ export function createPrismaForUrl(databaseUrl: string, maxConnections = 5): Pri
   return new PrismaClient({ adapter })
 }
 
+function getOrCreateSingletonPrisma(databaseUrl: string, maxConnections = 10): PrismaClient {
+  if (!globalForDb.__edutechFallbackPrisma || globalForDb.__edutechFallbackPrismaUrl !== databaseUrl) {
+    if (globalForDb.__edutechFallbackPrisma) {
+      void globalForDb.__edutechFallbackPrisma.$disconnect().catch(() => {})
+    }
+    globalForDb.__edutechFallbackPrisma = createPrismaForUrl(databaseUrl, maxConnections)
+    globalForDb.__edutechFallbackPrismaUrl = databaseUrl
+  }
+  return globalForDb.__edutechFallbackPrisma
+}
+
+function getOrCreateSingletonAuthPool(databaseUrl: string, maxConnections = 10): DatabasePool {
+  if (!globalForDb.__edutechFallbackAuthPool || globalForDb.__edutechFallbackAuthPoolUrl !== databaseUrl) {
+    if (globalForDb.__edutechFallbackAuthPool) {
+      void globalForDb.__edutechFallbackAuthPool.end().catch(() => {})
+    }
+    globalForDb.__edutechFallbackAuthPool = createPoolForUrl(databaseUrl, maxConnections)
+    globalForDb.__edutechFallbackAuthPoolUrl = databaseUrl
+  }
+  return globalForDb.__edutechFallbackAuthPool
+}
+
 /**
- * Creates a request-isolated DB scope for Cloudflare Workers (and per-request serverless runs)
- * so no socket/WebSocket handle created during Request A is ever touched by Request B.
+ * Creates a request-isolated DB scope for TCP/pg environments, or reuses the
+ * stateless HTTPS singleton when connected via Neon's fetch endpoint (`poolQueryViaFetch`),
+ * avoiding costly per-request Prisma WASM client re-instantiation on Cloudflare Workers.
  */
 export function createRequestDbScope(databaseUrl: string): RequestDbScope {
+  if (isNeonDatabaseUrl(databaseUrl)) {
+    configureNeonStatelessFetch()
+    return {
+      databaseUrl,
+      getPrisma() {
+        return getOrCreateSingletonPrisma(databaseUrl, 10)
+      },
+      getAuthPool() {
+        return getOrCreateSingletonAuthPool(databaseUrl, 10)
+      },
+      async dispose() {
+        // Neon HTTP fetch queries are stateless; keeping the isolate client cached saves CPU.
+      },
+    }
+  }
+
   let prismaInstance: PrismaClient | null = null
   let authPoolInstance: DatabasePool | null = null
 
@@ -151,14 +190,7 @@ export function getActivePrisma(): PrismaClient {
     return scope.getPrisma()
   }
   const url = (process.env.DATABASE_URL || '').trim()
-  if (!globalForDb.__edutechFallbackPrisma || globalForDb.__edutechFallbackPrismaUrl !== url) {
-    if (globalForDb.__edutechFallbackPrisma) {
-      void globalForDb.__edutechFallbackPrisma.$disconnect().catch(() => {})
-    }
-    globalForDb.__edutechFallbackPrisma = createPrismaForUrl(url, 10)
-    globalForDb.__edutechFallbackPrismaUrl = url
-  }
-  return globalForDb.__edutechFallbackPrisma
+  return getOrCreateSingletonPrisma(url, 10)
 }
 
 export function getActiveAuthPool(): pg.Pool {
@@ -167,14 +199,7 @@ export function getActiveAuthPool(): pg.Pool {
     return scope.getAuthPool() as unknown as pg.Pool
   }
   const url = (process.env.DATABASE_URL || '').trim()
-  if (!globalForDb.__edutechFallbackAuthPool || globalForDb.__edutechFallbackAuthPoolUrl !== url) {
-    if (globalForDb.__edutechFallbackAuthPool) {
-      void globalForDb.__edutechFallbackAuthPool.end().catch(() => {})
-    }
-    globalForDb.__edutechFallbackAuthPool = createPoolForUrl(url, 10)
-    globalForDb.__edutechFallbackAuthPoolUrl = url
-  }
-  return globalForDb.__edutechFallbackAuthPool as unknown as pg.Pool
+  return getOrCreateSingletonAuthPool(url, 10) as unknown as pg.Pool
 }
 
 export function getCloudflareExecutionContext(): { waitUntil?: (promise: Promise<unknown>) => void } | undefined {

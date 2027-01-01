@@ -5,6 +5,7 @@ import { csrfProtection } from './middleware/csrf'
 import { blockAutomatedBots } from './middleware/botProtection'
 import { LAN_OR_LOCAL_ORIGIN_RE, requireTrustedOrigin } from './middleware/origin'
 import { SCHOOL_AUTH_SELECT } from './lib/resolveSchool'
+import { authPoolProxy } from './lib/dbContext'
 import type { MediaStorage } from './storage'
 import type { DbKeepAlive } from './lib/db-keepalive'
 
@@ -114,7 +115,11 @@ export function createApp({
     if (req.query.check === 'db') {
       try {
         const start = performance.now()
-        await prisma.$queryRawUnsafe('SELECT 1')
+        if (process.env.DATABASE_URL) {
+          await authPoolProxy.query('SELECT 1')
+        } else {
+          await prisma.$queryRawUnsafe('SELECT 1')
+        }
         const latencyMs = Math.round((performance.now() - start) * 100) / 100
         dbKeepAlive?.recordActivity()
         return res.json({
@@ -176,7 +181,11 @@ export function createApp({
   app.get('/health/db', async (_req: Request, res: Response) => {
     try {
       const start = performance.now()
-      await prisma.$queryRawUnsafe('SELECT 1')
+      if (process.env.DATABASE_URL) {
+        await authPoolProxy.query('SELECT 1')
+      } else {
+        await prisma.$queryRawUnsafe('SELECT 1')
+      }
       const latencyMs = Math.round((performance.now() - start) * 100) / 100
       dbKeepAlive?.recordActivity()
       res.json({
