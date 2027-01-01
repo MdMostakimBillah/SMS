@@ -20,22 +20,26 @@ const PUBLIC_UNVERIFIED_DOMAINS = new Set([
   'protonmail.com',
 ])
 
+function cleanEnvSecret(raw: string | undefined): string {
+  return (raw || '').trim().replace(/^["']|["']$/g, '').trim()
+}
+
 function getHttpsProviderConfig() {
   return {
-    preferredProvider: (process.env.EMAIL_PROVIDER || '').trim().toLowerCase(),
-    webhookUrl: (process.env.EMAIL_WEBHOOK_URL || '').trim(),
-    webhookSecret: (process.env.EMAIL_WEBHOOK_SECRET || '').trim(),
-    brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
-    resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
-    resendFrom: (process.env.RESEND_FROM || '').trim(),
+    preferredProvider: cleanEnvSecret(process.env.EMAIL_PROVIDER).toLowerCase(),
+    webhookUrl: cleanEnvSecret(process.env.EMAIL_WEBHOOK_URL),
+    webhookSecret: cleanEnvSecret(process.env.EMAIL_WEBHOOK_SECRET),
+    brevoApiKey: cleanEnvSecret(process.env.BREVO_API_KEY),
+    resendApiKey: cleanEnvSecret(process.env.RESEND_API_KEY),
+    resendFrom: cleanEnvSecret(process.env.RESEND_FROM),
     defaultFrom: (
-      process.env.BREVO_FROM ||
-      process.env.SMTP_FROM ||
-      process.env.EMAIL_FROM ||
+      cleanEnvSecret(process.env.BREVO_FROM) ||
+      cleanEnvSecret(process.env.SMTP_FROM) ||
+      cleanEnvSecret(process.env.EMAIL_FROM) ||
       (process.env.SMTP_USER
-        ? `SOMONNOY <${process.env.SMTP_USER.trim()}>`
+        ? `SOMONNOY <${cleanEnvSecret(process.env.SMTP_USER)}>`
         : process.env.SUPER_ADMIN_EMAIL?.trim()
-          ? `SOMONNOY <${process.env.SUPER_ADMIN_EMAIL.trim()}>`
+          ? `SOMONNOY <${cleanEnvSecret(process.env.SUPER_ADMIN_EMAIL)}>`
           : 'SOMONNOY Security <noreply@edutech.local>')
     ).trim(),
   }
@@ -265,7 +269,12 @@ async function sendViaHttpsProvider(mail: SendMailOptions): Promise<{ sent: bool
       )
     }
 
-    if (result.sent) return result
+    if (result.sent) {
+      if (errors.length > 0) {
+        console.warn(`[mailer] Delivered via ${transport} after failover:`, errors.join(' | '))
+      }
+      return result
+    }
     if (result.error) errors.push(result.error)
   }
 
