@@ -4,26 +4,33 @@ import {
   getActiveEmailTransport,
   getSmtpStatus,
   parseSenderAddress,
+  resolveResendFromAddress,
   sendOtpEmailDetailed,
   verifySmtpConnection,
 } from './mailer'
+import { resetAllCircuitBreakers } from './circuitBreaker'
 
 describe('mailer HTTPS (port 443) transports & sender parsing', () => {
   const prevEnv = {
+    EMAIL_PROVIDER: process.env.EMAIL_PROVIDER,
     EMAIL_WEBHOOK_URL: process.env.EMAIL_WEBHOOK_URL,
     EMAIL_WEBHOOK_SECRET: process.env.EMAIL_WEBHOOK_SECRET,
     BREVO_API_KEY: process.env.BREVO_API_KEY,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     RESEND_FROM: process.env.RESEND_FROM,
+    SMTP_FROM: process.env.SMTP_FROM,
   }
   const origFetch = globalThis.fetch
 
   beforeEach(() => {
+    resetAllCircuitBreakers()
+    delete process.env.EMAIL_PROVIDER
     delete process.env.EMAIL_WEBHOOK_URL
     delete process.env.EMAIL_WEBHOOK_SECRET
     delete process.env.BREVO_API_KEY
     delete process.env.RESEND_API_KEY
     delete process.env.RESEND_FROM
+    delete process.env.SMTP_FROM
   })
 
   afterEach(() => {
@@ -80,5 +87,48 @@ describe('mailer HTTPS (port 443) transports & sender parsing', () => {
     expect(getActiveEmailTransport()).toBe('webhook')
     const res = await sendOtpEmailDetailed('super@edutech.bd', '778899', 'login')
     expect(res).toEqual({ sent: true })
+  })
+
+  it('prefers EMAIL_PROVIDER=resend when set and falls back cleanly for unverified freemail senders', async () => {
+    process.env.BREVO_API_KEY = 'xkeysib-old'
+    process.env.RESEND_API_KEY = 're_live_123'
+    process.env.EMAIL_PROVIDER = 'resend'
+    process.env.SMTP_FROM = 'SOMONNOY <mygmail@gmail.com>'
+
+    expect(getActiveEmailTransport()).toBe('resend')
+    expect(resolveResendFromAddress('', 'SOMONNOY <mygmail@gmail.com>')).toBe('SOMONNOY <onboarding@resend.dev>')
+    expect(resolveResendFromAddress('Verify <verify@school.edu.bd>', 'SOMONNOY <mygmail@gmail.com>')).toBe(
+      'Verify <verify@school.edu.bd>'
+    )
+
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 're-2' }), { status: 200 }))
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const res = await sendOtpEmailDetailed('admin@school.edu', '445566', 'registration')
+    expect(res).toEqual({ sent: true })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.resend.com/emails',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('onboarding@resend.dev'),
+      })
+    )
+  })
+
+  it('fails over from failing Brevo transport to Resend when both are configured', async () => {
+    process.env.BREVO_API_KEY = 'xkeysib-bad'
+    process.env.RESEND_API_KEY = 're_backup_123'
+    process.env.RESEND_FROM = 'SOMONNOY <onboarding@resend.dev>'
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 're-ok' }), { status: 200 }))
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const res = await sendOtpEmailDetailed('admin@school.edu', '998877', 'registration')
+    expect(res).toEqual({ sent: true })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][0]).toBe('https://api.resend.com/emails')
   })
 })

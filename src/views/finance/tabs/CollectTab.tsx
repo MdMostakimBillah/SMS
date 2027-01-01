@@ -1029,7 +1029,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
             <div className="relative group flex-shrink-0">
               <div className="w-[1.875rem] h-[1.875rem] rounded-[0.375rem] bg-[var(--bg-primary)] border border-[var(--border)] overflow-hidden flex items-center justify-center cursor-pointer shadow-sm">
                 {selectedStudent.photo ? (
-                  <img src={selectedStudent.photo} alt={selectedStudent.nameEn || 'Student'} className="w-full h-full object-cover" />
+                  <img src={selectedStudent.photo} alt={selectedStudent.nameEn || 'Student'} width={30} height={30} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                 ) : (
                   <span className="text-[0.75rem] font-bold text-[var(--brand)]">{initials(selectedStudent.nameEn)}</span>
                 )}
@@ -1037,7 +1037,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
               {selectedStudent.photo && (
                 <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block z-50 pointer-events-none">
                   <div className="w-[11.25rem] h-[13.75rem] rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] shadow-[0_8px_30px_rgba(0,0,0,0.25)] overflow-hidden">
-                     <img src={selectedStudent.photo} alt={selectedStudent.nameEn || 'Student'} className="w-full h-full object-cover" />
+                     <img src={selectedStudent.photo} alt={selectedStudent.nameEn || 'Student'} width={180} height={220} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                   </div>
                 </div>
               )}
@@ -1107,7 +1107,7 @@ export const CollectTab = React.memo(function CollectTab({ onCollect: _onCollect
                   <button key={s.id} data-index={i} onClick={() => selectStudent(s.id)} onMouseEnter={() => setHighlightedIndex(i)}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 text-left border-0 border-b border-[var(--border)] last:border-b-0 cursor-pointer transition-colors ${i === highlightedIndex ? 'bg-[var(--brand-light)]' : 'bg-transparent hover:bg-[var(--brand-light)]'}`}>
                     <div className="w-[1.75rem] h-[1.75rem] rounded-md bg-[var(--bg-secondary)] text-[var(--text-muted)] flex items-center justify-center text-[0.6875rem] font-bold flex-shrink-0 overflow-hidden">
-                       {s.photo ? <img src={s.photo} alt={s.nameEn || 'Student'} className="w-full h-full object-cover" /> : initials(s.nameEn)}
+                       {s.photo ? <img src={s.photo} alt={s.nameEn || 'Student'} width={28} height={28} loading="lazy" decoding="async" className="w-full h-full object-cover" /> : initials(s.nameEn)}
                     </div>
                     <div className="min-w-0">
                       <p className="text-[0.75rem] font-semibold text-[var(--text-primary)]">{s.nameEn}</p>

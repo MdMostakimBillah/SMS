@@ -1050,24 +1050,45 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
         if (billingCycle !== undefined) dataToUpdate.billingCycle = String(billingCycle)
       }
 
-      // Upsert subjects if provided as an array
+      // Batch-create missing subjects in 2 queries (findMany + createMany) instead of N sequential upserts
       if (Array.isArray(subjects)) {
-        for (const sub of subjects) {
-          const subName = typeof sub === 'string' ? sub.trim() : sub?.name?.trim()
-          if (subName) {
-            await prisma.subject.upsert({
-              where: {
-                name_schoolId: {
-                  name: subName,
-                  schoolId: id,
-                },
-              },
-              create: {
-                name: subName,
-                schoolId: id,
-              },
-              update: {},
-            }).catch(() => {})
+        const uniqueNames = Array.from(
+          new Set(
+            subjects
+              .map((sub) => (typeof sub === 'string' ? sub.trim() : sub?.name?.trim()))
+              .filter((name): name is string => Boolean(name))
+          )
+        )
+        if (uniqueNames.length > 0) {
+          const existingSubjects = await prisma.subject
+            .findMany({
+              where: { schoolId: id, name: { in: uniqueNames } },
+              select: { name: true },
+            })
+            .catch(() => [])
+          const existingSet = new Set(existingSubjects.map((s) => s.name))
+          const missingNames = uniqueNames.filter((name) => !existingSet.has(name))
+          if (missingNames.length > 0) {
+            if (typeof prisma.subject.createMany === 'function') {
+              await prisma.subject
+                .createMany({
+                  data: missingNames.map((name) => ({ name, schoolId: id })),
+                  skipDuplicates: true,
+                })
+                .catch(() => {})
+            } else {
+              await Promise.all(
+                missingNames.map((name) =>
+                  prisma.subject
+                    .upsert({
+                      where: { name_schoolId: { name, schoolId: id } },
+                      create: { name, schoolId: id },
+                      update: {},
+                    })
+                    .catch(() => {})
+                )
+              )
+            }
           }
         }
       }
@@ -1166,8 +1187,9 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
       }).catch(() => [])
 
       if (storage && mediaList.length > 0) {
-        for (const m of mediaList) {
-          await storage.delete(m.objectKey).catch(() => {})
+        for (let i = 0; i < mediaList.length; i += 10) {
+          const chunk = mediaList.slice(i, i + 10)
+          await Promise.all(chunk.map((m) => storage.delete(m.objectKey).catch(() => {})))
         }
       }
 

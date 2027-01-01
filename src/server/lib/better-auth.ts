@@ -42,7 +42,10 @@ function buildAuthOptions(): BetterAuthOptions {
       defaultCookieAttributes: {
         httpOnly: true,
         secure: isCookieSecure,
-        sameSite: isCookieSecure ? 'none' : 'lax',
+        sameSite:
+          isCookieSecure && process.env.COOKIE_SAMESITE?.trim().toLowerCase() === 'none'
+            ? 'none'
+            : 'lax',
         path: '/',
       },
       database: {

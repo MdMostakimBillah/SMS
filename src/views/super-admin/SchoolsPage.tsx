@@ -15,6 +15,7 @@ import { deleteVaultPath } from '@/lib/vault/vault'
 import { authApi, resolveMediaUrl } from '@/lib/api'
 import { LicenseModal } from './modals/LicenseModal'
 import { StatCard } from '@/components/shared/StatCard'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 
 function statusConfig(status: InstitutionStatus, isBn: boolean) {
   const map: Record<InstitutionStatus, { label: string; color: string; bg: string; icon: React.ReactNode }> = {
@@ -62,7 +63,10 @@ function InstitutionLogo({ logo, name, brandColor }: { logo?: string; name: stri
       <img
         src={resolveMediaUrl(logo)}
         alt={name}
-        loading="eager"
+        width={44}
+        height={44}
+        loading="lazy"
+        decoding="async"
         onLoad={() => setLoaded(true)}
         onError={() => setHasError(true)}
         className={`w-full h-full object-cover transition-opacity duration-300 ${
@@ -441,6 +445,7 @@ export default function SchoolsPage({ isBn }: { isBn: boolean }) {
   const [showFilters, setShowFilters] = useState(false)
   const [managingLicenseInst, setManagingLicenseInst] = useState<Institution | null>(null)
   const [loading, setLoading] = useState(institutions.length === 0)
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 200)
 
   useEffect(() => {
     let mounted = true
@@ -562,9 +567,9 @@ export default function SchoolsPage({ isBn }: { isBn: boolean }) {
     navigate('/super-admin/viewing/admin/dashboard')
   }
 
-  const filtered = institutions.filter((i) => {
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase()
+  const filtered = useMemo(() => institutions.filter((i) => {
+    if (debouncedSearchQuery) {
+      const q = debouncedSearchQuery.toLowerCase()
       if (
         !i.name.toLowerCase().includes(q) &&
         !i.nameBn.includes(q) &&
@@ -575,7 +580,7 @@ export default function SchoolsPage({ isBn }: { isBn: boolean }) {
     if (statusFilter !== 'all' && i.status !== statusFilter) return false
     if (packageFilter !== 'all' && i.package.name !== packageFilter) return false
     return true
-  })
+  }), [institutions, debouncedSearchQuery, statusFilter, packageFilter])
 
   const sortedInstitutions = useMemo(() => {
     return [...filtered].sort((a, b) => {

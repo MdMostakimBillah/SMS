@@ -1,9 +1,10 @@
-import { GetObjectCommand, PutObjectCommand, DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3'
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+import type { S3Client } from '@aws-sdk/client-s3'
 
 /**
  * Media storage abstraction (Cloudflare R2 via S3-compatible API).
  * Compatible with Next.js App Router and Cloudflare Workers (uses Web ReadableStream).
+ * AWS SDK packages are dynamically imported on first use so non-media requests pay
+ * zero startup parse/CPU cost inside Cloudflare Workers isolates.
  */
 export interface MediaStorage {
   put(objectKey: string, body: Uint8Array | Buffer, contentType: string): Promise<void>
@@ -20,29 +21,50 @@ export interface R2Config {
 }
 
 export class R2Storage implements MediaStorage {
-  private readonly client: S3Client
+  private readonly config: R2Config
   private readonly mediaBucket: string
+  private s3Promise: Promise<{
+    client: S3Client
+    s3: typeof import('@aws-sdk/client-s3')
+  }> | null = null
 
   constructor(config: R2Config) {
+    this.config = config
     this.mediaBucket = config.mediaBucket
-    this.client = new S3Client({
-      region: 'auto',
-      endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
-      credentials: {
-        accessKeyId: config.accessKeyId,
-        secretAccessKey: config.secretAccessKey,
-      },
-    })
+  }
+
+  private getS3() {
+    if (!this.s3Promise) {
+      this.s3Promise = import('@aws-sdk/client-s3')
+        .then((s3) => ({
+          s3,
+          client: new s3.S3Client({
+            region: 'auto',
+            endpoint: `https://${this.config.accountId}.r2.cloudflarestorage.com`,
+            credentials: {
+              accessKeyId: this.config.accessKeyId,
+              secretAccessKey: this.config.secretAccessKey,
+            },
+          }),
+        }))
+        .catch((err) => {
+          this.s3Promise = null
+          throw err
+        })
+    }
+    return this.s3Promise
   }
 
   async put(objectKey: string, body: Uint8Array | Buffer, contentType: string): Promise<void> {
-    await this.client.send(
-      new PutObjectCommand({ Bucket: this.mediaBucket, Key: objectKey, Body: body, ContentType: contentType })
+    const { client, s3 } = await this.getS3()
+    await client.send(
+      new s3.PutObjectCommand({ Bucket: this.mediaBucket, Key: objectKey, Body: body, ContentType: contentType })
     )
   }
 
   async getStream(objectKey: string): Promise<ReadableStream<Uint8Array>> {
-    const res = await this.client.send(new GetObjectCommand({ Bucket: this.mediaBucket, Key: objectKey }))
+    const { client, s3 } = await this.getS3()
+    const res = await client.send(new s3.GetObjectCommand({ Bucket: this.mediaBucket, Key: objectKey }))
     if (!res.Body) throw new Error('R2 returned an empty body')
     const body = res.Body as {
       transformToWebStream?: () => ReadableStream<Uint8Array>
@@ -64,12 +86,17 @@ export class R2Storage implements MediaStorage {
   }
 
   async delete(objectKey: string): Promise<void> {
-    await this.client.send(new DeleteObjectCommand({ Bucket: this.mediaBucket, Key: objectKey }))
+    const { client, s3 } = await this.getS3()
+    await client.send(new s3.DeleteObjectCommand({ Bucket: this.mediaBucket, Key: objectKey }))
   }
 
   async presignGet(objectKey: string, ttlSeconds: number): Promise<string> {
-    const command = new GetObjectCommand({ Bucket: this.mediaBucket, Key: objectKey })
-    return getSignedUrl(this.client, command, { expiresIn: ttlSeconds })
+    const [{ client, s3 }, { getSignedUrl }] = await Promise.all([
+      this.getS3(),
+      import('@aws-sdk/s3-request-presigner'),
+    ])
+    const command = new s3.GetObjectCommand({ Bucket: this.mediaBucket, Key: objectKey })
+    return getSignedUrl(client, command, { expiresIn: ttlSeconds })
   }
 }
 

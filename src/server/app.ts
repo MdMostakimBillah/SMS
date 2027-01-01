@@ -1,42 +1,30 @@
 import crypto from 'node:crypto'
 import type { PrismaClient } from '@prisma/client'
-import { Router, rateLimit, type AppRequest as Request, type AppResponse as Response, type AppRouter, type NextFunction } from './webRouter'
-import { auth } from './lib/better-auth'
-import { authRouter } from './routes/auth'
-import { teacherRouter } from './routes/teachers'
-import { departmentRouter } from './routes/departments'
-import { subjectRouter } from './routes/subjects'
-import { designationRouter } from './routes/designations'
-import { noticeRouter } from './routes/notices'
-import { mediaRouter } from './routes/media'
-import { schoolRouter } from './routes/schools'
-import { studentRouter } from './routes/students'
-import { backupRouter } from './routes/backup'
-import { licenseRouter } from './routes/license'
-import { classRouter } from './routes/classes'
-import { feesRouter } from './routes/fees'
-import { storeRouter } from './routes/store'
-import { transportRouter } from './routes/transport'
-import { hostelRouter } from './routes/hostel'
-import { othersIncomeRouter } from './routes/othersIncome'
-import { expensesRouter } from './routes/expenses'
-import { hrRouter } from './routes/hr'
-import { examsRouter } from './routes/exams'
-import { syllabusRouter } from './routes/syllabus'
-import { assignmentsRouter } from './routes/assignments'
-import { onlineRouter } from './routes/online'
-import { attendanceRouter } from './routes/attendance'
-import { libraryRouter } from './routes/library'
-import { notificationsRouter } from './routes/notifications'
-import { institutionPaymentsRouter } from './routes/institutionPayments'
-import { smsRouter } from './routes/sms'
-import { storageRequestsRouter } from './routes/storageRequests'
+import { Router, rateLimit, type AppRequest as Request, type AppResponse as Response, type AppRouter, type NextFunction, type RouteHandler } from './webRouter'
 import { csrfProtection } from './middleware/csrf'
+import { blockAutomatedBots } from './middleware/botProtection'
 import { LAN_OR_LOCAL_ORIGIN_RE, requireTrustedOrigin } from './middleware/origin'
 import { SCHOOL_AUTH_SELECT } from './lib/resolveSchool'
 import type { MediaStorage } from './storage'
 import type { DbKeepAlive } from './lib/db-keepalive'
-import { getSmtpStatus, verifySmtpConnection } from './lib/mailer'
+
+function lazyRouter(loader: () => Promise<AppRouter>): RouteHandler {
+  let promise: Promise<AppRouter> | null = null
+  return async (req: Request, res: Response, next: NextFunction) => {
+    promise ??= loader().catch((err) => {
+      promise = null
+      throw err
+    })
+    const subRouter = await promise
+    const subErr = await subRouter.dispatch(req, res)
+    if (subErr !== undefined) {
+      return next(subErr)
+    }
+    if (!res.writableEnded) {
+      next()
+    }
+  }
+}
 
 export interface AppOptions {
   prisma: PrismaClient
@@ -119,6 +107,7 @@ export function createApp({
     app.use(dbKeepAlive.createActivityMiddleware())
   }
 
+  app.use('/api', blockAutomatedBots())
   app.use('/api', csrfProtection)
 
   app.get('/health', async (req: Request, res: Response) => {
@@ -167,6 +156,7 @@ export function createApp({
       })
     }
     if (req.query.check === 'smtp') {
+      const { getSmtpStatus, verifySmtpConnection } = await import('./lib/mailer')
       const smtpStatus = getSmtpStatus()
       const verifyRes = await verifySmtpConnection()
       return res.status(verifyRes.ok ? 200 : 503).json({
@@ -205,7 +195,7 @@ export function createApp({
     }
   })
 
-  app.use('/api/auth', authRouter(prisma, jwtSecret, corsOrigin, storage))
+  app.use('/api/auth', lazyRouter(() => import('./routes/auth').then((m) => m.authRouter(prisma, jwtSecret, corsOrigin, storage))))
 
   const trustedOriginCheck = requireTrustedOrigin(corsOrigin)
   app.use('/api/auth', async (req: Request, res: Response, next: NextFunction) => {
@@ -289,47 +279,48 @@ export function createApp({
   })
 
   const betterAuthHandler = async (req: Request, res: Response) => {
+    const { auth } = await import('./lib/better-auth')
     const baRes = await auth.handler(req.rawRequest)
     res.sendResponse(baRes)
   }
   app.all('/api/auth', betterAuthHandler)
   app.all('/api/auth/*', betterAuthHandler)
 
-  app.use('/api/teachers', teacherRouter(prisma, jwtSecret))
-  app.use('/api/students', studentRouter(prisma, jwtSecret))
-  app.use('/api/departments', departmentRouter(prisma, jwtSecret))
-  app.use('/api/subjects', subjectRouter(prisma, jwtSecret))
-  app.use('/api/designations', designationRouter(prisma, jwtSecret))
-  app.use('/api/notices', noticeRouter(prisma, jwtSecret))
-  app.use('/api/media', mediaRouter(prisma, jwtSecret, storage))
-  app.use('/api/backup', backupRouter(prisma, jwtSecret))
-  app.use('/api/license', licenseRouter(licenseSecret))
-  app.use('/api/classes', classRouter(prisma, jwtSecret))
-  app.use('/api/fees', feesRouter(prisma, jwtSecret))
-  app.use('/api/store', storeRouter(prisma, jwtSecret))
-  app.use('/api/transport', transportRouter(prisma, jwtSecret))
-  app.use('/api/hostel', hostelRouter(prisma, jwtSecret))
-  app.use('/api/others-income', othersIncomeRouter(prisma, jwtSecret))
-  app.use('/api/expenses', expensesRouter(prisma, jwtSecret))
-  app.use('/api/hr', hrRouter(prisma, jwtSecret))
-  app.use('/api/exams', examsRouter(prisma, jwtSecret))
-  app.use('/api/syllabus', syllabusRouter(prisma, jwtSecret))
-  app.use('/api/assignments', assignmentsRouter(prisma, jwtSecret))
-  app.use('/api/online', onlineRouter(prisma, jwtSecret))
-  app.use('/api/attendance', attendanceRouter(prisma, jwtSecret))
-  app.use('/api/library', libraryRouter(prisma, jwtSecret))
-  app.use('/api/notifications', notificationsRouter(prisma, jwtSecret))
-  app.use('/api/institution-payments', institutionPaymentsRouter(prisma, jwtSecret))
-  app.use('/api/sms', smsRouter(prisma, jwtSecret))
-  app.use('/api/storage-requests', storageRequestsRouter(prisma, jwtSecret, storage))
+  app.use('/api/teachers', lazyRouter(() => import('./routes/teachers').then((m) => m.teacherRouter(prisma, jwtSecret))))
+  app.use('/api/students', lazyRouter(() => import('./routes/students').then((m) => m.studentRouter(prisma, jwtSecret))))
+  app.use('/api/departments', lazyRouter(() => import('./routes/departments').then((m) => m.departmentRouter(prisma, jwtSecret))))
+  app.use('/api/subjects', lazyRouter(() => import('./routes/subjects').then((m) => m.subjectRouter(prisma, jwtSecret))))
+  app.use('/api/designations', lazyRouter(() => import('./routes/designations').then((m) => m.designationRouter(prisma, jwtSecret))))
+  app.use('/api/notices', lazyRouter(() => import('./routes/notices').then((m) => m.noticeRouter(prisma, jwtSecret))))
+  app.use('/api/media', lazyRouter(() => import('./routes/media').then((m) => m.mediaRouter(prisma, jwtSecret, storage))))
+  app.use('/api/backup', lazyRouter(() => import('./routes/backup').then((m) => m.backupRouter(prisma, jwtSecret))))
+  app.use('/api/license', lazyRouter(() => import('./routes/license').then((m) => m.licenseRouter(licenseSecret))))
+  app.use('/api/classes', lazyRouter(() => import('./routes/classes').then((m) => m.classRouter(prisma, jwtSecret))))
+  app.use('/api/fees', lazyRouter(() => import('./routes/fees').then((m) => m.feesRouter(prisma, jwtSecret))))
+  app.use('/api/store', lazyRouter(() => import('./routes/store').then((m) => m.storeRouter(prisma, jwtSecret))))
+  app.use('/api/transport', lazyRouter(() => import('./routes/transport').then((m) => m.transportRouter(prisma, jwtSecret))))
+  app.use('/api/hostel', lazyRouter(() => import('./routes/hostel').then((m) => m.hostelRouter(prisma, jwtSecret))))
+  app.use('/api/others-income', lazyRouter(() => import('./routes/othersIncome').then((m) => m.othersIncomeRouter(prisma, jwtSecret))))
+  app.use('/api/expenses', lazyRouter(() => import('./routes/expenses').then((m) => m.expensesRouter(prisma, jwtSecret))))
+  app.use('/api/hr', lazyRouter(() => import('./routes/hr').then((m) => m.hrRouter(prisma, jwtSecret))))
+  app.use('/api/exams', lazyRouter(() => import('./routes/exams').then((m) => m.examsRouter(prisma, jwtSecret))))
+  app.use('/api/syllabus', lazyRouter(() => import('./routes/syllabus').then((m) => m.syllabusRouter(prisma, jwtSecret))))
+  app.use('/api/assignments', lazyRouter(() => import('./routes/assignments').then((m) => m.assignmentsRouter(prisma, jwtSecret))))
+  app.use('/api/online', lazyRouter(() => import('./routes/online').then((m) => m.onlineRouter(prisma, jwtSecret))))
+  app.use('/api/attendance', lazyRouter(() => import('./routes/attendance').then((m) => m.attendanceRouter(prisma, jwtSecret))))
+  app.use('/api/library', lazyRouter(() => import('./routes/library').then((m) => m.libraryRouter(prisma, jwtSecret))))
+  app.use('/api/notifications', lazyRouter(() => import('./routes/notifications').then((m) => m.notificationsRouter(prisma, jwtSecret))))
+  app.use('/api/institution-payments', lazyRouter(() => import('./routes/institutionPayments').then((m) => m.institutionPaymentsRouter(prisma, jwtSecret))))
+  app.use('/api/sms', lazyRouter(() => import('./routes/sms').then((m) => m.smsRouter(prisma, jwtSecret))))
+  app.use('/api/storage-requests', lazyRouter(() => import('./routes/storageRequests').then((m) => m.storageRequestsRouter(prisma, jwtSecret, storage))))
 
-  const sRouter = schoolRouter(prisma, jwtSecret, storage)
-  app.use('/api/schools', sRouter)
-  app.use('/api/institutions', sRouter)
-  app.use('/api/public/schools', sRouter)
-  app.use('/api/public/institutions', sRouter)
-  app.use('/api/superadmin/schools', sRouter)
-  app.use('/api/superadmin/institutions', sRouter)
+  const lazySchoolHandler = lazyRouter(() => import('./routes/schools').then((m) => m.schoolRouter(prisma, jwtSecret, storage)))
+  app.use('/api/schools', lazySchoolHandler)
+  app.use('/api/institutions', lazySchoolHandler)
+  app.use('/api/public/schools', lazySchoolHandler)
+  app.use('/api/public/institutions', lazySchoolHandler)
+  app.use('/api/superadmin/schools', lazySchoolHandler)
+  app.use('/api/superadmin/institutions', lazySchoolHandler)
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'Not found' })

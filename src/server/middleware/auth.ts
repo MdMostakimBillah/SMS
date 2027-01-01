@@ -27,10 +27,11 @@ export interface CookieOptionsInput {
 }
 
 export function buildCookieOptions(httpOnly: boolean, secure: boolean): CookieOptionsInput {
+  const allowCrossSite = secure && process.env.COOKIE_SAMESITE?.trim().toLowerCase() === 'none'
   return {
     httpOnly,
     secure,
-    sameSite: secure ? 'none' : 'lax',
+    sameSite: allowCrossSite ? 'none' : 'lax',
     path: '/',
     maxAge: SESSION_MAX_AGE_SECONDS * 1000,
   }

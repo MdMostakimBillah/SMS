@@ -95,8 +95,11 @@ export const StaffAvatar: React.FC<StaffAvatarProps> = React.memo(function Staff
       <img
         src={src}
         alt={alt || name || 'Staff'}
+        width={40}
+        height={40}
         className="w-full h-full object-cover"
         loading="lazy"
+        decoding="async"
         onError={() => setImgError(true)}
       />
     </div>

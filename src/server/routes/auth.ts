@@ -16,6 +16,7 @@ import {
 } from '../middleware/auth'
 import { requireRole } from '../middleware/rbac'
 import { requireTrustedOrigin } from '../middleware/origin'
+import { blockAutomatedBots, verifyTurnstileIfConfigured } from '../middleware/botProtection'
 import { audit, getAuditHistory } from '../audit'
 import type { MediaStorage } from '../storage'
 import { uploadBase64Media } from '../lib/media-helper'
@@ -594,8 +595,11 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
     }
   })
 
+  const botCheck = blockAutomatedBots()
+  const turnstileCheck = verifyTurnstileIfConfigured()
+
   /** Login — server-authoritative. Never reveals whether the account exists. */
-  router.post('/login', requireTrustedOrigin(corsOrigin), loginIpBurstLimiter, loginLimiter, async (req: Request, res: Response) => {
+  router.post('/login', botCheck, requireTrustedOrigin(corsOrigin), loginIpBurstLimiter, loginLimiter, turnstileCheck, async (req: Request, res: Response) => {
     try {
       const parsed = loginSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -1401,7 +1405,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
    * Institution Registration — creates a new School tenant and its primary
    * School Admin user atomically in the database.
    */
-  router.post('/register-institution', optionalAuth(prisma, jwtSecret), requireTrustedOrigin(corsOrigin), loginLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  router.post('/register-institution', botCheck, optionalAuth(prisma, jwtSecret), requireTrustedOrigin(corsOrigin), loginLimiter, turnstileCheck, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const parsed = registerInstitutionSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -2047,7 +2051,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
    * Send reset password OTP.
    * If isSuperAdmin is specified, verifies that the email matches SUPER_ADMIN_EMAIL from .env.
    */
-  router.post('/send-reset-otp', loginLimiter, async (req: Request, res: Response) => {
+  router.post('/send-reset-otp', botCheck, loginLimiter, turnstileCheck, async (req: Request, res: Response) => {
     try {
       const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : ''
       const isSuperAdmin = Boolean(req.body?.isSuperAdmin)
@@ -2218,7 +2222,7 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
    * Send login OTP for other mail services (Proton Mail, Outlook, Yahoo, custom domain)
    * or Super Admin verification resend (when a valid sa_verify token is supplied).
    */
-  router.post('/send-login-otp', requireTrustedOrigin(corsOrigin), loginLimiter, async (req: Request, res: Response) => {
+  router.post('/send-login-otp', botCheck, requireTrustedOrigin(corsOrigin), loginLimiter, turnstileCheck, async (req: Request, res: Response) => {
     try {
       const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : ''
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {

@@ -11,6 +11,7 @@ import { sanitizeHtml } from '@/lib/sanitize'
 import LinkExt from '@tiptap/extension-link'
 import ImageExt from '@tiptap/extension-image'
 import { useBn } from '@/hooks/useBn'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useWindowSize } from '@/hooks/useWindowSize'
 import { useMessageStore, type Message, type MessageRecipient, messageId, type MessageStatus } from '@/store/messageStore'
 import { useMessageTemplateStore } from '@/store/messageTemplateStore'
@@ -54,6 +55,7 @@ export default function MessagesPage() {
 
   const [activeTab, setActiveTab] = useState<'inbox' | 'sent' | 'outgoing' | 'templates'>('inbox')
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebouncedValue(search, 200)
   const [showCompose, setShowCompose] = useState(false)
   const [viewMessage, setViewMessage] = useState<Message | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
@@ -74,8 +76,8 @@ export default function MessagesPage() {
 
   const inboxMessages = useMemo(() => {
     let list = messages.filter((m) => m && m.senderId !== 'me')
-    if (search) {
-      const q = search.toLowerCase()
+    if (debouncedSearch) {
+      const q = debouncedSearch.toLowerCase()
       list = list.filter((m) =>
         (m.subject || '').toLowerCase().includes(q) ||
         (m.senderName || '').toLowerCase().includes(q) ||
@@ -83,12 +85,12 @@ export default function MessagesPage() {
       )
     }
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-  }, [messages, search])
+  }, [messages, debouncedSearch])
 
   const sentMessages = useMemo(() => {
     let list = messages.filter((m) => m && m.senderId === 'me')
-    if (search) {
-      const q = search.toLowerCase()
+    if (debouncedSearch) {
+      const q = debouncedSearch.toLowerCase()
       list = list.filter((m) =>
         (m.subject || '').toLowerCase().includes(q) ||
         (m.recipientName || '').toLowerCase().includes(q) ||
@@ -96,12 +98,12 @@ export default function MessagesPage() {
       )
     }
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-  }, [messages, search])
+  }, [messages, debouncedSearch])
 
   const outgoingMessages = useMemo(() => {
     let list = messages.filter((m) => m && m.senderId === 'me' && m.status !== 'delivered')
-    if (search) {
-      const q = search.toLowerCase()
+    if (debouncedSearch) {
+      const q = debouncedSearch.toLowerCase()
       list = list.filter((m) =>
         (m.subject || '').toLowerCase().includes(q) ||
         (m.recipientName || '').toLowerCase().includes(q) ||
@@ -109,7 +111,7 @@ export default function MessagesPage() {
       )
     }
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-  }, [messages, search])
+  }, [messages, debouncedSearch])
 
   const unreadCount = useMemo(() => messages.filter((m) => m && m.senderId !== 'me' && !m.read).length, [messages])
 

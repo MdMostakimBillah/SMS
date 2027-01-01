@@ -348,7 +348,7 @@ html {
 }
 
 body {
-  font-family: 'Inter', 'Noto Sans Bengali', 'Hind Siliguri', sans-serif;
+  font-family: var(--font-inter), var(--font-bengali), 'Inter', 'Noto Sans Bengali', 'Hind Siliguri', sans-serif;
   background: var(--bg-tertiary);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
@@ -357,7 +357,7 @@ body {
 }
 
 [data-lang="bn"] body {
-  font-family: 'Noto Sans Bengali', 'Hind Siliguri', sans-serif;
+  font-family: var(--font-bengali), 'Noto Sans Bengali', 'Hind Siliguri', sans-serif;
   font-weight: 500;
 }
 
@@ -366,10 +366,11 @@ body {
   font-family: 'Bengali Text';
   src: local('Noto Sans Bengali'), local('Hind Siliguri');
   unicode-range: U+0980-09FF, U+0964-0965, U+200C-200D, U+20B9;
+  font-display: swap;
 }
 
 .bn-text, [lang="bn"] {
-  font-family: 'Noto Sans Bengali', 'Hind Siliguri', sans-serif !important;
+  font-family: var(--font-bengali), 'Noto Sans Bengali', 'Hind Siliguri', sans-serif !important;
 }
 
 ::-webkit-scrollbar {

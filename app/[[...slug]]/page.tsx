@@ -1,9 +1,13 @@
-'use client'
+import ClientShellLoader from '../ClientShellLoader'
 
-import dynamic from 'next/dynamic'
+export const dynamic = 'force-static'
+export const revalidate = false
+export const dynamicParams = true
 
-const ClientShell = dynamic(() => import('../ClientShell'), { ssr: false })
+export function generateStaticParams() {
+  return [{ slug: [] }]
+}
 
 export default function CatchAllPage() {
-  return <ClientShell />
+  return <ClientShellLoader />
 }

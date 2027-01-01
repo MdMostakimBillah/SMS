@@ -8,8 +8,21 @@ export interface SendMailOptions {
 
 export type EmailTransportType = 'webhook' | 'brevo' | 'resend' | 'none'
 
+const PUBLIC_UNVERIFIED_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'icloud.com',
+  'proton.me',
+  'protonmail.com',
+])
+
 function getHttpsProviderConfig() {
   return {
+    preferredProvider: (process.env.EMAIL_PROVIDER || '').trim().toLowerCase(),
     webhookUrl: (process.env.EMAIL_WEBHOOK_URL || '').trim(),
     webhookSecret: (process.env.EMAIL_WEBHOOK_SECRET || '').trim(),
     brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
@@ -23,12 +36,41 @@ function getHttpsProviderConfig() {
   }
 }
 
-export function getActiveEmailTransport(): EmailTransportType {
+function getConfiguredTransports(): Array<'webhook' | 'brevo' | 'resend'> {
   const cfg = getHttpsProviderConfig()
-  if (cfg.webhookUrl) return 'webhook'
-  if (cfg.brevoApiKey) return 'brevo'
-  if (cfg.resendApiKey) return 'resend'
-  return 'none'
+  const available: Array<'webhook' | 'brevo' | 'resend'> = []
+  if (cfg.webhookUrl) available.push('webhook')
+  if (cfg.brevoApiKey) available.push('brevo')
+  if (cfg.resendApiKey) available.push('resend')
+
+  if (
+    cfg.preferredProvider === 'webhook' ||
+    cfg.preferredProvider === 'brevo' ||
+    cfg.preferredProvider === 'resend'
+  ) {
+    const idx = available.indexOf(cfg.preferredProvider)
+    if (idx > 0) {
+      available.splice(idx, 1)
+      available.unshift(cfg.preferredProvider)
+    }
+  }
+  return available
+}
+
+export function getActiveEmailTransport(): EmailTransportType {
+  return getConfiguredTransports()[0] ?? 'none'
+}
+
+export function resolveResendFromAddress(resendFrom: string, effectiveFrom: string): string {
+  if (resendFrom) return resendFrom
+  const parsed = parseSenderAddress(effectiveFrom)
+  const email = parsed.email.toLowerCase()
+  const at = email.lastIndexOf('@')
+  const domain = at >= 0 ? email.slice(at + 1) : ''
+  if (!domain || domain.endsWith('.local') || domain === 'yourdomain.com' || PUBLIC_UNVERIFIED_DOMAINS.has(domain)) {
+    return 'SOMONNOY <onboarding@resend.dev>'
+  }
+  return effectiveFrom
 }
 
 export function parseSenderAddress(rawFrom: string): { name: string; email: string } {
@@ -117,26 +159,37 @@ function renderSecurityEmailHtml(heading: string, bodyBlock: string, footer: str
   `
 }
 
+import { CircuitOpenError, getCircuitBreaker } from './circuitBreaker'
+
 async function postEmailJson(
   url: string,
   headers: Record<string, string>,
   payload: Record<string, unknown>,
   providerLabel: string
 ): Promise<{ sent: boolean; error?: string }> {
+  const breaker = getCircuitBreaker(`mailer:${providerLabel}`, { failureThreshold: 3, resetTimeoutMs: 30_000 })
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(10000),
-    })
-    if (res.ok) {
-      return { sent: true }
-    }
-    const errText = await res.text().catch(() => res.statusText)
-    console.error(`[mailer] ${providerLabel} HTTP ${res.status} error:`, errText.slice(0, 300))
-    return { sent: false, error: `${providerLabel} HTTP ${res.status}: ${errText.slice(0, 140)}` }
+    return await breaker.execute(
+      async () => {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(10000),
+        })
+        if (res.ok) {
+          return { sent: true }
+        }
+        const errText = await res.text().catch(() => res.statusText)
+        console.error(`[mailer] ${providerLabel} HTTP ${res.status} error:`, errText.slice(0, 300))
+        return { sent: false, error: `${providerLabel} HTTP ${res.status}: ${errText.slice(0, 140)}` }
+      },
+      { isFailureResult: (r) => !r.sent && Boolean(r.error?.includes('HTTP 5')) }
+    )
   } catch (err) {
+    if (err instanceof CircuitOpenError) {
+      return { sent: false, error: err.message }
+    }
     const msg = err instanceof Error ? err.message : String(err)
     console.error(`[mailer] ${providerLabel} request failed:`, msg)
     return { sent: false, error: `${providerLabel}: ${msg}` }
@@ -145,6 +198,14 @@ async function postEmailJson(
 
 async function sendViaHttpsProvider(mail: SendMailOptions): Promise<{ sent: boolean; error?: string }> {
   const cfg = getHttpsProviderConfig()
+  const transports = getConfiguredTransports()
+  if (transports.length === 0) {
+    return {
+      sent: false,
+      error: 'No HTTPS email transport configured (set BREVO_API_KEY, RESEND_API_KEY, or EMAIL_WEBHOOK_URL)',
+    }
+  }
+
   const toAddr = Array.isArray(mail.to) ? mail.to.map(String).join(', ') : String(mail.to || '')
   const subject = String(mail.subject || '')
   const text = String(mail.text || '')
@@ -152,57 +213,60 @@ async function sendViaHttpsProvider(mail: SendMailOptions): Promise<{ sent: bool
   const effectiveFrom = String(mail.from || cfg.defaultFrom)
   const sender = parseSenderAddress(effectiveFrom)
 
-  if (cfg.webhookUrl) {
-    return postEmailJson(
-      cfg.webhookUrl,
-      cfg.webhookSecret ? { 'x-webhook-secret': cfg.webhookSecret } : {},
-      {
-        to: toAddr,
-        subject,
-        text,
-        html,
-        from: effectiveFrom,
-        ...(cfg.webhookSecret ? { secret: cfg.webhookSecret } : {}),
-      },
-      'EMAIL_WEBHOOK'
-    )
-  }
+  let lastError: string | undefined
 
-  if (cfg.brevoApiKey) {
-    return postEmailJson(
-      'https://api.brevo.com/v3/smtp/email',
-      { 'api-key': cfg.brevoApiKey, Accept: 'application/json' },
-      {
-        sender: { name: sender.name, email: sender.email },
-        to: [{ email: toAddr }],
-        subject,
-        htmlContent: html,
-        textContent: text,
-      },
-      'Brevo'
-    )
-  }
+  for (const transport of transports) {
+    let result: { sent: boolean; error?: string }
+    if (transport === 'webhook') {
+      result = await postEmailJson(
+        cfg.webhookUrl,
+        cfg.webhookSecret ? { 'x-webhook-secret': cfg.webhookSecret } : {},
+        {
+          to: toAddr,
+          subject,
+          text,
+          html,
+          from: effectiveFrom,
+          ...(cfg.webhookSecret ? { secret: cfg.webhookSecret } : {}),
+        },
+        'EMAIL_WEBHOOK'
+      )
+    } else if (transport === 'brevo') {
+      result = await postEmailJson(
+        'https://api.brevo.com/v3/smtp/email',
+        { 'api-key': cfg.brevoApiKey, Accept: 'application/json' },
+        {
+          sender: { name: sender.name, email: sender.email },
+          to: [{ email: toAddr }],
+          subject,
+          htmlContent: html,
+          textContent: text,
+        },
+        'Brevo'
+      )
+    } else {
+      const resendSender = resolveResendFromAddress(cfg.resendFrom, effectiveFrom)
+      result = await postEmailJson(
+        'https://api.resend.com/emails',
+        { Authorization: `Bearer ${cfg.resendApiKey}` },
+        {
+          from: resendSender,
+          to: [toAddr],
+          subject,
+          html,
+          text,
+        },
+        'Resend'
+      )
+    }
 
-  if (cfg.resendApiKey) {
-    const resendSender =
-      cfg.resendFrom || (sender.email.endsWith('.local') ? 'SOMONNOY <onboarding@resend.dev>' : effectiveFrom)
-    return postEmailJson(
-      'https://api.resend.com/emails',
-      { Authorization: `Bearer ${cfg.resendApiKey}` },
-      {
-        from: resendSender,
-        to: [toAddr],
-        subject,
-        html,
-        text,
-      },
-      'Resend'
-    )
+    if (result.sent) return result
+    lastError = result.error
   }
 
   return {
     sent: false,
-    error: 'No HTTPS email transport configured (set BREVO_API_KEY, RESEND_API_KEY, or EMAIL_WEBHOOK_URL)',
+    error: lastError || 'Email delivery failed',
   }
 }
 

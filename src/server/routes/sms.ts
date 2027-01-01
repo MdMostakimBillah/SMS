@@ -530,29 +530,54 @@ export function smsRouter(prisma: PrismaClient, jwtSecret: string, options?: Sms
 
           const baseShare = mode === 'per_school' ? amount : Math.floor(amount / schools.length)
           const remainder = mode === 'split_total' ? amount % schools.length : 0
+          const allocNote = note || `Bulk distribution across ${schools.length} institutions`
+          const allocatedBy = req.userId || 'super_admin'
 
-          const allocations = []
-          for (let i = 0; i < schools.length; i++) {
+          const highIds: string[] = []
+          const baseIds: string[] = []
+          const allocInputs = schools.map((s, i) => {
             const share = baseShare + (i < remainder ? 1 : 0)
-            const s = schools[i]
-            await tx.school.update({
-              where: { id: s.id },
+            if (i < remainder) highIds.push(s.id)
+            else baseIds.push(s.id)
+            return {
+              schoolId: s.id,
+              schoolName: s.name,
+              amount: share,
+              type: 'credit' as const,
+              note: allocNote,
+              allocatedBy,
+            }
+          })
+
+          if (highIds.length > 0) {
+            await tx.school.updateMany({
+              where: { id: { in: highIds } },
               data: {
-                smsAllocated: { increment: share },
-                smsBalance: { increment: share },
+                smsAllocated: { increment: baseShare + 1 },
+                smsBalance: { increment: baseShare + 1 },
               },
             })
-            const alloc = await tx.smsAllocation.create({
+          }
+          if (baseIds.length > 0) {
+            await tx.school.updateMany({
+              where: { id: { in: baseIds } },
               data: {
-                schoolId: s.id,
-                schoolName: s.name,
-                amount: share,
-                type: 'credit',
-                note: note || `Bulk distribution across ${schools.length} institutions`,
-                allocatedBy: req.userId || 'super_admin',
+                smsAllocated: { increment: baseShare },
+                smsBalance: { increment: baseShare },
               },
             })
-            allocations.push(alloc)
+          }
+
+          let allocations: any[] = []
+          if (typeof tx.smsAllocation.createManyAndReturn === 'function') {
+            allocations = await tx.smsAllocation.createManyAndReturn({ data: allocInputs })
+          } else if (typeof tx.smsAllocation.createMany === 'function') {
+            await tx.smsAllocation.createMany({ data: allocInputs })
+            allocations = allocInputs
+          } else {
+            allocations = await Promise.all(
+              allocInputs.map((data) => tx.smsAllocation.create({ data }))
+            )
           }
 
           return {
@@ -651,31 +676,33 @@ export function smsRouter(prisma: PrismaClient, jwtSecret: string, options?: Sms
         const seg = calculateSmsSegments(message)
         let sentCount = 0
         let failedCount = 0
-        const createdLogs = []
+        const logInputs = []
 
         for (const t of targets) {
           const result = await sendThroughBdProvider({ phone: t.phone, message, config: cfg }, fetchImpl)
           if (result.success) sentCount++
           else failedCount++
 
-          const log = await prisma.smsDispatchLog.create({
-            data: {
-              schoolId: t.schoolId,
-              schoolName: t.schoolName,
-              phone: t.phone,
-              message,
-              triggerType,
-              provider: cfg.providerName,
-              providerMessageId: result.providerMessageId || null,
-              segments: result.success ? seg.segments : 0,
-              status: result.status,
-              providerResponse: result.providerResponse || null,
-              error: result.error || null,
-              sentBy: req.userId || null,
-            },
+          logInputs.push({
+            schoolId: t.schoolId,
+            schoolName: t.schoolName,
+            phone: t.phone,
+            message,
+            triggerType,
+            provider: cfg.providerName,
+            providerMessageId: result.providerMessageId || null,
+            segments: result.success ? seg.segments : 0,
+            status: result.status,
+            providerResponse: result.providerResponse || null,
+            error: result.error || null,
+            sentBy: req.userId || null,
           })
-          createdLogs.push(log)
         }
+
+        const createdLogs =
+          typeof prisma.smsDispatchLog.createManyAndReturn === 'function'
+            ? await prisma.smsDispatchLog.createManyAndReturn({ data: logInputs })
+            : await Promise.all(logInputs.map((data) => prisma.smsDispatchLog.create({ data })))
 
         const masterPool = await computeMasterPoolStats(prisma)
         res.status(sentCount > 0 ? 200 : 502).json({
@@ -812,7 +839,7 @@ export function smsRouter(prisma: PrismaClient, jwtSecret: string, options?: Sms
 
     let sentCount = 0
     let failedCount = 0
-    const logs = []
+    const logInputs = []
 
     for (const phone of validPhones) {
       const outcome = await sendThroughBdProvider({ phone, message, config: cfg }, fetchImpl)
@@ -820,34 +847,39 @@ export function smsRouter(prisma: PrismaClient, jwtSecret: string, options?: Sms
         sentCount++
       } else {
         failedCount++
-        // Refund segments atomically for failed delivery attempt
-        await prisma.school.update({
-          where: { id: school.id },
-          data: {
-            smsUsed: { decrement: seg.segments },
-            smsBalance: { increment: seg.segments },
-          },
-        })
       }
 
-      const log = await prisma.smsDispatchLog.create({
+      logInputs.push({
+        schoolId: school.id,
+        schoolName: school.name,
+        phone,
+        message,
+        triggerType,
+        provider: cfg.providerName,
+        providerMessageId: outcome.providerMessageId || null,
+        segments: outcome.success ? seg.segments : 0,
+        status: outcome.status,
+        providerResponse: outcome.providerResponse || null,
+        error: outcome.error || null,
+        sentBy: req.userId || null,
+      })
+    }
+
+    if (failedCount > 0) {
+      const refundSegments = failedCount * seg.segments
+      await prisma.school.update({
+        where: { id: school.id },
         data: {
-          schoolId: school.id,
-          schoolName: school.name,
-          phone,
-          message,
-          triggerType,
-          provider: cfg.providerName,
-          providerMessageId: outcome.providerMessageId || null,
-          segments: outcome.success ? seg.segments : 0,
-          status: outcome.status,
-          providerResponse: outcome.providerResponse || null,
-          error: outcome.error || null,
-          sentBy: req.userId || null,
+          smsUsed: { decrement: refundSegments },
+          smsBalance: { increment: refundSegments },
         },
       })
-      logs.push(log)
     }
+
+    const logs =
+      typeof prisma.smsDispatchLog.createManyAndReturn === 'function'
+        ? await prisma.smsDispatchLog.createManyAndReturn({ data: logInputs })
+        : await Promise.all(logInputs.map((data) => prisma.smsDispatchLog.create({ data })))
 
     const freshSchool = await prisma.school.findUnique({
       where: { id: school.id },

@@ -530,6 +530,30 @@ function onStateMutated(get: () => NoticeState) {
   void flushVaultWrites()
 }
 
+function shouldRollbackOptimistic(err: any): boolean {
+  return typeof err?.status === 'number' && err.status >= 400 && err.status !== 401
+}
+
+function rollbackNoticeState(
+  set: (partial: Partial<NoticeState>) => void,
+  get: () => NoticeState,
+  prev: { notices?: Notice[]; categories?: string[] },
+  err: any,
+  fallbackMsg: string
+) {
+  const message = err?.message || fallbackMsg
+  if (shouldRollbackOptimistic(err)) {
+    set({
+      ...(prev.notices ? { notices: prev.notices } : {}),
+      ...(prev.categories ? { categories: prev.categories } : {}),
+      syncError: message,
+    })
+    onStateMutated(get)
+  } else {
+    set({ syncError: message })
+  }
+}
+
 export const useNoticeStore = create<NoticeState>()(
   persist(
     (set, get) => ({
@@ -662,7 +686,8 @@ export const useNoticeStore = create<NoticeState>()(
           expiresAt: input.expiresAt || '',
         }
 
-        set((state) => ({ notices: [fullNotice, ...state.notices] }))
+        const prevNotices = get().notices
+        set((state) => ({ notices: [fullNotice, ...state.notices], syncError: null }))
         onStateMutated(get)
 
         if (!isLocalComputerMode()) {
@@ -676,16 +701,19 @@ export const useNoticeStore = create<NoticeState>()(
               onStateMutated(get)
               return updated
             }
-          } catch (err) {
+          } catch (err: any) {
             console.warn('[NoticeStore] Failed to save notice to server:', err)
+            rollbackNoticeState(set, get, { notices: prevNotices }, err, 'Failed to save notice')
           }
         }
         return fullNotice
       },
 
       updateNotice: async (id, data) => {
+        const prevNotices = get().notices
         set((state) => ({
           notices: state.notices.map((n) => (n.id === id ? { ...n, ...data } : n)),
+          syncError: null,
         }))
         onStateMutated(get)
 
@@ -695,57 +723,66 @@ export const useNoticeStore = create<NoticeState>()(
             if (current) {
               await noticesApi.update(id, noticeToApiInput(current))
             }
-          } catch (err) {
+          } catch (err: any) {
             console.warn('[NoticeStore] Failed to update notice on server:', err)
+            rollbackNoticeState(set, get, { notices: prevNotices }, err, 'Failed to update notice')
           }
         }
       },
 
       deleteNotice: async (id) => {
-        set((state) => ({ notices: state.notices.filter((n) => n.id !== id) }))
+        const prevNotices = get().notices
+        set((state) => ({ notices: state.notices.filter((n) => n.id !== id), syncError: null }))
         onStateMutated(get)
 
         if (!isLocalComputerMode()) {
           try {
             await noticesApi.remove(id)
-          } catch (err) {
+          } catch (err: any) {
             console.warn('[NoticeStore] Failed to delete notice on server:', err)
+            rollbackNoticeState(set, get, { notices: prevNotices }, err, 'Failed to delete notice')
           }
         }
       },
 
       togglePin: async (id) => {
-        const current = get().notices.find((n) => n.id === id)
+        const prevNotices = get().notices
+        const current = prevNotices.find((n) => n.id === id)
         if (!current) return
         const newPinned = !current.pinned
         set((state) => ({
           notices: state.notices.map((n) => (n.id === id ? { ...n, pinned: newPinned } : n)),
+          syncError: null,
         }))
         onStateMutated(get)
 
         if (!isLocalComputerMode()) {
           try {
             await noticesApi.update(id, { pinned: newPinned })
-          } catch (err) {
+          } catch (err: any) {
             console.warn('[NoticeStore] Failed to toggle pin on server:', err)
+            rollbackNoticeState(set, get, { notices: prevNotices }, err, 'Failed to update pin status')
           }
         }
       },
 
       toggleActive: async (id) => {
-        const current = get().notices.find((n) => n.id === id)
+        const prevNotices = get().notices
+        const current = prevNotices.find((n) => n.id === id)
         if (!current) return
         const newActive = !current.isActive
         set((state) => ({
           notices: state.notices.map((n) => (n.id === id ? { ...n, isActive: newActive } : n)),
+          syncError: null,
         }))
         onStateMutated(get)
 
         if (!isLocalComputerMode()) {
           try {
             await noticesApi.update(id, { isActive: newActive })
-          } catch (err) {
+          } catch (err: any) {
             console.warn('[NoticeStore] Failed to toggle active on server:', err)
+            rollbackNoticeState(set, get, { notices: prevNotices }, err, 'Failed to update notice status')
           }
         }
       },
@@ -753,32 +790,39 @@ export const useNoticeStore = create<NoticeState>()(
       addCategory: async (name) => {
         const trimmed = name.trim()
         if (!trimmed) return
+        const prevCategories = get().categories
         set((state) => ({
           categories: state.categories.includes(trimmed) ? state.categories : [...state.categories, trimmed],
+          syncError: null,
         }))
         onStateMutated(get)
 
         if (!isLocalComputerMode()) {
           try {
             await noticesApi.addCategory(trimmed)
-          } catch (err) {
+          } catch (err: any) {
             console.warn('[NoticeStore] Failed to add category on server:', err)
+            rollbackNoticeState(set, get, { categories: prevCategories }, err, 'Failed to add category')
           }
         }
       },
 
       removeCategory: async (name) => {
+        const prevCategories = get().categories
+        const prevNotices = get().notices
         set((state) => ({
           categories: state.categories.filter((c) => c !== name),
           notices: state.notices.map((n) => (n.category === name ? { ...n, category: 'General' } : n)),
+          syncError: null,
         }))
         onStateMutated(get)
 
         if (!isLocalComputerMode()) {
           try {
             await noticesApi.removeCategory(name)
-          } catch (err) {
+          } catch (err: any) {
             console.warn('[NoticeStore] Failed to remove category on server:', err)
+            rollbackNoticeState(set, get, { categories: prevCategories, notices: prevNotices }, err, 'Failed to remove category')
           }
         }
       },

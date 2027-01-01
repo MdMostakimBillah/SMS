@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { sealSecret, unsealSecret } from './secretCrypto'
+import { CircuitOpenError, getCircuitBreaker } from './circuitBreaker'
 
 export type BdSmsProviderType =
   | 'bulksmsbd'
@@ -282,6 +283,37 @@ export type FetchLike = typeof fetch
  * Fails closed when disabled or missing API credentials — never spoofs delivery.
  */
 export async function sendThroughBdProvider(
+  params: { phone: string; message: string; config: StoredSmsGatewayConfig },
+  fetchImpl: FetchLike = fetch
+): Promise<DispatchOutcome> {
+  if (fetchImpl !== fetch) {
+    return sendThroughBdProviderUncached(params, fetchImpl)
+  }
+  const breaker = getCircuitBreaker(`sms:${params.config.providerType}`, {
+    failureThreshold: 3,
+    resetTimeoutMs: 30_000,
+  })
+  try {
+    return await breaker.execute(
+      () => sendThroughBdProviderUncached(params, fetchImpl),
+      {
+        isFailureResult: (o) =>
+          !o.success && Boolean(o.error && /HTTP 5\d\d|timed out|request failed/i.test(o.error)),
+      }
+    )
+  } catch (err) {
+    if (err instanceof CircuitOpenError) {
+      return {
+        success: false,
+        status: 'failed',
+        error: `SMS gateway (${params.config.providerName}) temporarily paused due to repeated failures`,
+      }
+    }
+    throw err
+  }
+}
+
+async function sendThroughBdProviderUncached(
   params: { phone: string; message: string; config: StoredSmsGatewayConfig },
   fetchImpl: FetchLike = fetch
 ): Promise<DispatchOutcome> {

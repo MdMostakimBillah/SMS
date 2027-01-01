@@ -181,8 +181,8 @@ export async function syncAllAccountsToNeonAuth(
     const schools = await prisma.school.findMany({
       select: { id: true, name: true, domain: true, logo: true, createdAt: true },
     })
-    for (const s of schools) {
-      await syncSchoolToNeonAuth(s, pool)
+    for (let i = 0; i < schools.length; i += 5) {
+      await Promise.all(schools.slice(i, i + 5).map((s) => syncSchoolToNeonAuth(s, pool)))
     }
 
     const users = await prisma.user.findMany({
@@ -200,8 +200,8 @@ export async function syncAllAccountsToNeonAuth(
         updatedAt: true,
       },
     })
-    for (const u of users) {
-      await syncUserToNeonAuth(u, pool)
+    for (let i = 0; i < users.length; i += 5) {
+      await Promise.all(users.slice(i, i + 5).map((u) => syncUserToNeonAuth(u, pool)))
     }
     await prisma.systemConfig
       ?.upsert?.({
@@ -283,10 +283,11 @@ export async function issueBetterAuthSession(
       const signedCookieValue = `${baSession.token}.${signature}`
       const attrs = ctx.authCookies.sessionToken.attributes
       const isSecure = process.env.COOKIE_SECURE !== 'false'
+      const allowCrossSite = isSecure && process.env.COOKIE_SAMESITE?.trim().toLowerCase() === 'none'
       res.cookie(ctx.authCookies.sessionToken.name, signedCookieValue, {
         httpOnly: true,
         secure: isSecure,
-        sameSite: isSecure ? 'none' : 'lax',
+        sameSite: allowCrossSite ? 'none' : 'lax',
         path: attrs.path || '/',
         maxAge: (ctx.sessionConfig.expiresIn || 60 * 60 * 24 * 7) * 1000,
       })

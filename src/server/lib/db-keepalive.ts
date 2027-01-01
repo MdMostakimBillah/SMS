@@ -60,11 +60,14 @@ export function getHourInTimeZone(date: Date, timeZone: string): number {
   return date.getUTCHours()
 }
 
+import { CircuitBreaker } from './circuitBreaker'
+
 export class DbKeepAlive {
   private timer: ReturnType<typeof setInterval> | null = null
   private lastActivityTimestamp = Date.now()
   private isPinging = false
   private consecutiveFailures = 0
+  private readonly breaker = new CircuitBreaker('db-keepalive', { failureThreshold: 3, resetTimeoutMs: 60_000 })
   private readonly intervalMs: number
   private readonly idleThresholdMs: number
   private readonly timeoutMs: number
@@ -146,9 +149,12 @@ export class DbKeepAlive {
 
   public async tick(now: Date = new Date()): Promise<void> {
     if (!this.isWithinActiveWindow(now)) return
+    if (this.breaker.getState(now.getTime()) === 'open') return
     const idleMs = now.getTime() - this.lastActivityTimestamp
     if (idleMs < this.idleThresholdMs) return
-    await this.ping()
+    const res = await this.ping()
+    if (res.ok) this.breaker.recordSuccess()
+    else this.breaker.recordFailure(now.getTime())
   }
 
   public async ping(): Promise<PingResult> {

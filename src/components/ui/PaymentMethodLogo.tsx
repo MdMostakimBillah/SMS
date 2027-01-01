@@ -2,9 +2,9 @@ import React from 'react'
 import type { PaymentMethodType } from '@/store/institutionPaymentStore'
 
 import bkashLogo from '@/assets/gateways/bkash.svg'
-import nagadLogo from '@/assets/gateways/nagad.png'
-import rocketLogo from '@/assets/gateways/rocket.png'
-import upayLogo from '@/assets/gateways/upay.png'
+import nagadLogo from '@/assets/gateways/nagad.webp'
+import rocketLogo from '@/assets/gateways/rocket.webp'
+import upayLogo from '@/assets/gateways/upay.webp'
 import bankLogo from '@/assets/gateways/bank.svg'
 
 export interface PaymentMethodLogoProps {
@@ -84,9 +84,12 @@ export const PaymentMethodLogo: React.FC<PaymentMethodLogoProps> = ({
       <img
         src={info.src}
         alt={info.name}
+        width={dim.width}
+        height={dim.height}
         className={`max-w-full max-h-full w-auto h-auto object-contain block select-none ${className}`}
         style={{ maxHeight: `${dim.height}px` }}
         loading="lazy"
+        decoding="async"
       />
     )
   }
@@ -108,6 +111,10 @@ export const PaymentMethodLogo: React.FC<PaymentMethodLogoProps> = ({
           <img
             src={info.src}
             alt={info.name}
+            width={dim.height + 4}
+            height={dim.height}
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-contain"
           />
         </div>
@@ -125,6 +132,10 @@ export const PaymentMethodLogo: React.FC<PaymentMethodLogoProps> = ({
         <img
           src={info.src}
           alt={info.name}
+          width={dim.width}
+          height={dim.height}
+          loading="lazy"
+          decoding="async"
           className="max-h-full max-w-full object-contain"
         />
       </div>
@@ -143,6 +154,10 @@ export const PaymentMethodLogo: React.FC<PaymentMethodLogoProps> = ({
       <img
         src={info.src}
         alt={info.name}
+        width={dim.width}
+        height={dim.height}
+        loading="lazy"
+        decoding="async"
         className="max-h-full max-w-full object-contain select-none"
       />
     </div>
