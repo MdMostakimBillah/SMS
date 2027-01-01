@@ -29,9 +29,14 @@ function getHttpsProviderConfig() {
     resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
     resendFrom: (process.env.RESEND_FROM || '').trim(),
     defaultFrom: (
+      process.env.BREVO_FROM ||
       process.env.SMTP_FROM ||
       process.env.EMAIL_FROM ||
-      (process.env.SMTP_USER ? `SOMONNOY <${process.env.SMTP_USER.trim()}>` : 'SOMONNOY Security <noreply@edutech.local>')
+      (process.env.SMTP_USER
+        ? `SOMONNOY <${process.env.SMTP_USER.trim()}>`
+        : process.env.SUPER_ADMIN_EMAIL?.trim()
+          ? `SOMONNOY <${process.env.SUPER_ADMIN_EMAIL.trim()}>`
+          : 'SOMONNOY Security <noreply@edutech.local>')
     ).trim(),
   }
 }
@@ -213,7 +218,7 @@ async function sendViaHttpsProvider(mail: SendMailOptions): Promise<{ sent: bool
   const effectiveFrom = String(mail.from || cfg.defaultFrom)
   const sender = parseSenderAddress(effectiveFrom)
 
-  let lastError: string | undefined
+  const errors: string[] = []
 
   for (const transport of transports) {
     let result: { sent: boolean; error?: string }
@@ -261,12 +266,12 @@ async function sendViaHttpsProvider(mail: SendMailOptions): Promise<{ sent: bool
     }
 
     if (result.sent) return result
-    lastError = result.error
+    if (result.error) errors.push(result.error)
   }
 
   return {
     sent: false,
-    error: lastError || 'Email delivery failed',
+    error: errors.join(' | ') || 'Email delivery failed',
   }
 }
 

@@ -19,6 +19,7 @@ describe('mailer HTTPS (port 443) transports & sender parsing', () => {
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     RESEND_FROM: process.env.RESEND_FROM,
     SMTP_FROM: process.env.SMTP_FROM,
+    SUPER_ADMIN_EMAIL: process.env.SUPER_ADMIN_EMAIL,
   }
   const origFetch = globalThis.fetch
 
@@ -31,6 +32,7 @@ describe('mailer HTTPS (port 443) transports & sender parsing', () => {
     delete process.env.RESEND_API_KEY
     delete process.env.RESEND_FROM
     delete process.env.SMTP_FROM
+    delete process.env.SUPER_ADMIN_EMAIL
   })
 
   afterEach(() => {
@@ -130,5 +132,23 @@ describe('mailer HTTPS (port 443) transports & sender parsing', () => {
     expect(res).toEqual({ sent: true })
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls[1][0]).toBe('https://api.resend.com/emails')
+  })
+
+  it('uses SUPER_ADMIN_EMAIL as sender fallback for Brevo and preserves all provider errors when all fail', async () => {
+    process.env.BREVO_API_KEY = 'xkeysib-bad'
+    process.env.RESEND_API_KEY = 're_bad'
+    process.env.SUPER_ADMIN_EMAIL = 'owner@gmail.com'
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('Unrecognized IP', { status: 401 }))
+      .mockResolvedValueOnce(new Response('Forbidden', { status: 403 }))
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const res = await sendOtpEmailDetailed('other@gmail.com', '123456', 'registration')
+    expect(res.sent).toBe(false)
+    expect(res.error).toContain('Brevo HTTP 401')
+    expect(res.error).toContain('Resend HTTP 403')
+    expect(fetchMock.mock.calls[0][1]?.body).toContain('owner@gmail.com')
   })
 })
