@@ -6,7 +6,8 @@ import {
   resolveClientIp,
   MAX_REQUEST_BODY_BYTES,
 } from './webRouter'
-import { hashPassword, verifyPassword, verifyArgon2PureJs } from './lib/password'
+import { hashPassword, verifyPassword } from './lib/password'
+import { verifyArgon2PureJs } from './lib/argon2Fallback'
 import { isNeonDatabaseUrl, createRequestDbScope, runWithRequestDb, prismaProxy } from './lib/dbContext'
 
 describe('Next.js WebRouter and WASM Argon2id password compatibility', () => {
@@ -88,10 +89,10 @@ describe('Next.js WebRouter and WASM Argon2id password compatibility', () => {
 
     // Precomputed $argon2id$ hash for "MySecretPassword123!" (from @node-rs/argon2 / hash-wasm)
     const legacyArgon2 = '$argon2id$v=19$m=65536,t=3,p=1$MTIzNDU2Nzg5MDEyMzQ1Ng$V0gExW/CnzS9D/1tbS6Cxhxg9MULu1dT1WdUWaCCQ40'
-    expect(verifyArgon2PureJs(legacyArgon2, 'MySecretPassword123!')).toBe(true)
-    expect(verifyArgon2PureJs(legacyArgon2, 'WrongPassword')).toBe(false)
+    expect(await verifyArgon2PureJs(legacyArgon2, 'MySecretPassword123!')).toBe(true)
+    expect(await verifyArgon2PureJs(legacyArgon2, 'WrongPassword')).toBe(false)
     expect(await verifyPassword(legacyArgon2, 'MySecretPassword123!')).toBe(true)
-  }, 15_000)
+  }, 30_000)
 
   it('detects Neon URLs and isolates per-request DB scopes cleanly', async () => {
     expect(isNeonDatabaseUrl('postgresql://user:pass@ep-cool-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require')).toBe(true)

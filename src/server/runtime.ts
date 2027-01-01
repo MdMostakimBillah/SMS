@@ -2,11 +2,7 @@ import type { PrismaClient } from '@prisma/client'
 import { createApp } from './app'
 import { handleAppRequest, type AppRouter } from './webRouter'
 import { createStorageFromEnv } from './storage'
-import { ensureDatabaseSchema } from './lib/ensure-schema'
 import { DbKeepAlive } from './lib/db-keepalive'
-import { syncAllAccountsToNeonAuth } from './lib/neonAuthSync'
-import { ensureSuperAdmin, ensureSuperAdminPlatformSchool } from './lib/ensureSuperAdmin'
-import { readEnvLoginPath } from './lib/envLoginPathSync'
 import {
   authPoolProxy,
   createPoolForUrl,
@@ -58,6 +54,15 @@ async function runIsolatedBootstrap(databaseUrl: string): Promise<void> {
   const bootstrapScope = createRequestDbScope(databaseUrl)
   try {
     await runWithRequestDb(bootstrapScope, async () => {
+      const [
+        { ensureDatabaseSchema },
+        { ensureSuperAdmin, ensureSuperAdminPlatformSchool },
+        { syncAllAccountsToNeonAuth },
+      ] = await Promise.all([
+        import('./lib/ensure-schema'),
+        import('./lib/ensureSuperAdmin'),
+        import('./lib/neonAuthSync'),
+      ])
       const prisma = bootstrapScope.getPrisma()
       await ensureDatabaseSchema(prisma)
       await ensureSuperAdminPlatformSchool(prisma)
@@ -78,7 +83,8 @@ async function initApiRouter(): Promise<AppRouter> {
     process.env.DISABLE_ENV_FILE_SYNC = 'true'
   }
 
-  if (!process.env.VITE_LOGIN_PATH && !process.env.SUPER_ADMIN_LOGIN_PATH) {
+  if (!process.env.VITE_LOGIN_PATH && !process.env.SUPER_ADMIN_LOGIN_PATH && !isCloudflareWorkerRuntime()) {
+    const { readEnvLoginPath } = await import('./lib/envLoginPathSync')
     const rootEnvPath = await readEnvLoginPath().catch(() => null)
     if (rootEnvPath) {
       process.env.VITE_LOGIN_PATH = `/${rootEnvPath}`

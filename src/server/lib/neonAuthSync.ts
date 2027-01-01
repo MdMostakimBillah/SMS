@@ -3,6 +3,7 @@ import type { AppRequest, AppResponse } from '../webRouter'
 import type { PrismaClient } from '@prisma/client'
 import type { Pool } from 'pg'
 import { authPoolProxy as authPool, scheduleBackgroundTask } from './dbContext'
+import { fastGetSystemConfigValue, isRuntimePrismaProxy } from './fastAuthQueries'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -321,9 +322,11 @@ export async function getSuperAdminLockout(
   let state: SuperAdminLockoutState | undefined = memLockoutCache.get(key)
 
   try {
-    const row = await prisma.systemConfig?.findUnique?.({ where: { key } })
-    if (row?.value) {
-      const parsed = JSON.parse(row.value) as Partial<SuperAdminLockoutState>
+    const rawValue = isRuntimePrismaProxy(prisma)
+      ? await fastGetSystemConfigValue(key)
+      : (await prisma.systemConfig?.findUnique?.({ where: { key } }))?.value
+    if (rawValue) {
+      const parsed = JSON.parse(rawValue) as Partial<SuperAdminLockoutState>
       state = {
         failedAttempts: Number(parsed.failedAttempts || 0),
         lockedUntil: Number(parsed.lockedUntil || 0),
@@ -360,11 +363,20 @@ export async function recordSuperAdminFailure(
   memLockoutCache.set(key, next)
 
   try {
-    await prisma.systemConfig?.upsert?.({
-      where: { key },
-      create: { key, value: JSON.stringify(next) },
-      update: { value: JSON.stringify(next) },
-    })
+    if (isRuntimePrismaProxy(prisma)) {
+      await authPool.query(
+        `INSERT INTO system_config (key, value, updated_at)
+         VALUES ($1, $2, NOW())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+        [key, JSON.stringify(next)]
+      )
+    } else {
+      await prisma.systemConfig?.upsert?.({
+        where: { key },
+        create: { key, value: JSON.stringify(next) },
+        update: { value: JSON.stringify(next) },
+      })
+    }
   } catch {
     // memory cache preserves lockout in minimal unit-test mocks
   }
@@ -380,7 +392,11 @@ export async function clearSuperAdminLockout(prisma: PrismaClient, email: string
   const key = `sa_lockout:${email.trim().toLowerCase()}`
   memLockoutCache.delete(key)
   try {
-    await prisma.systemConfig?.deleteMany?.({ where: { key } })
+    if (isRuntimePrismaProxy(prisma)) {
+      await authPool.query(`DELETE FROM system_config WHERE key = $1`, [key])
+    } else {
+      await prisma.systemConfig?.deleteMany?.({ where: { key } })
+    }
   } catch {
     // ignore in minimal unit-test mocks
   }

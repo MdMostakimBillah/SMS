@@ -6,9 +6,15 @@ import { requireRole } from '../middleware/rbac'
 import type { MediaStorage } from '../storage'
 import { uploadBase64Media, deletePreviousMedia, MediaUploadError } from '../lib/media-helper'
 import { audit } from '../audit'
-import { authPool } from '../lib/better-auth'
+import { authPoolProxy as authPool } from '../lib/dbContext'
 import { syncSchoolToNeonAuth } from '../lib/neonAuthSync'
 import { isDatabaseConnectivityError } from '../lib/ensureSuperAdmin'
+import {
+  fastCheckSubdomainAvailable,
+  fastGetSystemConfigValue,
+  fastResolvePublicSchool,
+  isRuntimePrismaProxy,
+} from '../lib/fastAuthQueries'
 
 const updateBookmarksSchema = z.object({
   bookmarks: z.array(z.string().trim().min(1).max(300)).max(300),
@@ -180,7 +186,13 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
    */
   router.get('/public/:slug', async (req: Request, res: Response) => {
     try {
-      const school = await resolvePublicSchool(req.params.slug)
+      const rawSlug = req.params.slug
+      const str = Array.isArray(rawSlug) ? rawSlug[0] : rawSlug
+      const slug = typeof str === 'string' ? str.trim().toLowerCase() : ''
+      const school =
+        slug && isRuntimePrismaProxy(prisma)
+          ? await fastResolvePublicSchool(slug)
+          : await resolvePublicSchool(req.params.slug)
       if (!school) {
         return res.status(404).json({ error: 'Institution not found', school: null })
       }
@@ -202,11 +214,10 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
       if (!slug || slug.length < 2) {
         return res.status(400).json({ available: false, error: 'Subdomain must be at least 2 characters' })
       }
-      const existing = await prisma.school.findFirst({
-        where: { domain: slug },
-        select: { id: true },
-      })
-      res.json({ available: !existing })
+      const available = isRuntimePrismaProxy(prisma)
+        ? await fastCheckSubdomainAvailable(slug)
+        : !(await prisma.school.findFirst({ where: { domain: slug }, select: { id: true } }))
+      res.json({ available })
     } catch (err) {
       console.error('[schools] check-subdomain failed:', err instanceof Error ? err.message : err)
       res.status(500).json({ available: false, error: 'Internal server error' })
@@ -219,11 +230,13 @@ export function schoolRouter(prisma: PrismaClient, jwtSecret: string, storage?: 
    */
   router.get('/packages', async (_req: Request, res: Response) => {
     try {
-      const cfg = await prisma.systemConfig.findUnique({ where: { key: 'system_packages' } })
-      if (!cfg?.value) {
+      const rawVal = isRuntimePrismaProxy(prisma)
+        ? await fastGetSystemConfigValue('system_packages')
+        : (await prisma.systemConfig.findUnique({ where: { key: 'system_packages' } }))?.value ?? null
+      if (!rawVal) {
         return res.json({ packages: null })
       }
-      const parsed = JSON.parse(cfg.value)
+      const parsed = JSON.parse(rawVal)
       res.json({ packages: Array.isArray(parsed) ? parsed : null })
     } catch (err) {
       if (isDatabaseConnectivityError(err)) {

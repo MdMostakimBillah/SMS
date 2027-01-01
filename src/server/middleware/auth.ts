@@ -2,6 +2,12 @@ import type { AppRequest, AppResponse, NextFunction } from '../webRouter'
 import type { PrismaClient } from '@prisma/client'
 import crypto from 'node:crypto'
 import jwt from 'jsonwebtoken'
+import {
+  fastResolvePlatformSchoolId,
+  fastResolveSchoolIdByHeader,
+  fastResolveSessionByJti,
+  isRuntimePrismaProxy,
+} from '../lib/fastAuthQueries'
 
 export type AuthenticatedRequest = AppRequest
 
@@ -117,10 +123,12 @@ async function resolveSuperAdminSchoolId(
       const hit = schoolLookupCache.get(key)
       if (hit && hit.cachedUntilMs > now) return hit.schoolId
     }
-    const targetSchool = await prisma.school.findFirst({
-      where: { OR: [{ id: clean }, { domain: clean }] },
-      select: { id: true },
-    })
+    const targetSchool = isRuntimePrismaProxy(prisma)
+      ? await fastResolveSchoolIdByHeader(clean).then((id) => (id ? { id } : null))
+      : await prisma.school.findFirst({
+          where: { OR: [{ id: clean }, { domain: clean }] },
+          select: { id: true },
+        })
     if (targetSchool) {
       if (cacheEnabled) {
         setBoundedCache(schoolLookupCache, key, { schoolId: targetSchool.id, cachedUntilMs: now + SCHOOL_LOOKUP_CACHE_TTL_MS }, MAX_SCHOOL_LOOKUP_CACHE_SIZE)
@@ -137,10 +145,12 @@ async function resolveSuperAdminSchoolId(
     const hit = schoolLookupCache.get(platformKey)
     if (hit && hit.cachedUntilMs > now) return hit.schoolId
   }
-  const platform = await prisma.school.findFirst({
-    where: { domain: { in: ['edutech', 'main'] } },
-    select: { id: true },
-  })
+  const platform = isRuntimePrismaProxy(prisma)
+    ? await fastResolvePlatformSchoolId().then((id) => (id ? { id } : null))
+    : await prisma.school.findFirst({
+        where: { domain: { in: ['edutech', 'main'] } },
+        select: { id: true },
+      })
   if (platform) {
     if (cacheEnabled) {
       setBoundedCache(schoolLookupCache, platformKey, { schoolId: platform.id, cachedUntilMs: now + SCHOOL_LOOKUP_CACHE_TTL_MS }, MAX_SCHOOL_LOOKUP_CACHE_SIZE)
@@ -176,14 +186,16 @@ async function resolveSession(
           }
         }
 
-        const session = await prisma.session.findUnique({
-          where: { id: claims.jti },
-          include: {
-            user: {
-              select: { id: true, email: true, role: true, schoolId: true, isActive: true },
-            },
-          },
-        })
+        const session = isRuntimePrismaProxy(prisma)
+          ? await fastResolveSessionByJti(claims.jti)
+          : await prisma.session.findUnique({
+              where: { id: claims.jti },
+              include: {
+                user: {
+                  select: { id: true, email: true, role: true, schoolId: true, isActive: true },
+                },
+              },
+            })
         if (session && session.userId === claims.userId && !session.revokedAt && session.expiresAt.getTime() > now) {
           const user = session.user
           const envSuper = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase()

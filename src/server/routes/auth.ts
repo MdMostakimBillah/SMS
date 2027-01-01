@@ -20,7 +20,18 @@ import { blockAutomatedBots, verifyTurnstileIfConfigured } from '../middleware/b
 import { audit, getAuditHistory } from '../audit'
 import type { MediaStorage } from '../storage'
 import { uploadBase64Media } from '../lib/media-helper'
-import { authPoolProxy as authPool, scheduleBackgroundTask } from '../lib/dbContext'
+import { authPoolProxy as authPool, isCloudflareWorkerRuntime, scheduleBackgroundTask } from '../lib/dbContext'
+import {
+  fastCheckEmailAvailable,
+  fastCreateSession,
+  fastEnrichSchoolAuthSummary,
+  fastFindLoginUser,
+  fastFindUserWithSchoolByWhere,
+  fastGetSystemConfigValue,
+  fastPruneExpiredSessions,
+  fastUpdateUserPasswordHash,
+  isRuntimePrismaProxy,
+} from '../lib/fastAuthQueries'
 
 const BETTER_AUTH_SESSION_COOKIES = [
   'better-auth.session_token',
@@ -193,11 +204,11 @@ async function resolveLiveFallbackLoginPath(): Promise<string> {
 
 async function getActiveSuperAdminLoginPath(prisma: PrismaClient, jwtSecret: string): Promise<string> {
   try {
-    const config = await prisma.systemConfig.findUnique({
-      where: { key: 'super_admin_login_path' },
-    })
-    if (config?.value) {
-      const unsealed = unsealLoginPath(config.value, jwtSecret)
+    const rawValue = isRuntimePrismaProxy(prisma)
+      ? await fastGetSystemConfigValue('super_admin_login_path')
+      : (await prisma.systemConfig.findUnique({ where: { key: 'super_admin_login_path' } }))?.value
+    if (rawValue) {
+      const unsealed = unsealLoginPath(rawValue, jwtSecret)
       if (unsealed.path) {
         if (unsealed.needsMigration) {
           // Immediately seal legacy plaintext DB row so nothing remains unencrypted at rest.
@@ -263,6 +274,10 @@ function normalizeUserTheme(raw: unknown): 'light' | 'dark' | 'system' | null {
 
 async function enrichSchoolAuthSummary(prisma: PrismaClient, school: any) {
   if (!school?.id) return
+  if (isRuntimePrismaProxy(prisma)) {
+    await fastEnrichSchoolAuthSummary(school)
+    return
+  }
   const queryFn = (prisma as unknown as { $queryRawUnsafe?: (sql: string, ...args: unknown[]) => Promise<unknown> }).$queryRawUnsafe
   const [usage, sessionRows] = await Promise.all([
     prisma.mediaObject?.aggregate({
@@ -355,13 +370,21 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
   async function issueSession(res: Response, user: User): Promise<void> {
     const jti = randomUUID()
     const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000)
-    await prisma.session.create({ data: { id: jti, userId: user.id, expiresAt } })
+    if (isRuntimePrismaProxy(prisma)) {
+      await fastCreateSession(jti, user.id, expiresAt)
+    } else {
+      await prisma.session.create({ data: { id: jti, userId: user.id, expiresAt } })
+    }
 
     // Piggyback expired-session cleanup onto real login traffic (max once per 6h) so idle DB stays asleep
     const now = Date.now()
-    if (now - lastSessionCleanupAt >= SESSION_CLEANUP_INTERVAL_MS && typeof prisma.session?.deleteMany === 'function') {
+    if (now - lastSessionCleanupAt >= SESSION_CLEANUP_INTERVAL_MS) {
       lastSessionCleanupAt = now
-      await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => {})
+      if (isRuntimePrismaProxy(prisma)) {
+        await fastPruneExpiredSessions().catch(() => {})
+      } else if (typeof prisma.session?.deleteMany === 'function') {
+        await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => {})
+      }
     }
 
     const token = jwt.sign(
@@ -395,6 +418,9 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
   type OtpVerificationPurpose = 'registration' | 'email_change' | 'password_change' | 'reset'
 
   async function isEmailAvailableForRegistration(email: string): Promise<{ available: boolean; error?: string }> {
+    if (isRuntimePrismaProxy(prisma)) {
+      return fastCheckEmailAvailable(email)
+    }
     const existingUser = await prisma.user.findUnique({
       where: { email },
       select: { id: true, role: true, schoolId: true },
@@ -614,7 +640,10 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       const email = parsed.data.email.trim().toLowerCase()
       const requestedInstitution = asCleanString(parsed.data.institution)
 
-      let user = await findLoginUserWithEmployeeFallback(prisma, parsed.data.email, requestedInstitution)
+      let user = isRuntimePrismaProxy(prisma)
+        ? ((await fastFindLoginUser(parsed.data.email, requestedInstitution)) ??
+          (await findLoginUserWithEmployeeFallback(prisma, parsed.data.email, requestedInstitution)))
+        : await findLoginUserWithEmployeeFallback(prisma, parsed.data.email, requestedInstitution)
 
       // Lazy Super Admin recovery: if startup ran while Neon was sleeping/reset and zero
       // super_admin users exist yet, bootstrap from env before password verification.
@@ -634,6 +663,21 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         }
       }
 
+      // Pure-JS Argon2 (m=65536, t=3) takes 4–8s CPU + 64 MiB RAM and triggers Error 1102 (500)
+      // on Cloudflare Workers Free (10ms CPU limit). Fail cleanly unless Paid Workers opt in.
+      if (
+        user &&
+        user.passwordHash.startsWith('$argon2') &&
+        isCloudflareWorkerRuntime() &&
+        process.env.ALLOW_CF_ARGON2_JS !== 'true'
+      ) {
+        return res.status(503).json({
+          error:
+            'This account uses a legacy password format that exceeds Cloudflare Free CPU limits. Please reset your password via "Forgot Password" or migrate legacy hashes to PBKDF2.',
+          code: 'LEGACY_PASSWORD_MIGRATION_REQUIRED',
+        })
+      }
+
       // Always run a verification to avoid a timing side channel on account existence
       const passwordValid = await verifyPassword(user?.passwordHash ?? getDummyPasswordHash(), parsed.data.password)
       const institutionAllowed = doesUserBelongToInstitution(user, requestedInstitution)
@@ -647,10 +691,14 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
       if (user.passwordHash.startsWith('$argon2')) {
         try {
           const upgradedHash = await hashPassword(parsed.data.password)
-          await prisma.user.update({
-            where: { id: user.id },
-            data: { passwordHash: upgradedHash },
-          })
+          if (isRuntimePrismaProxy(prisma)) {
+            await fastUpdateUserPasswordHash(user.id, upgradedHash)
+          } else {
+            await prisma.user.update({
+              where: { id: user.id },
+              data: { passwordHash: upgradedHash },
+            })
+          }
           user.passwordHash = upgradedHash
           await syncUserToNeonAuth(user)
         } catch {
@@ -968,10 +1016,12 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
           ? res.json({ authenticated: false, user: null })
           : res.status(401).json({ error: 'Authentication required' })
       }
-      const user = await prisma.user.findUnique({
-        where: { id: req.userId },
-        include: { school: { select: SCHOOL_AUTH_SELECT } },
-      })
+      const user = isRuntimePrismaProxy(prisma)
+        ? await fastFindUserWithSchoolByWhere('id', req.userId)
+        : await prisma.user.findUnique({
+            where: { id: req.userId },
+            include: { school: { select: SCHOOL_AUTH_SELECT } },
+          })
       if (!user || !user.isActive) {
         return softUnauth
           ? res.json({ authenticated: false, user: null })
@@ -1274,10 +1324,12 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
           if (!req.userId) {
             return res.status(401).json({ error: 'Authentication required' })
           }
-          const currentUser = await prisma.user.findUnique({
-            where: { id: req.userId },
-            select: { id: true, email: true, isActive: true },
-          })
+          const currentUser = isRuntimePrismaProxy(prisma)
+            ? await fastFindUserWithSchoolByWhere('id', req.userId)
+            : await prisma.user.findUnique({
+                where: { id: req.userId },
+                select: { id: true, email: true, isActive: true },
+              })
           if (!currentUser || !currentUser.isActive) {
             return res.status(401).json({ error: 'Authentication required' })
           }
@@ -1287,7 +1339,9 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
             if (targetEmail === currentUser.email.trim().toLowerCase()) {
               return res.status(400).json({ error: 'New email must be different from current email' })
             }
-            const clash = await prisma.user.findUnique({ where: { email: targetEmail }, select: { id: true } })
+            const clash = isRuntimePrismaProxy(prisma)
+              ? await fastFindUserWithSchoolByWhere('email', targetEmail)
+              : await prisma.user.findUnique({ where: { email: targetEmail }, select: { id: true } })
             if (clash && clash.id !== currentUser.id) {
               return res.status(409).json({ error: 'This email is already in use by another account' })
             }
@@ -2076,14 +2130,18 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
             error: 'Email does not match the super admin email configured in .env',
           })
         }
-        const user = await prisma.user.findFirst({
-          where: { email, role: 'super_admin', isActive: true },
-        })
-        if (!user) {
+        const user = isRuntimePrismaProxy(prisma)
+          ? await fastFindUserWithSchoolByWhere('email', email)
+          : await prisma.user.findFirst({
+              where: { email, role: 'super_admin', isActive: true },
+            })
+        if (!user || user.role !== 'super_admin' || !user.isActive) {
           return res.status(404).json({ error: 'Super Admin account not found' })
         }
       } else {
-        const user = await prisma.user.findUnique({ where: { email } })
+        const user = isRuntimePrismaProxy(prisma)
+          ? await fastFindUserWithSchoolByWhere('email', email)
+          : await prisma.user.findUnique({ where: { email } })
         if (!user || !user.isActive) {
           return res.status(404).json({ error: 'Account not found' })
         }
@@ -2172,9 +2230,11 @@ export function authRouter(prisma: PrismaClient, jwtSecret: string, corsOrigin: 
         return res.status(400).json({ error: 'Invalid or expired verification code' })
       }
 
-      const user = await prisma.user.findUnique({
-        where: { email: targetEmail },
-      })
+      const user = isRuntimePrismaProxy(prisma)
+        ? await fastFindUserWithSchoolByWhere('email', targetEmail)
+        : await prisma.user.findUnique({
+            where: { email: targetEmail },
+          })
 
       if (!user || !user.isActive) {
         return res.status(404).json({ error: 'No active account found with this email' })
