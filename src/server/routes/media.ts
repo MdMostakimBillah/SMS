@@ -228,8 +228,13 @@ export function mediaRouter(prisma: PrismaClient, jwtSecret: string, storage: Me
     }
   })
 
-  router.get('/public/:id', requireStorage, async (req: Request, res: Response) => {
+  router.get('/public/:id', async (req: Request, res: Response) => {
     try {
+      if (!storage) {
+        res.setHeader('Location', '/favicon.svg')
+        res.setHeader('Cache-Control', 'no-store')
+        return res.status(302).end()
+      }
       const id = req.params.id as string
       if (req.headers['if-none-match'] === `"${id}"`) {
         return res.status(304).end()
