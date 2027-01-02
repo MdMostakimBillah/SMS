@@ -9,6 +9,7 @@ import { toBnNum } from '@/lib/i18n'
 import { RoomsTab } from './tabs/RoomsTab'
 import { StudentsTab } from './tabs/StudentsTab'
 import { StatCard } from '@/components/shared/StatCard'
+import { HostelPageSkeleton } from '@/components/ui/PageSkeletons'
 
 type View = 'rooms' | 'students'
 const VALID_VIEWS: readonly View[] = ['rooms', 'students']
@@ -91,16 +92,7 @@ export default function HostelPage() {
   const handleTabChange = useCallback((v: View) => { setActiveTab(v); setSearchQuery('') }, [])
 
   if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="skeleton h-7 w-48 rounded-lg" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[1, 2, 3, 4].map((i) => <div key={i} className="skeleton h-[3.25rem] rounded-[0.625rem]" />)}
-        </div>
-        <div className="skeleton h-10 w-full rounded-xl" />
-        <div className="skeleton h-64 w-full rounded-[0.625rem]" />
-      </div>
-    )
+    return <HostelPageSkeleton />
   }
 
   return (

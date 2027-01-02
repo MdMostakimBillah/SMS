@@ -30,7 +30,8 @@ import { buildAttendancePDFHTML } from './pdfTemplates/attendanceBatchTemplate'
 import type { AttendanceStatus, DayAttendance } from '@/store/teacherStore'
 import { genSinglePDF, genStudentSinglePDF } from './pdfTemplates'
 import { printRawHTML } from '@/lib/pdf'
-import { Skeleton, SkeletonCard, SkeletonLine, SkeletonTable } from '@/components/ui/Skeleton'
+import { SkeletonTable } from '@/components/ui/Skeleton'
+import { AttendancePageSkeleton } from '@/components/ui/PageSkeletons'
 import { lazyWithRetry } from '@/lib/lazyWithRetry'
 const DeviceTab = lazyWithRetry(() => import('./DeviceTab'))
 import { today, twentyDaysAgo, getDaysBetween, isFriday, setGlobalBn } from './helpers'
@@ -44,43 +45,6 @@ import { EmployeeTab } from './tabs/EmployeeTab'
 import { StudentTab } from './tabs/StudentTab'
 import { PersonDetailModal } from './modals/PersonDetailModal'
 import { StudentDetailModal } from './modals/StudentDetailModal'
-
-function AttendancePageSkeleton() {
-  return (
-    <div className="p-4 space-y-4">
-      <Skeleton variant="title" width="16rem" height="1.25rem" />
-      <Skeleton variant="text" width="10rem" />
-      <div className="flex gap-2 overflow-hidden">
-        {[1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} width="6rem" height="2rem" style={{ borderRadius: '9999px' }} />
-        ))}
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[1, 2, 3, 4].map((i) => (
-          <SkeletonCard key={i}>
-            <Skeleton variant="circle" width="2rem" height="2rem" />
-            <SkeletonLine width="3rem" height="1.125rem" />
-            <SkeletonLine width="2.5rem" />
-          </SkeletonCard>
-        ))}
-      </div>
-      <div className="space-y-2">
-        {[1, 2, 3, 4, 5].map((i) => (
-          <SkeletonCard key={i}>
-            <div className="flex items-center gap-3">
-              <Skeleton variant="circle" width="2.5rem" height="2.5rem" />
-              <div className="flex-1">
-                <SkeletonLine width="40%" />
-                <SkeletonLine width="25%" />
-              </div>
-              <Skeleton width="4rem" height="1.5rem" style={{ borderRadius: '9999px' }} />
-            </div>
-          </SkeletonCard>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 export default function AttendancePage() {
   const isBn = useBn()

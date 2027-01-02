@@ -10,7 +10,7 @@ import type { Assignment } from '@/store/assignmentStore'
 import { useClassStore } from '@/store/classStore'
 import { useTeacherStore } from '@/store/teacherStore'
 import { useHRStore } from '@/store/hrStore'
-import { Skeleton } from '@/components/ui/Skeleton'
+import { AssignmentsPageSkeleton } from '@/components/ui/PageSkeletons'
 import { DeleteConfirmDialog } from '@/components/shared/DeleteConfirmDialog'
 import { useScrollLock } from '@/hooks/useScrollLock'
 import { isLocalComputerMode } from '@/lib/storageMode'
@@ -22,16 +22,6 @@ import { AssignmentTypeModal } from './modals/AssignmentTypeModal'
 import { HomeworkFormModal } from './modals/HomeworkFormModal'
 import { AssignmentFormModal } from './modals/AssignmentFormModal'
 import { AssignmentDetailModal } from './modals/AssignmentDetailModal'
-
-function PageSkeleton() {
-  return (
-    <div className="p-4 space-y-4">
-      <Skeleton variant="title" width="14rem" height="1.25rem" />
-      <Skeleton variant="text" width="9rem" />
-      <Skeleton variant="rect" width="100%" height="20rem" />
-    </div>
-  )
-}
 
 export default function AssignmentPage() {
   const isBn = useBn()
@@ -267,7 +257,7 @@ export default function AssignmentPage() {
     link.remove()
   }, [assignments, isBn, getClassName, getSectionName, getSubjectName, getTeacherName])
 
-  if (isLoading) return <PageSkeleton />
+  if (isLoading) return <AssignmentsPageSkeleton />
 
   return (
     <div ref={containerRef}>

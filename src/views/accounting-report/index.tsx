@@ -16,6 +16,7 @@ import { GenericPDFOptionsModal } from '@/components/shared/GenericPDFOptionsMod
 import type { PDFColumnDef, GenericPDFOptionsResult } from '@/components/shared/GenericPDFOptionsModal'
 import { getSlug } from '@/lib/storage'
 import { StatCard } from '@/components/shared/StatCard'
+import { AccountingReportSkeleton } from '@/components/ui/PageSkeletons'
 
 type View = 'income' | 'expenses' | 'profit-loss'
 type SourceType = 'monthly' | 'onetime' | 'other' | 'store'
@@ -451,14 +452,7 @@ export default function AccountingReportPage() {
   }, [activeTab, incomeByCategory, expensesByCategory, profitLossByCategory, bn, pdfColumns])
 
   if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="skeleton h-7 w-48 rounded-lg" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[1,2,3,4].map((i) => <div key={i} className="skeleton h-[3.25rem] rounded-[0.625rem]" />)}</div>
-        <div className="skeleton h-10 w-full rounded-xl" />
-        <div className="skeleton h-64 w-full rounded-[0.625rem]" />
-      </div>
-    )
+    return <AccountingReportSkeleton />
   }
 
   return (

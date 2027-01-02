@@ -28,7 +28,7 @@ import { useHRStore } from '@/store/hrStore'
 import { useAssignmentStore } from '@/store/assignmentStore'
 import { useTabSlider } from '@/hooks/useTabSlider'
 import { useQueryView } from '@/hooks/useQueryView'
-import { Skeleton, SkeletonCard, SkeletonLine } from '@/components/ui/Skeleton'
+import { HRPageSkeleton } from '@/components/ui/PageSkeletons'
 import type { Tab, ModalType, FacModalType, PDFModalType, IncForm, BonForm, ProForm, FundForm, FacForm, AssignForm } from './types'
 
 const VALID_HR_TABS: readonly Tab[] = ['overview', 'decisions', 'increment', 'bonus', 'promotion', 'fund', 'salary-setup', 'facilities']
@@ -54,38 +54,6 @@ import {
 } from '@/pages/hr/listPdfTemplate'
 import { printRawHTML } from '@/lib/pdf'
 import { toBnNum } from '@/lib/i18n'
-
-function HRPageSkeleton() {
-  return (
-    <div className="p-4 space-y-4">
-      <Skeleton variant="title" width="16rem" height="1.25rem" />
-      <Skeleton variant="text" width="10rem" />
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[1, 2, 3, 4].map((i) => (
-          <SkeletonCard key={i}>
-            <Skeleton variant="circle" width="2rem" height="2rem" />
-            <SkeletonLine width="3rem" height="1.125rem" />
-            <SkeletonLine width="2.5rem" />
-          </SkeletonCard>
-        ))}
-      </div>
-      <div className="flex gap-2 overflow-hidden">
-        {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-          <Skeleton key={i} width="6rem" height="2rem" style={{ borderRadius: '9999px' }} />
-        ))}
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {[1, 2, 3, 4].map((i) => (
-          <SkeletonCard key={i}>
-            <SkeletonLine width="40%" />
-            <SkeletonLine width="100%" />
-            <SkeletonLine width="70%" />
-          </SkeletonCard>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 export default function HRPage() {
   const isBn = useBn()

@@ -30,7 +30,7 @@ import { printRawHTML } from '@/lib/pdf'
 import { useNavChain, useNavChainClearOnMount } from '@/hooks/useNavChain'
 import { usePermission } from '@/hooks/usePermission'
 import { useNavPath } from '@/hooks/useNavPath'
-import { Skeleton, SkeletonCard, SkeletonLine } from '@/components/ui/Skeleton'
+import { SyllabusPageSkeleton } from '@/components/ui/PageSkeletons'
 import { StatCard } from '@/components/shared/StatCard'
 
 const btnPri =
@@ -38,24 +38,6 @@ const btnPri =
 const inputCls =
   'px-3.5 py-2.5 rounded-xl text-[0.8125rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] outline-none focus:border-[var(--brand)]'
 const selectCls = inputCls + ' cursor-pointer'
-
-function SyllabusPageSkeleton() {
-  return (
-    <div className="p-4 space-y-4">
-      <Skeleton variant="title" width="16rem" height="1.25rem" />
-      <Skeleton variant="text" width="10rem" />
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-        {[1, 2, 3, 4, 5, 6].map((i) => (
-          <SkeletonCard key={i}>
-            <SkeletonLine width="50%" />
-            <SkeletonLine width="100%" />
-            <SkeletonLine width="70%" />
-          </SkeletonCard>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 type View = 'home' | 'sections' | 'subjects' | 'detail'
 

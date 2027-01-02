@@ -18,6 +18,7 @@ import {
   Building2,
 } from 'lucide-react'
 import { useBn } from '@/hooks/useBn'
+import { NotificationsPageSkeleton } from '@/components/ui/PageSkeletons'
 import { usePermission } from '@/hooks/usePermission'
 import { useWindowSize } from '@/hooks/useWindowSize'
 import { useNotificationStore, isNotificationForSchool, resolveCurrentSchoolIdentifiers, type Notification, type NotificationType, type NotificationCategory } from '@/store/notificationStore'
@@ -217,13 +218,7 @@ export default function NotificationsPage() {
   }
 
   if (isLoading) {
-    return (
-      <div className="p-4 space-y-4">
-        <div className="skeleton h-8 w-48 rounded-lg" />
-        <div className="skeleton h-10 w-full rounded-xl" />
-        <div className="space-y-2">{[1, 2, 3, 4].map((i) => <div key={i} className="skeleton h-16 rounded-xl" />)}</div>
-      </div>
-    )
+    return <NotificationsPageSkeleton />
   }
 
   return (

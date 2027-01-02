@@ -15,7 +15,7 @@ import { RecordingsTab } from './tabs/RecordingsTab'
 import { CreateClassModal } from './modals/CreateClassModal'
 import { VideoPlayerModal } from './modals/VideoPlayerModal'
 import { DeleteConfirmDialog } from '@/components/shared/DeleteConfirmDialog'
-import { Skeleton } from '@/components/ui/Skeleton'
+import { OnlinePageSkeleton } from '@/components/ui/PageSkeletons'
 import { usePermission } from '@/hooks/usePermission'
 
 const inputCls = 'px-3 py-[0.625rem] rounded-lg text-[0.75rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] outline-none focus:border-[var(--brand)] transition-colors'
@@ -96,17 +96,7 @@ export default function OnlineClassesPage() {
   const tabs = useMemo(() => allTabs.filter((t) => canRead('online', t.key)), [allTabs, canRead])
 
   if (isLoading) {
-    return (
-      <div className="p-4 space-y-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-10 w-full" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <Skeleton key={i} className="h-56 rounded-xl" />
-          ))}
-        </div>
-      </div>
-    )
+    return <OnlinePageSkeleton />
   }
 
   return (

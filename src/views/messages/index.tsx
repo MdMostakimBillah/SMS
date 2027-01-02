@@ -24,6 +24,7 @@ import { useSmsStore, DEFAULT_INSTITUTION_BALANCE } from '@/store/smsStore'
 import { useClassStore } from '@/store/classStore'
 import { calculateSmsSegments, normalizePhoneNumber } from '@/lib/smsGateway'
 import { TemplatesTab } from './tabs/TemplatesTab'
+import { MessagesPageSkeleton } from '@/components/ui/PageSkeletons'
 
 const inputCls = 'px-3 py-[0.625rem] rounded-lg text-[0.75rem] border border-[var(--border)] bg-[var(--bg-secondary)] text-[var(--text-primary)] outline-none focus:border-[var(--brand)] transition-colors'
 
@@ -208,13 +209,7 @@ export default function MessagesPage() {
   }
 
   if (isLoading) {
-    return (
-      <div className="p-4 space-y-4">
-        <div className="skeleton h-8 w-48 rounded-lg" />
-        <div className="skeleton h-10 w-full rounded-xl" />
-        <div className="space-y-2">{[1, 2, 3, 4].map((i) => <div key={i} className="skeleton h-16 rounded-xl" />)}</div>
-      </div>
-    )
+    return <MessagesPageSkeleton />
   }
 
   return (

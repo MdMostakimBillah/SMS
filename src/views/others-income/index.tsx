@@ -12,6 +12,7 @@ import { TypesTab } from './tabs/TypesTab'
 import { AssignmentsTab } from './tabs/AssignmentsTab'
 import { usePermission } from '@/hooks/usePermission'
 import { StatCard } from '@/components/shared/StatCard'
+import { LedgerPageSkeleton } from '@/components/ui/PageSkeletons'
 
 type View = 'types' | 'assignments'
 const VALID_VIEWS: readonly View[] = ['types', 'assignments']
@@ -130,16 +131,7 @@ export default function OthersIncomePage() {
   const handleTabChange = useCallback((v: View) => { setActiveTab(v); setSearchQuery('') }, [])
 
   if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="skeleton h-7 w-48 rounded-lg" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[1, 2, 3, 4].map((i) => <div key={i} className="skeleton h-[3.25rem] rounded-[0.625rem]" />)}
-        </div>
-        <div className="skeleton h-10 w-full rounded-xl" />
-        <div className="skeleton h-64 w-full rounded-[0.625rem]" />
-      </div>
-    )
+    return <LedgerPageSkeleton label="Loading others income" />
   }
 
   return (

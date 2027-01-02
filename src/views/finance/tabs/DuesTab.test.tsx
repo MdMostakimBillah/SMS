@@ -27,6 +27,8 @@ vi.mock('@/hooks/useBn', () => ({
 }))
 
 describe('DuesTab Filters and Table', () => {
+  const currentYear = new Date().getFullYear()
+  const currentSession = String(currentYear)
   const currentMonthIdx = new Date().getMonth()
 
   const mockStudents = [
@@ -40,7 +42,7 @@ describe('DuesTab Filters and Table', () => {
       photo: '',
       status: 'approved' as const,
       active: true,
-      academicYear: '2025-26',
+      academicYear: currentSession,
     },
     {
       id: 'STU-002',
@@ -52,7 +54,7 @@ describe('DuesTab Filters and Table', () => {
       photo: '',
       status: 'approved' as const,
       active: true,
-      academicYear: '2025-26',
+      academicYear: currentSession,
     },
     {
       id: 'STU-003',
@@ -64,7 +66,7 @@ describe('DuesTab Filters and Table', () => {
       photo: '',
       status: 'approved' as const,
       active: true,
-      academicYear: '2025-26',
+      academicYear: currentSession,
     },
   ]
 
@@ -74,20 +76,20 @@ describe('DuesTab Filters and Table', () => {
       name: 'Tuition Fee',
       nameBn: 'মাসিক বেতন',
       class: 'Class 9',
-      academicYear: '2025-26',
+      academicYear: currentSession,
       amount: 1000,
       description: 'Monthly Tuition',
       descriptionBn: 'মাসিক বেতন',
       isActive: true,
       type: 'monthly' as const,
-      createdAt: '2025-01-01',
+      createdAt: `${currentSession}-01-01`,
     },
   ]
 
   // STU-001 has fully paid the current month (1000)
   // STU-002 has partially paid the current month (400 paid, 600 due)
   // STU-003 has paid nothing (0 paid, 1000 due)
-  const currentMonthKey = `${new Date().getFullYear()}-${String(currentMonthIdx + 1).padStart(2, '0')}`
+  const currentMonthKey = `${currentYear}-${String(currentMonthIdx + 1).padStart(2, '0')}`
 
   const mockPayments = [
     {
@@ -96,12 +98,12 @@ describe('DuesTab Filters and Table', () => {
       feeStructureId: 'FEE-STRUCT-TUITION',
       amount: 1000,
       discount: 0,
-      paidAt: `${new Date().getFullYear()}-${String(currentMonthIdx + 1).padStart(2, '0')}-05T10:00:00Z`,
+      paidAt: `${currentYear}-${String(currentMonthIdx + 1).padStart(2, '0')}-05T10:00:00Z`,
       method: 'cash' as const,
       reference: '',
       note: 'Full payment',
       collectedBy: 'Admin',
-      createdAt: '2026-11-05',
+      createdAt: `${currentYear}-${String(currentMonthIdx + 1).padStart(2, '0')}-05`,
       forMonth: currentMonthKey,
     },
     {
@@ -110,12 +112,12 @@ describe('DuesTab Filters and Table', () => {
       feeStructureId: 'FEE-STRUCT-TUITION',
       amount: 400,
       discount: 0,
-      paidAt: `${new Date().getFullYear()}-${String(currentMonthIdx + 1).padStart(2, '0')}-06T10:00:00Z`,
+      paidAt: `${currentYear}-${String(currentMonthIdx + 1).padStart(2, '0')}-06T10:00:00Z`,
       method: 'cash' as const,
       reference: '',
       note: 'Partial payment',
       collectedBy: 'Admin',
-      createdAt: '2026-11-06',
+      createdAt: `${currentYear}-${String(currentMonthIdx + 1).padStart(2, '0')}-06`,
       forMonth: currentMonthKey,
     },
   ]
@@ -129,8 +131,8 @@ describe('DuesTab Filters and Table', () => {
       institution: {
         id: 'INST-1',
         name: 'EduTech Academy',
-        currentSession: '2025-26',
-        sessions: ['2025-26'],
+        currentSession,
+        sessions: [currentSession],
       } as any,
       classes: [
         {
@@ -231,7 +233,7 @@ describe('DuesTab Filters and Table', () => {
       photo: '',
       status: 'approved' as const,
       active: true,
-      academicYear: '2025-26',
+      academicYear: currentSession,
     }))
 
     useAdmissionStore.setState({ students: manyStudents as any })

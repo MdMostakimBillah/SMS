@@ -14,42 +14,7 @@ import type { LucideIcon } from 'lucide-react'
 import gsap from 'gsap'
 import { toBnNum } from '@/lib/i18n'
 import { isMale, isFemale } from '@/lib/gender'
-
-function StudentsSkeleton() {
-  return (
-    <div>
-      <div className="skeleton skeleton-title w-[11.25rem] mb-4" />
-      <div className="skeleton skeleton-text w-[8.75rem] mb-5" />
-
-      <div className="grid grid-cols-4 gap-[0.625rem] mb-5">
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="skeleton-card">
-            <div className="flex items-center gap-[0.625rem]">
-              <div className="skeleton skeleton-circle w-8 h-8" />
-              <div>
-                <div className="skeleton w-[3.125rem] h-[1.125rem] mb-1" />
-                <div className="skeleton skeleton-text w-[2.5rem] h-[0.625rem]" />
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="skeleton w-[6.25rem] h-[0.75rem] mb-3" />
-
-      <div className="grid grid-cols-3 gap-3">
-        {[1, 2, 3, 4, 5, 6].map((i) => (
-          <div key={i} className="skeleton-card">
-            <div className="skeleton skeleton-circle w-10 h-10 mb-[0.625rem]" />
-            <div className="skeleton w-[5rem] h-[0.875rem] mb-1.5" />
-            <div className="skeleton skeleton-text w-full" />
-            <div className="skeleton skeleton-text w-[3.75rem] h-[0.625rem]" />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
+import { StudentsHubSkeleton } from '@/components/ui/PageSkeletons'
 
 export default function StudentsPage() {
   const navigate = useNavigate()
@@ -268,7 +233,7 @@ export default function StudentsPage() {
   }, [isLoading])
 
   if (isLoading) {
-    return <StudentsSkeleton />
+    return <StudentsHubSkeleton />
   }
 
   return (

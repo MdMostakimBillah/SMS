@@ -16,6 +16,7 @@ import { SalesTab } from './tabs/SalesTab'
 import { ReportsTab } from './tabs/ReportsTab'
 import { ProductModal } from './modals/ProductModal'
 import { modalOverlayCls, modalStyleCls } from '@/pages/hr/utils'
+import { StorePageSkeleton } from '@/components/ui/PageSkeletons'
 
 type View = 'products' | 'categories' | 'sales' | 'reports'
 const VALID_VIEWS: readonly View[] = ['products', 'categories', 'sales', 'reports']
@@ -329,18 +330,7 @@ export default function StorePage() {
   const handleTabChange = useCallback((v: View) => { setActiveTab(v); setSearchQuery('') }, [])
 
   if (loading) {
-    return (
-      <div className="space-y-4">
-        <div className="skeleton h-7 w-48 rounded-lg" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[1, 2, 3, 4].map((i) => <div key={i} className="skeleton h-[3.25rem] rounded-[0.625rem]" />)}
-        </div>
-        <div className="skeleton h-10 w-full rounded-xl" />
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {[1, 2, 3, 4].map((i) => <div key={i} className="skeleton h-36 rounded-[0.625rem]" />)}
-        </div>
-      </div>
-    )
+    return <StorePageSkeleton />
   }
 
   return (

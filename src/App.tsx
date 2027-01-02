@@ -11,7 +11,40 @@ import { UnknownRoute } from '@/components/UnknownRoute'
 import { useSubdomain } from '@/hooks/useSubdomain'
 import { lazyWithRetry } from '@/lib/lazyWithRetry'
 import { BrandLoadingScreen } from '@/components/ui/BrandLoadingScreen'
-import { Skeleton, SkeletonTable } from '@/components/ui/Skeleton'
+import { DashboardSkeleton } from '@/pages/dashboard/components/DashboardSkeleton'
+import {
+  AccountingReportSkeleton,
+  AdmissionPageSkeleton,
+  AnalyticsPageSkeleton,
+  AssignmentsPageSkeleton,
+  AttendancePageSkeleton,
+  ClassesPageSkeleton,
+  DetailPageSkeleton,
+  ExamDashboardSkeleton,
+  ExamStepSkeleton,
+  FinancePageSkeleton,
+  FormPageSkeleton,
+  HostelPageSkeleton,
+  HRPageSkeleton,
+  IdCardsPageSkeleton,
+  LedgerPageSkeleton,
+  LibraryPageSkeleton,
+  MessagesPageSkeleton,
+  NoticeBoardPageSkeleton,
+  NotificationsPageSkeleton,
+  OnlinePageSkeleton,
+  PayrollPageSkeleton,
+  PortalPageSkeleton,
+  ReportsPageSkeleton,
+  SettingsPageSkeleton,
+  StorePageSkeleton,
+  StudentsHubSkeleton,
+  SuperAdminPageSkeleton,
+  SyllabusPageSkeleton,
+  TablePageSkeleton,
+  TeachersHubSkeleton,
+  TransportPageSkeleton,
+} from '@/components/ui/PageSkeletons'
 import { LOGIN_PATH, LOGIN_ROUTE } from '@/lib/constants'
 
 const AppLayout = lazyWithRetry(() => import('@/components/layouts/AppLayout'))
@@ -74,37 +107,71 @@ const F = ({ children }: { children: React.ReactNode }) => (
   <ErrorBoundary><Suspense fallback={<BrandLoadingScreen />}>{children}</Suspense></ErrorBoundary>
 )
 
-function PageLoadingFallback() {
-  return (
-    <div className="space-y-4 py-2" role="status" aria-label="Loading page">
-      <div className="flex items-center justify-between gap-4">
-        <div className="space-y-2 flex-1">
-          <Skeleton variant="title" width="14rem" height="1.5rem" />
-          <Skeleton variant="text" width="22rem" height="0.875rem" />
-        </div>
-        <Skeleton variant="rect" width="7.5rem" height="2.25rem" />
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Skeleton variant="rect" height="5.5rem" />
-        <Skeleton variant="rect" height="5.5rem" />
-        <Skeleton variant="rect" height="5.5rem" />
-        <Skeleton variant="rect" height="5.5rem" />
-      </div>
-      <SkeletonTable rows={6} columns={5} />
-    </div>
-  )
-}
-
 /**
  * Inline boundary for routes rendered inside AppLayout's <Outlet /> so lazy-chunk
- * loading renders inside the content area and never blanks the Sidebar/Topbar.
+ * loading renders inside the content area with a page-specific skeleton and never
+ * blanks the Sidebar/Topbar.
  */
-function P({ children }: { children: React.ReactNode }) {
+function P({ children, fallback }: { children: React.ReactNode; fallback: React.ReactNode }) {
   const { pathname } = useLocation()
   return (
     <ErrorBoundary resetKey={pathname}>
-      <Suspense fallback={<PageLoadingFallback />}>{children}</Suspense>
+      <Suspense fallback={fallback}>{children}</Suspense>
     </ErrorBoundary>
+  )
+}
+
+function renderModuleRoutes(prefix: string) {
+  return (
+    <>
+      <Route path={`${prefix}/dashboard`} element={<P fallback={<DashboardSkeleton />}><DashboardPage /></P>} />
+      <Route path={`${prefix}/students`} element={<P fallback={<StudentsHubSkeleton />}><StudentsPage /></P>} />
+      <Route path={`${prefix}/students/admission`} element={<P fallback={<AdmissionPageSkeleton />}><StudentAdmission /></P>} />
+      <Route path={`${prefix}/students/all`} element={<P fallback={<TablePageSkeleton label="Loading students" columns={8} rows={8} actions={2} filters={4} />}><AllStudentsPage /></P>} />
+      <Route path={`${prefix}/students/update`} element={<P fallback={<FormPageSkeleton label="Loading student update" hasSearch fields={6} />}><UpdateStudentPage /></P>} />
+      <Route path={`${prefix}/students/bulk-update`} element={<P fallback={<TablePageSkeleton label="Loading bulk update" columns={6} rows={8} actions={1} filters={3} hasBanner />}><BulkUpdatePage /></P>} />
+      <Route path={`${prefix}/students/id-cards`} element={<P fallback={<IdCardsPageSkeleton />}><IDCardsPage /></P>} />
+      <Route path={`${prefix}/students/promotion`} element={<P fallback={<TablePageSkeleton label="Loading promotion" columns={5} rows={8} actions={1} filters={3} hasBanner />}><PromotionPage /></P>} />
+      <Route path={`${prefix}/teachers`} element={<P fallback={<TeachersHubSkeleton />}><TeachersPage /></P>} />
+      <Route path={`${prefix}/teachers/add`} element={<P fallback={<FormPageSkeleton label="Loading add teacher" fields={6} />}><AddTeacherPage /></P>} />
+      <Route path={`${prefix}/teachers/all`} element={<P fallback={<TablePageSkeleton label="Loading teachers" columns={7} rows={8} actions={2} filters={3} />}><AllTeachersPage /></P>} />
+      <Route path={`${prefix}/teachers/all/:id`} element={<P fallback={<DetailPageSkeleton />}><TeacherDetailPage /></P>} />
+      <Route path={`${prefix}/teachers/edit/:id`} element={<P fallback={<FormPageSkeleton label="Loading edit teacher" fields={6} />}><EditTeacherPage /></P>} />
+      <Route path={`${prefix}/teachers/bulk-update`} element={<P fallback={<TablePageSkeleton label="Loading teacher bulk update" columns={6} rows={6} actions={1} filters={3} hasBanner />}><TeacherBulkUpdatePage /></P>} />
+      <Route path={`${prefix}/teachers/departments`} element={<P fallback={<TablePageSkeleton label="Loading departments" columns={4} rows={5} actions={1} filters={1} />}><DepartmentsPage /></P>} />
+      <Route path={`${prefix}/teachers/subjects`} element={<P fallback={<TablePageSkeleton label="Loading subjects" columns={6} rows={6} actions={1} filters={2} />}><SubjectsPage /></P>} />
+      <Route path={`${prefix}/teachers/designations`} element={<P fallback={<TablePageSkeleton label="Loading designations" columns={5} rows={5} actions={1} filters={1} />}><DesignationsPage /></P>} />
+      <Route path={`${prefix}/classes`} element={<P fallback={<ClassesPageSkeleton />}><ClassesPage /></P>} />
+      <Route path={`${prefix}/hr`} element={<P fallback={<HRPageSkeleton />}><HRPage /></P>} />
+      <Route path={`${prefix}/attendance`} element={<P fallback={<AttendancePageSkeleton />}><AttendancePage /></P>} />
+      <Route path={`${prefix}/exams`} element={<P fallback={<ExamDashboardSkeleton />}><ExamDashboard /></P>} />
+      <Route path={`${prefix}/exams/planning`} element={<P fallback={<ExamStepSkeleton step="planning" />}><Step1Planning /></P>} />
+      <Route path={`${prefix}/exams/scheduling`} element={<P fallback={<ExamStepSkeleton step="scheduling" />}><Step2Schedule /></P>} />
+      <Route path={`${prefix}/exams/evaluation`} element={<P fallback={<ExamStepSkeleton step="evaluation" />}><Step3Evaluation /></P>} />
+      <Route path={`${prefix}/exams/results`} element={<P fallback={<ExamStepSkeleton step="results" />}><Step4Results /></P>} />
+      <Route path={`${prefix}/exams/marksheet`} element={<P fallback={<ExamStepSkeleton step="marksheet" />}><Step5Marksheet /></P>} />
+      <Route path={`${prefix}/exams/omr`} element={<P fallback={<ExamStepSkeleton step="omr" />}><OMRSheetPage /></P>} />
+      <Route path={`${prefix}/syllabus`} element={<P fallback={<SyllabusPageSkeleton />}><SyllabusPage /></P>} />
+      <Route path={`${prefix}/assignments`} element={<P fallback={<AssignmentsPageSkeleton />}><AssignmentsPage /></P>} />
+      <Route path={`${prefix}/online`} element={<P fallback={<OnlinePageSkeleton />}><OnlineClassesPage /></P>} />
+      <Route path={`${prefix}/finance`} element={<P fallback={<FinancePageSkeleton />}><FinancePage /></P>} />
+      <Route path={`${prefix}/payroll`} element={<P fallback={<PayrollPageSkeleton />}><PayrollPage /></P>} />
+      <Route path={`${prefix}/store`} element={<P fallback={<StorePageSkeleton />}><StorePage /></P>} />
+      <Route path={`${prefix}/expenses`} element={<P fallback={<LedgerPageSkeleton label="Loading expenses" />}><ExpensesManagementPage /></P>} />
+      <Route path={`${prefix}/accounting-report`} element={<P fallback={<AccountingReportSkeleton />}><AccountingReportPage /></P>} />
+      <Route path={`${prefix}/library`} element={<P fallback={<LibraryPageSkeleton />}><LibraryPage /></P>} />
+      <Route path={`${prefix}/transport`} element={<P fallback={<TransportPageSkeleton />}><TransportPage /></P>} />
+      <Route path={`${prefix}/hostel`} element={<P fallback={<HostelPageSkeleton />}><HostelPage /></P>} />
+      <Route path={`${prefix}/others-income`} element={<P fallback={<LedgerPageSkeleton label="Loading others income" />}><OthersIncomePage /></P>} />
+      <Route path={`${prefix}/messages`} element={<P fallback={<MessagesPageSkeleton />}><MessagesPage /></P>} />
+      <Route path={`${prefix}/notice`} element={<P fallback={<NoticeBoardPageSkeleton />}><NoticeBoardPage /></P>} />
+      <Route path={`${prefix}/notifications`} element={<P fallback={<NotificationsPageSkeleton />}><NotificationsPage /></P>} />
+      <Route path={`${prefix}/parent-portal`} element={<P fallback={<PortalPageSkeleton label="Loading parent portal" />}><ParentPortalPage /></P>} />
+      <Route path={`${prefix}/student-portal`} element={<P fallback={<PortalPageSkeleton label="Loading student portal" />}><StudentPortalPage /></P>} />
+      <Route path={`${prefix}/analytics`} element={<P fallback={<AnalyticsPageSkeleton />}><AnalyticsPage /></P>} />
+      <Route path={`${prefix}/reports`} element={<P fallback={<ReportsPageSkeleton />}><ReportsPage /></P>} />
+      <Route path={`${prefix}/settings`} element={<P fallback={<SettingsPageSkeleton />}><SettingsPage /></P>} />
+    </>
   )
 }
 
@@ -131,53 +198,7 @@ function AppContent() {
 
         <Route element={<ProtectedRoute />}>
           <Route element={<F><AppLayout /></F>}>
-            <Route path="/i/:slug/:role/dashboard" element={<P><DashboardPage /></P>} />
-            <Route path="/i/:slug/:role/students" element={<P><StudentsPage /></P>} />
-            <Route path="/i/:slug/:role/students/admission" element={<P><StudentAdmission /></P>} />
-            <Route path="/i/:slug/:role/students/all" element={<P><AllStudentsPage /></P>} />
-            <Route path="/i/:slug/:role/students/update" element={<P><UpdateStudentPage /></P>} />
-            <Route path="/i/:slug/:role/students/bulk-update" element={<P><BulkUpdatePage /></P>} />
-            <Route path="/i/:slug/:role/students/id-cards" element={<P><IDCardsPage /></P>} />
-            <Route path="/i/:slug/:role/students/promotion" element={<P><PromotionPage /></P>} />
-            <Route path="/i/:slug/:role/teachers" element={<P><TeachersPage /></P>} />
-            <Route path="/i/:slug/:role/teachers/add" element={<P><AddTeacherPage /></P>} />
-            <Route path="/i/:slug/:role/teachers/all" element={<P><AllTeachersPage /></P>} />
-            <Route path="/i/:slug/:role/teachers/all/:id" element={<P><TeacherDetailPage /></P>} />
-            <Route path="/i/:slug/:role/teachers/edit/:id" element={<P><EditTeacherPage /></P>} />
-            <Route path="/i/:slug/:role/teachers/bulk-update" element={<P><TeacherBulkUpdatePage /></P>} />
-            <Route path="/i/:slug/:role/teachers/departments" element={<P><DepartmentsPage /></P>} />
-            <Route path="/i/:slug/:role/teachers/subjects" element={<P><SubjectsPage /></P>} />
-            <Route path="/i/:slug/:role/teachers/designations" element={<P><DesignationsPage /></P>} />
-            <Route path="/i/:slug/:role/classes" element={<P><ClassesPage /></P>} />
-            <Route path="/i/:slug/:role/hr" element={<P><HRPage /></P>} />
-            <Route path="/i/:slug/:role/attendance" element={<P><AttendancePage /></P>} />
-            <Route path="/i/:slug/:role/exams" element={<P><ExamDashboard /></P>} />
-            <Route path="/i/:slug/:role/exams/planning" element={<P><Step1Planning /></P>} />
-            <Route path="/i/:slug/:role/exams/scheduling" element={<P><Step2Schedule /></P>} />
-            <Route path="/i/:slug/:role/exams/evaluation" element={<P><Step3Evaluation /></P>} />
-            <Route path="/i/:slug/:role/exams/results" element={<P><Step4Results /></P>} />
-            <Route path="/i/:slug/:role/exams/marksheet" element={<P><Step5Marksheet /></P>} />
-            <Route path="/i/:slug/:role/exams/omr" element={<P><OMRSheetPage /></P>} />
-            <Route path="/i/:slug/:role/syllabus" element={<P><SyllabusPage /></P>} />
-            <Route path="/i/:slug/:role/assignments" element={<P><AssignmentsPage /></P>} />
-            <Route path="/i/:slug/:role/online" element={<P><OnlineClassesPage /></P>} />
-            <Route path="/i/:slug/:role/finance" element={<P><FinancePage /></P>} />
-            <Route path="/i/:slug/:role/payroll" element={<P><PayrollPage /></P>} />
-            <Route path="/i/:slug/:role/store" element={<P><StorePage /></P>} />
-            <Route path="/i/:slug/:role/expenses" element={<P><ExpensesManagementPage /></P>} />
-            <Route path="/i/:slug/:role/accounting-report" element={<P><AccountingReportPage /></P>} />
-            <Route path="/i/:slug/:role/library" element={<P><LibraryPage /></P>} />
-            <Route path="/i/:slug/:role/transport" element={<P><TransportPage /></P>} />
-            <Route path="/i/:slug/:role/hostel" element={<P><HostelPage /></P>} />
-            <Route path="/i/:slug/:role/others-income" element={<P><OthersIncomePage /></P>} />
-            <Route path="/i/:slug/:role/messages" element={<P><MessagesPage /></P>} />
-            <Route path="/i/:slug/:role/notice" element={<P><NoticeBoardPage /></P>} />
-            <Route path="/i/:slug/:role/notifications" element={<P><NotificationsPage /></P>} />
-            <Route path="/i/:slug/:role/parent-portal" element={<P><ParentPortalPage /></P>} />
-            <Route path="/i/:slug/:role/student-portal" element={<P><StudentPortalPage /></P>} />
-            <Route path="/i/:slug/:role/analytics" element={<P><AnalyticsPage /></P>} />
-            <Route path="/i/:slug/:role/reports" element={<P><ReportsPage /></P>} />
-            <Route path="/i/:slug/:role/settings" element={<P><SettingsPage /></P>} />
+            {renderModuleRoutes('/i/:slug/:role')}
           </Route>
         </Route>
 
@@ -204,115 +225,23 @@ function AppContent() {
 
         <Route element={<RoleProtectedRoute allowedRoles={['super_admin']} />}>
           <Route element={<F><AppLayout /></F>}>
-            <Route path="/super-admin" element={<P><SuperAdminPage /></P>} />
-            <Route path="/super-admin/:subpage" element={<P><SuperAdminPage /></P>} />
+            <Route path="/super-admin" element={<P fallback={<SuperAdminPageSkeleton />}><SuperAdminPage /></P>} />
+            <Route path="/super-admin/:subpage" element={<P fallback={<SuperAdminPageSkeleton />}><SuperAdminPage /></P>} />
           </Route>
         </Route>
 
         <Route element={<RoleProtectedRoute allowedRoles={['super_admin']} />}>
           <Route element={<F><AppLayout /></F>}>
-            <Route path="/super-admin/admin/dashboard" element={<P><DashboardPage /></P>} />
-            <Route path="/super-admin/admin/students" element={<P><StudentsPage /></P>} />
-            <Route path="/super-admin/admin/students/admission" element={<P><StudentAdmission /></P>} />
-            <Route path="/super-admin/admin/students/all" element={<P><AllStudentsPage /></P>} />
-            <Route path="/super-admin/admin/students/update" element={<P><UpdateStudentPage /></P>} />
-            <Route path="/super-admin/admin/students/bulk-update" element={<P><BulkUpdatePage /></P>} />
-            <Route path="/super-admin/admin/students/id-cards" element={<P><IDCardsPage /></P>} />
-            <Route path="/super-admin/admin/students/promotion" element={<P><PromotionPage /></P>} />
-            <Route path="/super-admin/admin/teachers" element={<P><TeachersPage /></P>} />
-            <Route path="/super-admin/admin/teachers/add" element={<P><AddTeacherPage /></P>} />
-            <Route path="/super-admin/admin/teachers/all" element={<P><AllTeachersPage /></P>} />
-            <Route path="/super-admin/admin/teachers/all/:id" element={<P><TeacherDetailPage /></P>} />
-            <Route path="/super-admin/admin/teachers/edit/:id" element={<P><EditTeacherPage /></P>} />
-            <Route path="/super-admin/admin/teachers/bulk-update" element={<P><TeacherBulkUpdatePage /></P>} />
-            <Route path="/super-admin/admin/teachers/departments" element={<P><DepartmentsPage /></P>} />
-            <Route path="/super-admin/admin/teachers/subjects" element={<P><SubjectsPage /></P>} />
-            <Route path="/super-admin/admin/teachers/designations" element={<P><DesignationsPage /></P>} />
-            <Route path="/super-admin/admin/classes" element={<P><ClassesPage /></P>} />
-            <Route path="/super-admin/admin/hr" element={<P><HRPage /></P>} />
-            <Route path="/super-admin/admin/attendance" element={<P><AttendancePage /></P>} />
-            <Route path="/super-admin/admin/exams" element={<P><ExamDashboard /></P>} />
-            <Route path="/super-admin/admin/exams/planning" element={<P><Step1Planning /></P>} />
-            <Route path="/super-admin/admin/exams/scheduling" element={<P><Step2Schedule /></P>} />
-            <Route path="/super-admin/admin/exams/evaluation" element={<P><Step3Evaluation /></P>} />
-            <Route path="/super-admin/admin/exams/results" element={<P><Step4Results /></P>} />
-            <Route path="/super-admin/admin/exams/marksheet" element={<P><Step5Marksheet /></P>} />
-            <Route path="/super-admin/admin/exams/omr" element={<P><OMRSheetPage /></P>} />
-            <Route path="/super-admin/admin/syllabus" element={<P><SyllabusPage /></P>} />
-            <Route path="/super-admin/admin/assignments" element={<P><AssignmentsPage /></P>} />
-            <Route path="/super-admin/admin/online" element={<P><OnlineClassesPage /></P>} />
-            <Route path="/super-admin/admin/finance" element={<P><FinancePage /></P>} />
-            <Route path="/super-admin/admin/payroll" element={<P><PayrollPage /></P>} />
-            <Route path="/super-admin/admin/store" element={<P><StorePage /></P>} />
-            <Route path="/super-admin/admin/expenses" element={<P><ExpensesManagementPage /></P>} />
-            <Route path="/super-admin/admin/accounting-report" element={<P><AccountingReportPage /></P>} />
-            <Route path="/super-admin/admin/library" element={<P><LibraryPage /></P>} />
-            <Route path="/super-admin/admin/transport" element={<P><TransportPage /></P>} />
-            <Route path="/super-admin/admin/hostel" element={<P><HostelPage /></P>} />
-            <Route path="/super-admin/admin/others-income" element={<P><OthersIncomePage /></P>} />
-            <Route path="/super-admin/admin/messages" element={<P><MessagesPage /></P>} />
-            <Route path="/super-admin/admin/notice" element={<P><NoticeBoardPage /></P>} />
-            <Route path="/super-admin/admin/notifications" element={<P><NotificationsPage /></P>} />
-            <Route path="/super-admin/admin/payments" element={<P><SuperAdminPaymentsPage isBn={false} /></P>} />
-            <Route path="/super-admin/admin/parent-portal" element={<P><ParentPortalPage /></P>} />
-            <Route path="/super-admin/admin/student-portal" element={<P><StudentPortalPage /></P>} />
-            <Route path="/super-admin/admin/accounts" element={<P><SuperAdminAccountsPage isBn={false} /></P>} />
-            <Route path="/super-admin/admin/analytics" element={<P><AnalyticsPage /></P>} />
-            <Route path="/super-admin/admin/reports" element={<P><ReportsPage /></P>} />
-            <Route path="/super-admin/admin/settings" element={<P><SettingsPage /></P>} />
+            {renderModuleRoutes('/super-admin/admin')}
+            <Route path="/super-admin/admin/payments" element={<P fallback={<TablePageSkeleton label="Loading payments" columns={6} rows={7} actions={1} filters={2} />}><SuperAdminPaymentsPage isBn={false} /></P>} />
+            <Route path="/super-admin/admin/accounts" element={<P fallback={<TablePageSkeleton label="Loading accounts" columns={6} rows={7} actions={1} filters={2} />}><SuperAdminAccountsPage isBn={false} /></P>} />
           </Route>
         </Route>
 
         <Route element={<ViewingRoute />}>
           <Route element={<F><AppLayout /></F>}>
-            <Route path="/super-admin/viewing/:role/dashboard" element={<P><DashboardPage /></P>} />
-            <Route path="/super-admin/viewing/:role/students" element={<P><StudentsPage /></P>} />
-            <Route path="/super-admin/viewing/:role/students/admission" element={<P><StudentAdmission /></P>} />
-            <Route path="/super-admin/viewing/:role/students/all" element={<P><AllStudentsPage /></P>} />
-            <Route path="/super-admin/viewing/:role/students/update" element={<P><UpdateStudentPage /></P>} />
-            <Route path="/super-admin/viewing/:role/students/bulk-update" element={<P><BulkUpdatePage /></P>} />
-            <Route path="/super-admin/viewing/:role/students/id-cards" element={<P><IDCardsPage /></P>} />
-            <Route path="/super-admin/viewing/:role/students/promotion" element={<P><PromotionPage /></P>} />
-            <Route path="/super-admin/viewing/:role/teachers" element={<P><TeachersPage /></P>} />
-            <Route path="/super-admin/viewing/:role/teachers/add" element={<P><AddTeacherPage /></P>} />
-            <Route path="/super-admin/viewing/:role/teachers/all" element={<P><AllTeachersPage /></P>} />
-            <Route path="/super-admin/viewing/:role/teachers/all/:id" element={<P><TeacherDetailPage /></P>} />
-            <Route path="/super-admin/viewing/:role/teachers/edit/:id" element={<P><EditTeacherPage /></P>} />
-            <Route path="/super-admin/viewing/:role/teachers/bulk-update" element={<P><TeacherBulkUpdatePage /></P>} />
-            <Route path="/super-admin/viewing/:role/teachers/departments" element={<P><DepartmentsPage /></P>} />
-            <Route path="/super-admin/viewing/:role/teachers/subjects" element={<P><SubjectsPage /></P>} />
-            <Route path="/super-admin/viewing/:role/teachers/designations" element={<P><DesignationsPage /></P>} />
-            <Route path="/super-admin/viewing/:role/classes" element={<P><ClassesPage /></P>} />
-            <Route path="/super-admin/viewing/:role/hr" element={<P><HRPage /></P>} />
-            <Route path="/super-admin/viewing/:role/attendance" element={<P><AttendancePage /></P>} />
-            <Route path="/super-admin/viewing/:role/exams" element={<P><ExamDashboard /></P>} />
-            <Route path="/super-admin/viewing/:role/exams/planning" element={<P><Step1Planning /></P>} />
-            <Route path="/super-admin/viewing/:role/exams/scheduling" element={<P><Step2Schedule /></P>} />
-            <Route path="/super-admin/viewing/:role/exams/evaluation" element={<P><Step3Evaluation /></P>} />
-            <Route path="/super-admin/viewing/:role/exams/results" element={<P><Step4Results /></P>} />
-            <Route path="/super-admin/viewing/:role/exams/marksheet" element={<P><Step5Marksheet /></P>} />
-            <Route path="/super-admin/viewing/:role/exams/omr" element={<P><OMRSheetPage /></P>} />
-            <Route path="/super-admin/viewing/:role/syllabus" element={<P><SyllabusPage /></P>} />
-            <Route path="/super-admin/viewing/:role/assignments" element={<P><AssignmentsPage /></P>} />
-            <Route path="/super-admin/viewing/:role/online" element={<P><OnlineClassesPage /></P>} />
-            <Route path="/super-admin/viewing/:role/finance" element={<P><FinancePage /></P>} />
-            <Route path="/super-admin/viewing/:role/payroll" element={<P><PayrollPage /></P>} />
-            <Route path="/super-admin/viewing/:role/store" element={<P><StorePage /></P>} />
-            <Route path="/super-admin/viewing/:role/expenses" element={<P><ExpensesManagementPage /></P>} />
-            <Route path="/super-admin/viewing/:role/accounting-report" element={<P><AccountingReportPage /></P>} />
-            <Route path="/super-admin/viewing/:role/library" element={<P><LibraryPage /></P>} />
-            <Route path="/super-admin/viewing/:role/transport" element={<P><TransportPage /></P>} />
-            <Route path="/super-admin/viewing/:role/hostel" element={<P><HostelPage /></P>} />
-            <Route path="/super-admin/viewing/:role/others-income" element={<P><OthersIncomePage /></P>} />
-            <Route path="/super-admin/viewing/:role/messages" element={<P><MessagesPage /></P>} />
-            <Route path="/super-admin/viewing/:role/notice" element={<P><NoticeBoardPage /></P>} />
-            <Route path="/super-admin/viewing/:role/notifications" element={<P><NotificationsPage /></P>} />
-            <Route path="/super-admin/viewing/:role/parent-portal" element={<P><ParentPortalPage /></P>} />
-            <Route path="/super-admin/viewing/:role/student-portal" element={<P><StudentPortalPage /></P>} />
-            <Route path="/super-admin/viewing/:role/accounts" element={<P><SuperAdminAccountsPage isBn={false} /></P>} />
-            <Route path="/super-admin/viewing/:role/analytics" element={<P><AnalyticsPage /></P>} />
-            <Route path="/super-admin/viewing/:role/reports" element={<P><ReportsPage /></P>} />
-            <Route path="/super-admin/viewing/:role/settings" element={<P><SettingsPage /></P>} />
+            {renderModuleRoutes('/super-admin/viewing/:role')}
+            <Route path="/super-admin/viewing/:role/accounts" element={<P fallback={<TablePageSkeleton label="Loading accounts" columns={6} rows={7} actions={1} filters={2} />}><SuperAdminAccountsPage isBn={false} /></P>} />
           </Route>
         </Route>
 

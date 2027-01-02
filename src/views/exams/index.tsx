@@ -32,6 +32,7 @@ import { StatCard } from '@/components/shared/StatCard'
 import { toBnNum } from '@/lib/i18n'
 import gsap from 'gsap'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
+import { ExamDashboardSkeleton } from '@/components/ui/PageSkeletons'
 
 const chartTooltipStyle = {
   background: 'var(--surface)',
@@ -53,23 +54,6 @@ const gradeColors: Record<string, string> = {
   C: '#fbbf24',
   D: '#f97316',
   F: '#ef4444',
-}
-
-function ExamSkeleton() {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
-      <div>
-        <div className="skeleton skeleton-title" style={{ width: '13.75rem' }} />
-        <div className="skeleton skeleton-text" style={{ width: '10rem' }} />
-      </div>
-      <div className="skeleton" style={{ width: '100%', height: '3.75rem', borderRadius: '0.75rem' }} />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.625rem' }}>
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="skeleton-card" style={{ height: '5rem' }} />
-        ))}
-      </div>
-    </div>
-  )
 }
 
 export default function ExamDashboard() {
@@ -478,7 +462,7 @@ export default function ExamDashboard() {
     [approvedStudentCount, sessionPromotions, promotedCount, notEligibleCount, isBn]
   )
 
-  if (isLoading) return <ExamSkeleton />
+  if (isLoading) return <ExamDashboardSkeleton />
 
   return (
     <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap }}>

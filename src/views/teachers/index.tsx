@@ -99,43 +99,7 @@ const STATIC_OPTIONS = [
 ]
 
 import { toBnNum } from '@/lib/i18n'
-
-// Skeleton Loading
-function TeachersSkeleton() {
-  return (
-    <div>
-      <div className="skeleton skeleton-title" style={{ width: '12.5rem', marginBottom: '1rem' }} />
-      <div className="skeleton skeleton-text" style={{ width: '9.375rem', marginBottom: '1.25rem' }} />
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.625rem', marginBottom: '1.25rem' }}>
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="skeleton-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-              <div className="skeleton skeleton-circle" style={{ width: '2rem', height: '2rem' }} />
-              <div>
-                <div className="skeleton" style={{ width: '3.125rem', height: '1.125rem', marginBottom: '0.25rem' }} />
-                <div className="skeleton skeleton-text" style={{ width: '2.5rem', height: '0.625rem' }} />
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="skeleton" style={{ width: '6.25rem', height: '0.75rem', marginBottom: '0.75rem' }} />
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem' }}>
-        {[1, 2, 3, 4, 5, 6].map((i) => (
-          <div key={i} className="skeleton-card">
-            <div className="skeleton skeleton-circle" style={{ width: '2.5rem', height: '2.5rem', marginBottom: '0.625rem' }} />
-            <div className="skeleton" style={{ width: '5rem', height: '0.875rem', marginBottom: '0.375rem' }} />
-            <div className="skeleton skeleton-text" style={{ width: '100%' }} />
-            <div className="skeleton skeleton-text" style={{ width: '3.75rem', height: '0.625rem' }} />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
+import { TeachersHubSkeleton } from '@/components/ui/PageSkeletons'
 
 export default function TeachersPage() {
   const navigate = useNavigate()
@@ -278,7 +242,7 @@ export default function TeachersPage() {
   ]
 
   if (isLoading) {
-    return <TeachersSkeleton />
+    return <TeachersHubSkeleton />
   }
 
   return (
